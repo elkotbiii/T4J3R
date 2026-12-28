@@ -35,7 +35,7 @@ $check(
 
 $providerError = chargily_provider_error(['message' => 'Invalid payment_method'], 422);
 $check(
-    $providerError === 'رفضت شارجيلي الطلب (HTTP 422): Invalid payment_method',
+    $providerError === 'رفضت مزود الدفع الطلب (HTTP 422): Invalid payment_method',
     'HTTP errors surface the provider message and status code'
 );
 $emptyError = chargily_provider_error([], 401);

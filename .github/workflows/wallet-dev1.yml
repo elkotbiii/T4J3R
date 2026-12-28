@@ -8,6 +8,7 @@ on:
       - fix/s7sh-zero-price-import-guard
       - test/s7sh-zero-price-guard
       - fix/chargily-auto-wallet-credit
+      - fix/payment-method-routing-and-branding
   pull_request:
     branches:
       - dev/usd-wallet-foundation
@@ -50,6 +51,8 @@ jobs:
         run: php tests/backup_crypto_test.php
       - name: Wallet money tests
         run: php tests/wallet_money_test.php
+      - name: Payment method routing and public wording tests
+        run: php tests/wallet_payment_routing_test.php
       - name: Chargily checkout URL and provider error tests
         run: php tests/chargily_checkout_test.php
       - name: USD pricing rule tests

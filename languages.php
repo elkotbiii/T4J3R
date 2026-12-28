@@ -82,18 +82,18 @@ function loadAllLanguages(): array
             'btn_back_wallet' => '🔙 المحفظة',
 
             // ===== شحن الرصيد =====
-            'enter_amount_dzd' => 'أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\nسيتم إنشاء رابط دفع آمن عبر شارجيلي Pay بعد تحديد المبلغ.',
+            'enter_amount_dzd' => 'أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\nسيتم إنشاء رابط دفع آمن عبر الدفع الإلكتروني بعد تحديد المبلغ.',
             'enter_amount_usd' => 'أرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.',
-            'min_amount_dzd' => 'المبلغ الأقل لشحن الرصيد عبر شارجيلي هو 100 دج.',
+            'min_amount_dzd' => 'المبلغ الأقل لشحن الرصيد عبر الدفع الإلكتروني هو 100 دج.',
             'min_amount_usd' => 'الحد الأدنى دولار واحد.',
             'max_amount_usd' => 'المبلغ أكبر من الحد.',
             'amount_invalid_dzd' => 'أرسل مبلغًا صحيحًا بالدينار دون كسور، مثال: 1000.',
             'amount_invalid_usd' => 'أرسل مبلغًا بالدولار صالحًا، مثال: 10.00 (الحد الأقصى 1,000,000 دولار).',
 
-            // ===== شارجيلي =====
-            'chargily_created' => 'تم إنشاء طلب الدفع عبر شارجيلي Pay.\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nطريقة الدفع: <b>{method}</b>\nالمرجع: <code>{ref}</code>\n\nاضغط الزر أدناه لإكمال الدفع عبر شارجيلي، ثم أرسل صورة إثبات الدفع (سخة من الإيصال أو لقطة الشاشة) للمراجعة.',
-            'chargily_error' => 'تعذر إنشاء رابط دفع شارجيلي: {error}. جرب لاحقًا أو تواصل مع الإدارة.',
-            'chargily_payment_btn' => '💳 الدفع عبر شارجيلي',
+            // ===== الدفع الإلكتروني =====
+            'chargily_created' => 'تم إنشاء طلب الدفع الإلكتروني.\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nطريقة الدفع: <b>{method}</b>\nالمرجع: <code>{ref}</code>\n\nاضغط الزر أدناه لإكمال الدفع الإلكتروني.',
+            'chargily_error' => 'تعذر إنشاء رابط الدفع الإلكتروني: {error}. جرب لاحقًا أو تواصل مع الإدارة.',
+            'chargily_payment_btn' => '💳 الدفع الإلكتروني',
 
             // ===== مراجعة البيانات =====
             'review_data' => 'راجع بيانات طلب الشحن:\nالوسيلة: <b>{method}</b>\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nالمرجع: <code>{ref}</code>\n\nاضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
@@ -110,7 +110,7 @@ function loadAllLanguages(): array
 
             // ===== الأخطاء =====
             'error_payment_method' => 'وسيلة الدفع غير متاحة حاليًا.',
-            'error_chargily_not_configured' => 'شارجيلي غير مهيأ بعد. يلزم ضبط CHARGLILY_SECRET_KEY وCHARGLILY_PUBLIC_KEY في متغيرات البيئة.',
+            'error_chargily_not_configured' => 'الدفع الإلكتروني غير متاح حاليًا. يرجى التواصل مع الإدارة.',
             'error_local_dzd_not_available' => 'وسائل الدفع المحلية غير متاحة مؤقتًا بسبب عدم ضبط سعر الصرف في إعدادات النظام.',
             'error_binance_not_configured' => 'Binance Pay غير مهيأ: يلزم ضبط BINANCE_PAY_API_KEY وBINANCE_PAY_SECRET_KEY وBINANCE_PAY_WEBHOOK_URL في Railway.',
             'error_binance_disabled' => 'تم إيقاف Binance Pay من الإدارة قبل إنشاء الطلب. اختر وسيلة دفع متاحة.',
@@ -166,18 +166,18 @@ function loadAllLanguages(): array
             'btn_back_wallet' => '🔙 Wallet',
 
             // ===== شحن الرصيد =====
-            'enter_amount_dzd' => 'Enter the amount you want to deposit in Algerian Dinar (DZD), example: <code>1000</code>.\nA secure Chargily Pay payment link will be created after specifying the amount.',
+            'enter_amount_dzd' => 'Enter the amount you want to deposit in Algerian Dinar (DZD), example: <code>1000</code>.\nA secure online payment link will be created after specifying the amount.',
             'enter_amount_usd' => 'Enter the amount in USD, example: <code>10.00</code>.',
-            'min_amount_dzd' => 'The minimum amount to deposit via Chargily is 100 DZD.',
+            'min_amount_dzd' => 'The minimum amount to deposit via online payment is 100 DZD.',
             'min_amount_usd' => 'Minimum is one dollar.',
             'max_amount_usd' => 'Amount exceeds the limit.',
             'amount_invalid_dzd' => 'Enter a valid amount in DZD without decimals, example: 1000.',
             'amount_invalid_usd' => 'Enter a valid USD amount, example: 10.00 (maximum 1,000,000 USD).',
 
-            // ===== شارجيلي =====
-            'chargily_created' => 'Payment request created via Chargily Pay.\nAmount: <b>{amount}</b> (approximately {usd} USD)\nPayment method: <b>{method}</b>\nReference: <code>{ref}</code>\n\nPress the button below to complete payment via Chargily, then send a payment proof (receipt screenshot) for review.',
-            'chargily_error' => 'Failed to create Chargily payment link: {error}. Try again later or contact support.',
-            'chargily_payment_btn' => '💳 Pay via Chargily',
+            // ===== الدفع الإلكتروني =====
+            'chargily_created' => 'Electronic payment request created.\nAmount: <b>{amount}</b> (approximately {usd} USD)\nPayment method: <b>{method}</b>\nReference: <code>{ref}</code>\n\nPress the button below to complete the electronic payment.',
+            'chargily_error' => 'Failed to create electronic payment link: {error}. Try again later or contact support.',
+            'chargily_payment_btn' => '💳 Electronic payment',
 
             // ===== مراجعة البيانات =====
             'review_data' => 'Review your deposit request:\nMethod: <b>{method}</b>\nAmount: <b>{amount}</b> (approximately {usd} USD)\nReference: <code>{ref}</code>\n\nPress confirm to submit the request for review. Balance will not be added before admin approval.',
@@ -194,7 +194,7 @@ function loadAllLanguages(): array
 
             // ===== الأخطاء =====
             'error_payment_method' => 'Payment method is not available at the moment.',
-            'error_chargily_not_configured' => 'Chargily is not configured yet. CHARGLILY_SECRET_KEY and CHARGLILY_PUBLIC_KEY must be set in environment variables.',
+            'error_chargily_not_configured' => 'Electronic payment is currently unavailable. Please contact support.',
             'error_local_dzd_not_available' => 'Local payment methods are temporarily unavailable due to exchange rate not configured.',
             'error_binance_not_configured' => 'Binance Pay is not configured: BINANCE_PAY_API_KEY, BINANCE_PAY_SECRET_KEY and BINANCE_PAY_WEBHOOK_URL must be set in Railway.',
             'error_binance_disabled' => 'Binance Pay was disabled by admin before creating the request. Choose an available payment method.',
