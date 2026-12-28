@@ -1401,11 +1401,11 @@ function wallet_show_ccp_support(int $chatId): void
 {
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => "<b>💬 الدفع عبر الإدارة</b>\n\nللدفع باستخدام <b>CCP / BaridiMob</b>، تواصل مع الإدارة مباشرة.\nلن يتم إنشاء رابط دفع إلكتروني لهذه الطريقة.",
+        'text' => "🫥 <b>الشحن بـ BaridiMob</b>\\nبالدينار · مع الدعم مباشرة\\n\\n1️⃣ ابعث المبلغ للإدارة\\n2️⃣ تستلم بيانات الحساب وتحوّل\\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\\n\\n🛡 الشحن يتمّ عبر الإدارة فقط.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
-            [['text' => '💬 الدفع عبر الإدارة @T4J_3R', 'url' => 'https://t.me/T4J_3R']],
-            [['text' => '⬅️ رجوع إلى المحفظة', 'callback_data' => 'w|home']],
+            [['text' => '💬 الدفع عبر الإدارة', 'url' => 'https://t.me/T4J_3R']],
+            [['text' => '⬅️ رجوع', 'callback_data' => 'w|deposit']],
         ]]),
     ]);
 }
@@ -1417,13 +1417,11 @@ function wallet_show_methods(mysqli $db, int $chatId): void
     $rows = [];
     foreach ($methods as $method) {
         $key = (string) $method['method_key'];
-        if (in_array($key, ['ccp', 'baridimob'], true)) continue;
-        $rows[] = [[
-            'text' => wallet_public_payment_text((string) $method['label']),
-            'callback_data' => 'w|method|' . $key,
-        ]];
+        if (!in_array($key, ['chargily_edahabia', 'chargily_cib'], true)) continue;
+        $label = $key === 'chargily_cib' ? '💳 CIB / SATIM' : '💳 البطاقة الذهبية';
+        $rows[] = [['text' => $label, 'callback_data' => 'w|method|' . $key]];
     }
-    $rows[] = [['text' => '🏦 CCP / BaridiMob — عبر الإدارة فقط', 'callback_data' => 'w|support_ccp']];
+    $rows[] = [['text' => '🫥 الشحن بـ BaridiMob', 'callback_data' => 'w|support_ccp']];
     $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']];
     bot('sendMessage', [
         'chat_id' => $chatId,
@@ -1833,13 +1831,9 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             'proof_file_id' => '',
         ];
         SETJSON($rshq);
-        $details = 'وسيلة الدفع: <b>' . htmlspecialchars(wallet_public_payment_text((string) $method['label']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
-        if ($key !== 'binance_pay' && !$isChargily) {
-            $details .= 'بيانات الاستلام: <code>' . htmlspecialchars(wallet_public_payment_text((string) $method['account_info']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n";
-        } else {
-            $details .= "سيتم إنشاء رابط دفع آمن من Binance Pay بعد تحديد المبلغ.\n";
-        }
-        $details .= htmlspecialchars(wallet_public_payment_text((string) $method['instructions']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $cardLabel = $key === 'chargily_cib' ? '💳 CIB / SATIM' : '💳 البطاقة الذهبية';
+        // The payment provider is an implementation detail, not customer-facing copy.
+        $details = 'وسيلة الدفع: <b>' . htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>";
         if ($useChargily) {
             $chargilyMethod = ($key === 'chargily_cib') ? 'cib' : 'edahabia';
             $savedCustomer = wallet_chargily_customer_profile($db, (int) $userId);
@@ -1859,8 +1853,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             ];
             SETJSON($rshq);
             if ($savedCustomer) {
-                $prompt = "\nأرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\n"
-                    . 'سيتم إنشاء رابط دفع آمن للبطاقة المختارة بعد تحديد المبلغ.';
+                $prompt = "\nأرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.";
             } else {
                 $prompt = "\n<b>أنشئ دفعك</b>\n\n<b>الخطوة 1 من 3 · رقم الهاتف</b>\nاضغط على زر مشاركة رقم الهاتف أدناه لاستخدام الرقم المرتبط بحسابك على Telegram.";
             }
