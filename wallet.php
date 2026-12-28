@@ -304,7 +304,6 @@ function wallet_bootstrap(mysqli $db): void
         ['binance_pay', 'Binance Pay', wallet_env_value('BINANCE_PAY_ID'), wallet_env_value('BINANCE_PAY_INSTRUCTIONS')],
         ['bybit', 'Bybit', wallet_env_value('BYBIT_PAY_ID'), wallet_env_value('BYBIT_PAY_INSTRUCTIONS')],
         ['usdt_trc20', 'USDT TRC20', wallet_env_value('USDT_TRC20_ADDRESS'), wallet_env_value('USDT_TRC20_INSTRUCTIONS')],
-        ['chargily_edahabia', '💳 البطاقة الذهبية', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام البطاقة الذهبية عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام البطاقة الذهبية عبر رابط الدفع الآمن.'],
         ['chargily_cib', '💳 CIB / SATIM', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.']
     ];
     $seed = $db->prepare("INSERT IGNORE INTO wallet_payment_methods (method_key,label,account_info,instructions,enabled) VALUES (?,?,?,?,?)");
@@ -1869,11 +1868,11 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             'proof_file_id' => '',
         ];
         SETJSON($rshq);
-        $cardLabel = $key === 'chargily_cib' ? '💳 CIB / SATIM' : '💳 البطاقة الذهبية';
+        $cardLabel = '💳 CIB / SATIM';
         // The payment provider is an implementation detail, not customer-facing copy.
         $details = 'وسيلة الدفع: <b>' . htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n<blockquote>أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>";
         if ($useChargily) {
-            $chargilyMethod = ($key === 'chargily_cib') ? 'cib' : 'edahabia';
+            $chargilyMethod = 'cib';
             $savedCustomer = wallet_chargily_customer_profile($db, (int) $userId);
             $rshq['wallet_flow'][$userId] = [
                 'step' => $savedCustomer ? 'chargily_dzd_amount' : 'chargily_customer_phone',
@@ -2309,7 +2308,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
 
         $orderId = 'KILWA-' . (int) $userId . '-' . substr(hash('sha256', microtime(true)), 0, 12);
         $pm = (string) ($flow['chargily_payment_method'] ?? 'edahabia');
-        $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'البطاقة الذهبية';
+        $pmLabel = 'CIB / SATIM';
         $customer = wallet_chargily_ensure_customer($db, (int) $userId);
         if (!$customer['ok']) {
             bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات الدفع حاليًا. لم يتم إنشاء فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.']);
@@ -2495,7 +2494,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         $method = (string) ($flow['method'] ?? '');
-        $pmLabel = ($method === 'chargily_cib') ? 'CIB / SATIM' : 'البطاقة الذهبية';
+        $pmLabel = 'CIB / SATIM';
         $invId = (string) ($flow['chargily_checkout_id'] ?? '');
         bot('sendMessage', [
             'chat_id' => $chatId,
