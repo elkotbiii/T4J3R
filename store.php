@@ -1861,7 +1861,7 @@ function store_show_categories(mysqli $db, array $rshq, $chat_id, $message_id): 
     $text = "📦 <b>كل المنتجات</b>\\n\\n"
         . "✅ متوفّر: <b>{$total}</b>\\n\\n"
         . "📦 المجموع: <b>{$offerTotal}</b>\\n\\n"
-        . "⚡ التسليم فوري وتلقائي\\n\\n"
+         . "<blockquote>⚡ التسليم فوري وتلقائي</blockquote>\\n\\n"
         . "اختر منتجاً ⬇️";
 
     bot('EditMessageText', [
