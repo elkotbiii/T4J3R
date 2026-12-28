@@ -201,14 +201,13 @@ $legacyServiceDelete->close();
 
 // Chargily payment rails are seeded with instructions but remain disabled by default.
 $chargilyMethods = [];
-$chargilyResult = $db->query("SELECT method_key,label,account_info,enabled FROM wallet_payment_methods WHERE method_key IN ('chargily_edahabia','chargily_cib')");
+$chargilyResult = $db->query("SELECT method_key,label,account_info,enabled FROM wallet_payment_methods WHERE method_key='chargily_cib'");
 while ($chargilyRow = $chargilyResult->fetch_assoc()) $chargilyMethods[$chargilyRow['method_key']] = $chargilyRow;
-if (!isset($chargilyMethods['chargily_edahabia'], $chargilyMethods['chargily_cib'])
-    || trim((string) $chargilyMethods['chargily_edahabia']['account_info']) === ''
+if (!isset($chargilyMethods['chargily_cib'])
     || trim((string) $chargilyMethods['chargily_cib']['account_info']) === ''
-    || (int) $chargilyMethods['chargily_edahabia']['enabled'] !== 0
-    || (int) $chargilyMethods['chargily_cib']['enabled'] !== 0) {
-    throw new RuntimeException('Chargily Edahabia/CIB rails must be seeded with instructions and remain disabled by default.');
+    || (int) $chargilyMethods['chargily_cib']['enabled'] !== 0
+    || stripos((string) $chargilyMethods['chargily_cib']['label'], 'CIB / SATIM') === false) {
+    throw new RuntimeException('The single CIB / SATIM Chargily rail must be seeded with instructions and remain disabled by default.');
 }
 
 // A stale in-flight provider poll must not overwrite a provider-final state.
