@@ -5822,7 +5822,7 @@ $usdBalanceText = wallet_format_usd(wallet_balance($db, (int) $from_id));
 $usdSpentText = wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id));
 $referralStats = wallet_referral_stats($db, (int) $from_id);
 $referralCommissionText = wallet_format_usd((int) $referralStats['earned_cents']);
-$referrals = (int) $referralStats['invited'];
+$referrals = max((int) $referralStats['invited'], (int) ($rshq['mshark'][$from_id] ?? 0));
 $orderCountRow = store_one($db, "SELECT COUNT(*) AS total FROM store_orders WHERE user_id=?", 'i', [(int) $from_id]);
 $accountOrderCount = (int) ($orderCountRow['total'] ?? 0);
 $usernameText = !empty($user) ? '@' . htmlspecialchars((string) $user, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '—';
@@ -5857,7 +5857,7 @@ bot('EditMessageText',[
 if($data == "referral") {
 $refStats = wallet_referral_stats($db, (int) $from_id);
 $refCode = wallet_referral_code($db, (int) $from_id);
-$invited = (int) $refStats['invited'];
+$invited = max((int) $refStats['invited'], (int) ($rshq['mshark'][$from_id] ?? 0));
 $earnedText = wallet_format_usd((int) $refStats['earned_cents']);
 $paidText = wallet_format_usd((int) $refStats['paid_cents']);
 $referralLink = "https://t.me/" . $usrbot . "?start=ref_" . $refCode;
