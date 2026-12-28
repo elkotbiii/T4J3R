@@ -1447,9 +1447,12 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                 }
                 if (count($skipPriceShapeSamples) < 5) {
                     $firstPackage = $hasPackageRows && is_array($pricing['packages'][0] ?? null) ? $pricing['packages'][0] : [];
+                    $quantityPackages = $pricing['quantity_packages'] ?? null;
+                    $firstQuantityPackage = is_array($quantityPackages) && is_array($quantityPackages[0] ?? null) ? $quantityPackages[0] : [];
                     $firstSection = $hasSectionRows && is_array($item['purchase_sections'][0] ?? null) ? $item['purchase_sections'][0] : [];
                     $firstSectionPackage = is_array($firstSection['packages'][0] ?? null) ? $firstSection['packages'][0] : [];
-                    // Expose only whitelisted price fields and their PHP types/values.
+                    $allowedQuantities = $firstSection['allowed_quantities'] ?? null;
+                    // Expose only whitelisted price/quantity fields and their PHP types/values.
                     // Never serialize the raw provider row: it may contain customer or credential data.
                     $safePriceValue = static function (array $source, string $key): array {
                         if (!array_key_exists($key, $source)) {
@@ -1476,14 +1479,30 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                         'pricing_price_values' => $pricingPriceValues,
                         'service_price' => $safePriceValue($item, 'price'),
                         'currency' => $safePriceValue($pricing, 'currency'),
+                        'pricing_min_quantity' => $safePriceValue($pricing, 'min_quantity'),
+                        'pricing_max_quantity' => $safePriceValue($pricing, 'max_quantity'),
+                        'pricing_quantity_step' => $safePriceValue($pricing, 'quantity_step'),
                         'package_count' => $hasPackageRows ? count($pricing['packages']) : 0,
                         'first_package_keys' => array_keys($firstPackage),
                         'first_package_price' => $safePriceValue($firstPackage, 'price'),
+                        'quantity_packages_type' => gettype($quantityPackages),
+                        'quantity_packages_count' => is_array($quantityPackages) ? count($quantityPackages) : 0,
+                        'first_quantity_package_keys' => array_keys($firstQuantityPackage),
+                        'first_quantity_package_price' => $safePriceValue($firstQuantityPackage, 'price'),
+                        'first_quantity_package_quantity' => $safePriceValue($firstQuantityPackage, 'quantity'),
+                        'first_quantity_package_id' => $safePriceValue($firstQuantityPackage, 'id'),
                         'section_count' => $hasSectionRows ? count($item['purchase_sections']) : 0,
+                        'first_section_id' => $safePriceValue($firstSection, 'id'),
                         'first_section_keys' => array_keys($firstSection),
                         'first_section_price' => $safePriceValue($firstSection, 'price'),
                         'first_section_available' => $safePriceValue($firstSection, 'is_available'),
                         'first_section_fulfillment_type' => $safePriceValue($firstSection, 'fulfillment_type'),
+                        'first_section_min_quantity' => $safePriceValue($firstSection, 'min_quantity'),
+                        'first_section_max_quantity' => $safePriceValue($firstSection, 'max_quantity'),
+                        'first_section_quantity_step' => $safePriceValue($firstSection, 'quantity_step'),
+                        'first_section_allowed_quantities_type' => gettype($allowedQuantities),
+                        'first_section_allowed_quantities_count' => is_array($allowedQuantities) ? count($allowedQuantities) : 0,
+                        'first_section_customer_amount' => $safePriceValue($firstSection, 'customer_amount'),
                         'first_section_package_count' => is_array($firstSection['packages'] ?? null) ? count($firstSection['packages']) : 0,
                         'first_section_package_keys' => array_keys($firstSectionPackage),
                         'first_section_package_price' => $safePriceValue($firstSectionPackage, 'price'),
