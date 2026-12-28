@@ -2158,7 +2158,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $flow['step'] = 'chargily_dzd_amount';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم حفظ بيانات الفوترة بنجاح. لن نطلبها منك مجددًا.\\n\\nأرسل الآن المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: 1000.', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => "<b>✅ تم حفظ بيانات الفوترة بنجاح</b>\nلن نطلب منك إدخالها مرة أخرى.\n\n💳 <b>أرسل الآن مبلغ الشحن بالدينار الجزائري (دج)</b>\nمثال: <code>1000</code>", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
         return true;
     }
     if ($step === 'stars_amount') {
