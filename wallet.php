@@ -1397,6 +1397,23 @@ function wallet_public_payment_text(string $text): string
     return trim($text);
 }
 
+function wallet_amount_keyboard(): array
+{
+    return ['inline_keyboard' => [
+        [
+            ['text' => '250 دج', 'callback_data' => 'w|quick|250'],
+            ['text' => '500 دج', 'callback_data' => 'w|quick|500'],
+            ['text' => '1000 دج', 'callback_data' => 'w|quick|1000'],
+        ],
+        [
+            ['text' => '1500 دج', 'callback_data' => 'w|quick|1500'],
+            ['text' => '2000 دج', 'callback_data' => 'w|quick|2000'],
+        ],
+        [['text' => '👛 مبلغ مخصص', 'callback_data' => 'w|custom']],
+        [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
+    ]];
+}
+
 function wallet_show_ccp_support(int $chatId): void
 {
     bot('sendMessage', [
@@ -1786,6 +1803,26 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         wallet_show_ccp_support($chatId);
         return;
     }
+    if ($action === 'quick' || $action === 'custom') {
+        $flow = $rshq['wallet_flow'][$userId] ?? null;
+        if (!is_array($flow) || ($flow['step'] ?? '') !== 'chargily_dzd_amount') {
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'ابدأ اختيار وسيلة الدفع من جديد.']);
+            return;
+        }
+        if ($action === 'custom') {
+            bot('sendMessage', [
+                'chat_id' => $chatId,
+                'text' => "👛 <b>مبلغ مخصص</b>\\n\\n<blockquote>أرسل المبلغ بالدينار الجزائري (دج).</blockquote>",
+                'parse_mode' => 'HTML',
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']]]]),
+            ]);
+            return;
+        }
+        $quickAmount = (int) ($parts[2] ?? 0);
+        if (!in_array($quickAmount, [250, 500, 1000, 1500, 2000], true)) return;
+        wallet_message($db, $rshq, (object) ['text' => (string) $quickAmount], $chatId, $userId);
+        return;
+    }
     if ($action === 'method') {
         $key = (string) ($parts[2] ?? '');
         if (in_array($key, ['ccp', 'baridimob'], true)) {
@@ -1877,7 +1914,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             'chat_id' => $chatId,
             'text' => $details . $prompt,
             'parse_mode' => 'HTML',
-            'reply_markup' => json_encode($useChargily && empty($savedCustomer) ? wallet_chargily_profile_keyboard('chargily_customer_phone') : ['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']]]]),
+            'reply_markup' => json_encode($useChargily && empty($savedCustomer) ? wallet_chargily_profile_keyboard('chargily_customer_phone') : ($useChargily ? wallet_amount_keyboard() : ['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']]]])),
         ]);
         return;
     }
@@ -2101,7 +2138,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         if ($text === 'إلغاء التسجيل') {
             unset($rshq['wallet_flow'][$userId]);
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم إلغاء تسجيل بيانات الدفع.', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم إلغاء تسجيل بيانات الدفع.', 'reply_markup' => json_encode(wallet_amount_keyboard())]);
             return true;
         }
         if ($step === 'chargily_customer_email') {
