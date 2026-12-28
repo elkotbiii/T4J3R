@@ -4709,27 +4709,18 @@ $inviter_id = $isInviteLink ? $invite_code : ($isNormalStart && isset($rshq['HAC
 $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
 if($inviter_id && $inviter_id != $from_id && !isset($rshq["invited_users"][$from_id])) {
 handleInvite($from_id, $inviter_id, $chat_id, $name, $user, $rshq, $joo, $db);
-bot('sendMessage',[
-'chat_id'=>$chat_id,
-'text'=>$start_sg,
-'parse_mode'=>"HTML",
-'reply_markup'=>json_encode($Rjoo)
-]);
 } elseif($inviter_id == $from_id) {
 bot('sendMessage',[
 'chat_id'=>$chat_id,
 'text'=>"⚠️ لايمكنك الدخول لرابط الدعوه الخاص بك✅",
 ]);
+}
+// A normal /start is answered once, below, with the dynamic main menu.
+// Only deep-link starts (with an invite code) need this welcome right here.
+if($isInviteLink) {
 bot('sendMessage',[
 'chat_id'=>$chat_id,
-'text'=>$start_sg,
-'parse_mode'=>"HTML",
-'reply_markup'=>json_encode($Rjoo)
-]);
-} else {
-bot('sendMessage',[
-'chat_id'=>$chat_id,
-'text'=>$start_sg,
+'text'=>$start_msg,
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode($Rjoo)
 ]);
@@ -4783,7 +4774,7 @@ $reply_markup[] = [['text'=>"➕ شحن بالدولار",'callback_data'=>"w|de
 $reply_markup[] = [['text'=>"عدد الطلبات : $bot_tlb ",'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]];
 
 }
-if($text == "/start"){
+if($isNormalStart){
 
 $rows = $joo['rows'] ?? [];
 foreach ($rows as $row) {

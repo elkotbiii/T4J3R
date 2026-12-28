@@ -1,4 +1,9 @@
 <?php
+if (!function_exists('bot')) {
+    // Include-only module: never execute it through a direct HTTP request.
+    http_response_code(404);
+    exit;
+}
 ob_start();
 if (!defined('DB_HOST')) {
     require_once __DIR__ . '/config.php';
