@@ -1418,7 +1418,7 @@ function wallet_show_ccp_support(int $chatId): void
 {
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => "🫥 <b>الشحن بـ BaridiMob</b>\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\n1️⃣ ابعث المبلغ للإدارة\n2️⃣ تستلم بيانات الحساب وتحوّل\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\n\n🛡 الشحن يتمّ عبر الإدارة فقط.",
+        'text' => "🫥 <b>الشحن بـ CCP / BaridiMob</b>\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\n1️⃣ ابعث المبلغ للإدارة\n2️⃣ تستلم بيانات الحساب وتحوّل\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\n\n🛡 الشحن يتمّ عبر الإدارة فقط.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '💬 الدفع عبر الإدارة', 'url' => 'https://t.me/T4J_3R']],
@@ -1437,7 +1437,7 @@ function wallet_show_methods(mysqli $db, int $chatId): void
         if ($key !== 'chargily_cib') continue;
         $rows[] = [['text' => '💳 CIB / SATIM', 'callback_data' => 'w|method|chargily_cib']];
     }
-    $rows[] = [['text' => '🏦 بريدي موب / CCP', 'callback_data' => 'w|support_ccp']];
+    $rows[] = [['text' => '🏦 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
     $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']];
     bot('sendMessage', [
         'chat_id' => $chatId,
