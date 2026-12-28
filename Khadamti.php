@@ -105,7 +105,20 @@ function bot_apply_button_colors($markup): array
     return $markup;
 }
 
+function bot_normalize_message_text($text): string
+{
+    $text = (string) $text;
+    // Some legacy messages contain escaped separators literally (\\n / \\r / \\t).
+    // Convert them once at the Telegram transport boundary for every message.
+    return str_replace(['\\n', '\\r', '\\t'], ["\n", "\r", "\t"], $text);
+}
+
 function bot($method, $datas=[]){
+    foreach (['text', 'caption'] as $textField) {
+        if (isset($datas[$textField]) && is_string($datas[$textField])) {
+            $datas[$textField] = bot_normalize_message_text($datas[$textField]);
+        }
+    }
     if (isset($datas['reply_markup'])) {
         $markup = $datas['reply_markup'];
         if (is_string($markup)) {
