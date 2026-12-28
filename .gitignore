@@ -1,0 +1,11 @@
+# الأسرار والبيانات المحلية
+.env
+.env.*
+kilwa/
+edid/
+*.log
+*.txt
+
+# نظام
+.DS_Store
+Thumbs.db

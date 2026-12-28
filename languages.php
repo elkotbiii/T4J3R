@@ -1,0 +1,230 @@
+<?php
+/**
+ * نظام اللغات المتعددة للبوت Kilwa Talabatuna
+ * اللغات المدعومة: العربية (af) والإنجليزية (en) افتراضياً
+ * يمكن إضافة المزيد من اللغات بسهولة عن طريق إضافة مصفوفة جديدة
+ */
+
+// اللغات المدعومة مع الأعلام والأسماء
+$SUPPORTED_LANGUAGES = [
+    'ar' => ['name' => 'العربية', 'flag' => '🇸🇦', 'native' => 'العربية', 'rtl' => true],
+    'en' => ['name' => 'English', 'flag' => '🇬🇧', 'native' => 'English', 'rtl' => false],
+];
+
+// افتراضية: اللغة الافتراضية للبوت
+define('DEFAULT_LANGUAGE', 'ar');
+
+// دالة جلب لغة المستخدم من قاعدة البيانات
+function getUserLanguage(array $rshq, int $userId): string
+{
+    $userLang = $rshq['user_languages'][$userId] ?? null;
+    if ($userLang !== null && isset($GLOBALS['SUPPORTED_LANGUAGES'][$userLang])) {
+        return $userLang;
+    }
+    return DEFAULT_LANGUAGE;
+}
+
+// دالة تعيين لغة المستخدم
+function setUserLanguage(array &$rshq, int $userId, string $language): void
+{
+    if (!isset($rshq['user_languages'])) {
+        $rshq['user_languages'] = [];
+    }
+    $rshq['user_languages'][$userId] = $language;
+}
+
+// دالة الترجمة الأساسية - تجلب النص حسب لغة المستخدم
+function t(string $key, array $params = [], string $lang = 'ar'): string
+{
+    global $LANGUAGES;
+    if (!isset($GLOBALS['LANGUAGES'])) {
+        $GLOBALS['LANGUAGES'] = loadAllLanguages();
+    }
+    $allLanguages = $GLOBALS['LANGUAGES'];
+    $lang = isset($allLanguages[$lang]) ? $lang : DEFAULT_LANGUAGE;
+
+    $text = $allLanguages[$lang][$key] ?? $allLanguages[DEFAULT_LANGUAGE][$key] ?? $key;
+
+    // استبدال المعاملات في النص
+    foreach ($params as $search => $replace) {
+        $text = str_replace('{' . $search . '}', (string) $replace, $text);
+    }
+
+    return $text;
+}
+
+// تحميل جميع اللغات من الملف
+function loadAllLanguages(): array
+{
+    return [
+        'ar' => [
+            // ===== لوحة اختيار اللغة =====
+            'lang_title' => '🌎 <b>إعدادات اللغة</b>\n\nيرجى اختيار لغتك المفضلة من القائمة أدناه:',
+            'lang_selected' => '✅ تم اختيار اللغة: {language}',
+            'lang_back' => '🔙 العودة للقائمة الرئيسية',
+
+            // ===== القائمة الرئيسية =====
+            'main_title' => '🤖 مرحباً بك في بوت Kilwa Talabatuna\n\nاختر من الخيارات أدناه:',
+            'btn_wallet' => '💰 محفظة الدولار',
+            'btn_services' => '🛒 الخدمات',
+            'btn_orders' => '📦 طلباتي',
+            'btn_lang' => '🌎 تغيير اللغة',
+            'btn_admin' => '⚙️ لوحة الإدارة',
+
+            // ===== محفظة الدولار =====
+            'wallet_title' => '💵 <b>محفظة الدولار</b>\n━━━━━━━━━━━━━━\n\nرصيدك الحالي: <b>{balance}</b>\n\nيمكنك طلب شحن بالدولار عبر وسائل الدفع المتاحة. تتم إضافة الرصيد بعد مراجعة الإدارة وإثبات التحويل.',
+            'btn_deposit' => '➕ شحن المحفظة بالدولار',
+            'btn_history' => '📒 سجل المحفظة',
+            'btn_home' => '🔙 المحفظة',
+
+            // ===== وسائل الدفع =====
+            'choose_payment' => 'اختر وسيلة الدفع. ستظهر لك بيانات الاستلام والتعليمات قبل إرسال طلب الشحن:',
+            'btn_cancel' => '❌ إلغاء',
+            'btn_back_wallet' => '🔙 المحفظة',
+
+            // ===== شحن الرصيد =====
+            'enter_amount_dzd' => 'أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\nسيتم إنشاء رابط دفع آمن عبر شارجيلي Pay بعد تحديد المبلغ.',
+            'enter_amount_usd' => 'أرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.',
+            'min_amount_dzd' => 'المبلغ الأقل لشحن الرصيد عبر شارجيلي هو 100 دج.',
+            'min_amount_usd' => 'الحد الأدنى دولار واحد.',
+            'max_amount_usd' => 'المبلغ أكبر من الحد.',
+            'amount_invalid_dzd' => 'أرسل مبلغًا صحيحًا بالدينار دون كسور، مثال: 1000.',
+            'amount_invalid_usd' => 'أرسل مبلغًا بالدولار صالحًا، مثال: 10.00 (الحد الأقصى 1,000,000 دولار).',
+
+            // ===== شارجيلي =====
+            'chargily_created' => 'تم إنشاء طلب الدفع عبر شارجيلي Pay.\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nطريقة الدفع: <b>{method}</b>\nالمرجع: <code>{ref}</code>\n\nاضغط الزر أدناه لإكمال الدفع عبر شارجيلي، ثم أرسل صورة إثبات الدفع (سخة من الإيصال أو لقطة الشاشة) للمراجعة.',
+            'chargily_error' => 'تعذر إنشاء رابط دفع شارجيلي: {error}. جرب لاحقًا أو تواصل مع الإدارة.',
+            'chargily_payment_btn' => '💳 الدفع عبر شارجيلي',
+
+            // ===== مراجعة البيانات =====
+            'review_data' => 'راجع بيانات طلب الشحن:\nالوسيلة: <b>{method}</b>\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nالمرجع: <code>{ref}</code>\n\nاضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
+            'btn_acknowledge' => '☑️ أقر بصحة البيانات وأوافق على المراجعة',
+
+            // ===== نجاح تسجيل الطلب =====
+            'deposit_registered' => '✅ تم تسجيل طلب الشحن #{id}.\nالمبلغ المطلوب: {amount}\nالمبلغ المحوّل: {actual}\nسيتم تثبيت سعر الصرف وإضافة الرصيد بعد مراجعة الإدارة.',
+            'deposit_review_pending' => '✅ تم التحقق من الدفع بنجاح وتسجيل طلب شحن معلّق للإدارة (#{id}).\nالمبلغ: {amount}\nسيُضاف الرصيد بعد اعتماد الإدارة فقط.',
+            'deposit_already_linked' => 'تم تسجيل الدفع سابقًا وربطه بطلب الشحن #{id}. لا يلزم إنشاء طلب آخر؛ الرصيد ينتظر اعتماد الإدارة.',
+
+            // ===== الطلبات =====
+            'orders_title' => '📦 <b>طلباتي</b>\n\nلا توجد طلبات حتى الآن.',
+            'orders_empty' => 'لا توجد طلبات حتى الآن.',
+
+            // ===== الأخطاء =====
+            'error_payment_method' => 'وسيلة الدفع غير متاحة حاليًا.',
+            'error_chargily_not_configured' => 'شارجيلي غير مهيأ بعد. يلزم ضبط CHARGLILY_SECRET_KEY وCHARGLILY_PUBLIC_KEY في متغيرات البيئة.',
+            'error_local_dzd_not_available' => 'وسائل الدفع المحلية غير متاحة مؤقتًا بسبب عدم ضبط سعر الصرف في إعدادات النظام.',
+            'error_binance_not_configured' => 'Binance Pay غير مهيأ: يلزم ضبط BINANCE_PAY_API_KEY وBINANCE_PAY_SECRET_KEY وBINANCE_PAY_WEBHOOK_URL في Railway.',
+            'error_binance_disabled' => 'تم إيقاف Binance Pay من الإدارة قبل إنشاء الطلب. اختر وسيلة دفع متاحة.',
+            'error_invalid_data' => 'بيانات طلب الإيداع غير صالحة.',
+            'error_duplicate' => 'هذا الطلب معتمد سابقًا. لم تتم إضافة أي رصيد جديد.',
+            'error_rejected' => '❌ تم رفض طلب الشحن #{id}. تواصل مع الإدارة إذا كنت تعتقد أن هناك خطأ.',
+            'error_process_failed' => '⚠️ تعذر تنفيذ الإجراء. ربما تمت مراجعة الطلب مسبقًا.',
+
+            // ===== الإشعارات الإدارية =====
+            'admin_notify_new_deposit' => '🔔 طلب شحن جديد #{id}\nالمستخدم: {user}\nالمبلغ: {amount}\nالوسيلة: {method}\nالمرجع: {ref}',
+
+            // ===== لوحة الإدارة (تبقى بالعربية دائمًا) =====
+            'admin_title' => '⚙️ <b>لوحة الإدارة</b>\n\nإدارة محفظة الدولار والطلبات.',
+            'admin_btn_toggle_methods' => '🔄 إدارة وسائل الدفع',
+            'admin_btn_review_deposits' => '📋 مراجعة طلبات الشحن',
+            'admin_btn_back' => '🔙 العودة',
+
+            // ===== شريط المساعدة =====
+            'help_text' => 'للحصول على المساعدة، تواصل مع الإدارة عبر البوت.',
+
+            // ===== Telegram Stars =====
+            'stars_title' => '⭐ <b>شحن عبر نجوم Telegram</b>\n\n100 نجمة = 1 دولار أمريكي.\nأرسل عدد النجوم التي تريد شراؤها.',
+            'stars_enter_amount' => 'أرسل عدد النجوم (مثال: 100 تعني 1 دولار).',
+            'stars_invalid' => 'أرسل عدد نجوم صحيحاً (مثال: 100). الحد الأدنى 100 نجمة.',
+            'stars_created' => '✅ تم إنشاء طلب الدفع عبر نجوم Telegram.\nعدد النجوم: <b>{stars}</b>\nالمبلغ: <b>{usd} USD</b>\nاضغط زر الدفع أدناه لإكمال الشراء.',
+            'stars_payment_btn' => '⭐ الدفع عبر نجوم Telegram',
+            'stars_success' => '✅ تم شراء {stars} نجمة بنجاح!\nالمبلغ المضاف: <b>{usd} USD</b>\nتمت إضافة الرصيد إلى محفظتك.',
+            'stars_error' => '⚠️ حدث خطأ أثناء معالجة الدفع. لم يتم إضافة أي رصيد.',
+        ],
+
+        'en' => [
+            // ===== لوحة اختيار اللغة =====
+            'lang_title' => '🌎 <b>Language Settings</b>\n\nPlease select your preferred language below:',
+            'lang_selected' => '✅ Language selected: {language}',
+            'lang_back' => '🔙 Back to Main Menu',
+
+            // ===== القائمة الرئيسية =====
+            'main_title' => '🤖 Welcome to Kilwa Talabatuna Bot\n\nChoose from the options below:',
+            'btn_wallet' => '💰 USD Wallet',
+            'btn_services' => '🛒 Services',
+            'btn_orders' => '📦 My Orders',
+            'btn_lang' => '🌎 Change Language',
+            'btn_admin' => '⚙️ Admin Panel',
+
+            // ===== محفظة الدولار =====
+            'wallet_title' => '💵 <b>USD Wallet</b>\n━━━━━━━━━━━━━━\n\nCurrent balance: <b>{balance}</b>\n\nYou can request USD deposit via available payment methods. Balance is added after admin review and proof verification.',
+            'btn_deposit' => '➕ Deposit USD',
+            'btn_history' => '📒 Wallet History',
+            'btn_home' => '🔙 Wallet',
+
+            // ===== وسائل الدفع =====
+            'choose_payment' => 'Choose a payment method. Deposit details and instructions will be shown before sending the deposit request:',
+            'btn_cancel' => '❌ Cancel',
+            'btn_back_wallet' => '🔙 Wallet',
+
+            // ===== شحن الرصيد =====
+            'enter_amount_dzd' => 'Enter the amount you want to deposit in Algerian Dinar (DZD), example: <code>1000</code>.\nA secure Chargily Pay payment link will be created after specifying the amount.',
+            'enter_amount_usd' => 'Enter the amount in USD, example: <code>10.00</code>.',
+            'min_amount_dzd' => 'The minimum amount to deposit via Chargily is 100 DZD.',
+            'min_amount_usd' => 'Minimum is one dollar.',
+            'max_amount_usd' => 'Amount exceeds the limit.',
+            'amount_invalid_dzd' => 'Enter a valid amount in DZD without decimals, example: 1000.',
+            'amount_invalid_usd' => 'Enter a valid USD amount, example: 10.00 (maximum 1,000,000 USD).',
+
+            // ===== شارجيلي =====
+            'chargily_created' => 'Payment request created via Chargily Pay.\nAmount: <b>{amount}</b> (approximately {usd} USD)\nPayment method: <b>{method}</b>\nReference: <code>{ref}</code>\n\nPress the button below to complete payment via Chargily, then send a payment proof (receipt screenshot) for review.',
+            'chargily_error' => 'Failed to create Chargily payment link: {error}. Try again later or contact support.',
+            'chargily_payment_btn' => '💳 Pay via Chargily',
+
+            // ===== مراجعة البيانات =====
+            'review_data' => 'Review your deposit request:\nMethod: <b>{method}</b>\nAmount: <b>{amount}</b> (approximately {usd} USD)\nReference: <code>{ref}</code>\n\nPress confirm to submit the request for review. Balance will not be added before admin approval.',
+            'btn_acknowledge' => '☑️ I confirm the data and agree to review',
+
+            // ===== نجاح تسجيل الطلب =====
+            'deposit_registered' => '✅ Deposit request #{id} registered.\nRequested amount: {amount}\nConverted amount: {actual}\nExchange rate will be fixed and balance added after admin review.',
+            'deposit_review_pending' => '✅ Payment verified and deposit request registered for admin review (#{id}).\nAmount: {amount}\nBalance will be added only after admin approval.',
+            'deposit_already_linked' => 'Payment was previously registered and linked to deposit request #{id}. No need to create another request; balance is pending admin approval.',
+
+            // ===== الطلبات =====
+            'orders_title' => '📦 <b>My Orders</b>\n\nNo orders yet.',
+            'orders_empty' => 'No orders yet.',
+
+            // ===== الأخطاء =====
+            'error_payment_method' => 'Payment method is not available at the moment.',
+            'error_chargily_not_configured' => 'Chargily is not configured yet. CHARGLILY_SECRET_KEY and CHARGLILY_PUBLIC_KEY must be set in environment variables.',
+            'error_local_dzd_not_available' => 'Local payment methods are temporarily unavailable due to exchange rate not configured.',
+            'error_binance_not_configured' => 'Binance Pay is not configured: BINANCE_PAY_API_KEY, BINANCE_PAY_SECRET_KEY and BINANCE_PAY_WEBHOOK_URL must be set in Railway.',
+            'error_binance_disabled' => 'Binance Pay was disabled by admin before creating the request. Choose an available payment method.',
+            'error_invalid_data' => 'Deposit request data is invalid.',
+            'error_duplicate' => 'This request was already approved. No new balance was added.',
+            'error_rejected' => '❌ Deposit request #{id} was rejected. Contact support if you believe there is an error.',
+            'error_process_failed' => '⚠️ Failed to process the action. The request may have been reviewed already.',
+
+            // ===== الإشعارات الإدارية =====
+            'admin_notify_new_deposit' => '🔔 New deposit request #{id}\nUser: {user}\nAmount: {amount}\nMethod: {method}\nReference: {ref}',
+
+            // ===== لوحة الإدارة (تبقى بالعربية دائمًا) =====
+            'admin_title' => '⚙️ <b>لوحة الإدارة</b>\n\nإدارة محفظة الدولار والطلبات.',
+            'admin_btn_toggle_methods' => '�4 إدارة وسائل الدفع',
+            'admin_btn_review_deposits' => '📋 مراجعة طلبات الشحن',
+            'admin_btn_back' => '🔙 العودة',
+
+            // ===== شريط المساعدة =====
+            'help_text' => 'For support, contact the admin via the bot.',
+
+            // ===== Telegram Stars =====
+            'stars_title' => '⭐ <b>Top up via Telegram Stars</b>\n\n100 Stars = 1 USD.\nEnter the number of Stars you want to purchase.',
+            'stars_enter_amount' => 'Enter number of Stars (example: 100 = $1).',
+            'stars_invalid' => 'Enter a valid Stars count (example: 100). Minimum 100 Stars.',
+            'stars_created' => '✅ Telegram Stars payment request created.\nStars: <b>{stars}</b>\nAmount: <b>{usd} USD</b>\nPress the payment button below to complete the purchase.',
+            'stars_payment_btn' => '⭐ Pay via Telegram Stars',
+            'stars_success' => '✅ Purchased {stars} Stars successfully!\nAmount added: <b>{usd} USD</b>\nBalance added to your wallet.',
+            'stars_error' => '⚠️ An error occurred while processing payment. No balance was added.',
+        ],
+    ];
+}

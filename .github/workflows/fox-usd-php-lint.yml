@@ -1,0 +1,22 @@
+name: FOX USD PHP lint
+on:
+  push:
+    branches:
+      - feature/usd-wallet-fox
+  pull_request:
+    branches:
+      - feature/usd-wallet-canboso-phase2
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Syntax checks
+        run: |
+          php -l config.php
+          php -l Khadamti.php
+          php -l fox_usd.php
+          php tests/fox_usd_helpers_test.php

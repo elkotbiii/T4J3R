@@ -1,0 +1,12 @@
+# ملفات لا تدخل الصورة (تبقى محلية فقط)
+.git
+.gitignore
+.env
+.env.*
+*.log
+*.zip
+*.md
+backups/
+vendor/
+node_modules/
+.dockerignore
