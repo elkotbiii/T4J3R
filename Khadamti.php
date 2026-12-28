@@ -37,33 +37,18 @@ if (isset($_GET['chargily_success']) || isset($_GET['chargily_cancel'])) {
     exit;
 }
 
-// Chargily Pay webhook endpoint: acknowledge payment events from Chargily.
-// The bot's core flow still requires admin approval before crediting balance.
-if (isset($_GET['chargily_webhook'])) {
-    $raw = file_get_contents('php://input');
-    $payload = json_decode($raw, true);
-    if (is_array($payload)) {
-        $checkoutId = (string) ($payload['data']['id'] ?? '');
-        $status = (string) ($payload['data']['status'] ?? '');
-        $amount = (int) ($payload['data']['amount'] ?? 0);
-        error_log(sprintf('Chargily webhook: checkout=%s status=%s amount=%d', $checkoutId, $status, $amount));
+// Telegram updates require Telegram's secret; Chargily has its own HMAC signature.
+if (!isset($_GET['chargily_webhook'])) {
+    if (!defined('WEBHOOK_SECRET') || !webhook_secret_is_valid(WEBHOOK_SECRET)) {
+        error_log('Kilwa webhook is not configured: WEBHOOK_SECRET must be 32-256 valid characters.');
+        http_response_code(503);
+        exit('Webhook is not configured');
     }
-    header('Content-Type: text/plain; charset=utf-8');
-    http_response_code(200);
-    echo 'ok';
-    exit;
-}
-
-// Require Telegram's webhook secret for every update; health checks exit above.
-if (!defined('WEBHOOK_SECRET') || !webhook_secret_is_valid(WEBHOOK_SECRET)) {
-    error_log('Kilwa webhook is not configured: WEBHOOK_SECRET must be 32-256 valid characters.');
-    http_response_code(503);
-    exit('Webhook is not configured');
-}
-$incoming = $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '';
-if (!webhook_secret_matches(WEBHOOK_SECRET, $incoming)) {
-    http_response_code(403);
-    exit('forbidden');
+    $incoming = $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? '';
+    if (!webhook_secret_matches(WEBHOOK_SECRET, $incoming)) {
+        http_response_code(403);
+        exit('forbidden');
+    }
 }
 
 // Never expose PHP warnings, fatal details, or filesystem paths in webhook responses.
@@ -213,6 +198,50 @@ if (function_exists('core_kv_schema')) {
 // USD wallet schema is additive; legacy points data remains untouched.
 wallet_bootstrap($db);
 fox_bootstrap($db);
+
+// Chargily's server-to-server webhook is authenticated independently from Telegram.
+if (isset($_GET['chargily_webhook'])) {
+    header('Content-Type: text/plain; charset=utf-8');
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        http_response_code(405);
+        header('Allow: POST');
+        exit('method not allowed');
+    }
+    $signature = trim((string) ($_SERVER['HTTP_SIGNATURE'] ?? ''));
+    if ($signature === '' && function_exists('getallheaders')) {
+        foreach ((array) getallheaders() as $headerName => $headerValue) {
+            if (strcasecmp((string) $headerName, 'Signature') === 0) {
+                $signature = trim((string) $headerValue);
+                break;
+            }
+        }
+    }
+    $rawBody = file_get_contents('php://input');
+    try {
+        $result = wallet_chargily_handle_webhook($db, is_string($rawBody) ? $rawBody : '', $signature);
+        if (empty($result['ok'])) {
+            http_response_code((int) ($result['http_code'] ?? 500));
+            error_log('[chargily] webhook rejected or deferred: ' . (string) ($result['error'] ?? 'unknown'));
+            exit('webhook rejected');
+        }
+        if (!empty($result['credited']) && empty($result['duplicate'])) {
+            bot('sendMessage', [
+                'chat_id' => (int) $result['user_id'],
+                'text' => "تم تأكيد الدفع بنجاح عبر شارجيلي Pay.\n"
+                    . 'تمت إضافة ' . wallet_format_usd((int) $result['amount_cents']) . ' إلى محفظتك.\n'
+                    . 'رصيدك الحالي: ' . wallet_format_usd((int) $result['balance_cents']),
+            ]);
+        }
+        http_response_code(200);
+        echo 'ok';
+        exit;
+    } catch (Throwable $e) {
+        error_log('[chargily] webhook processing failed: ' . get_class($e));
+        http_response_code(500);
+        exit('temporary processing error');
+    }
+}
+
 $db->begin_transaction();
 
 function getData($db, $table, $key) {
