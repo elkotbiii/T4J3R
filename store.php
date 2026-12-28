@@ -1604,7 +1604,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             store_q(
                 $db,
                 "UPDATE store_services SET category_id=?, provider_category_id=?, name=?, description=?, image_url=?, pricing_mode=?, price_usd_cents=?, cost_usd_cents=?, min_qty=?, max_qty=?, qty_step=?, requirements=?, requires_code=?, uid_field=?, active=?, fulfillment_mode=?, availability_status=?, updated_at=NOW() WHERE id=?",
-                'iissssiiiiisisssi',
+                'iissssiiiiisisissi',
                 [$catId, $providerCatId, $name, trim((string) ($item['description'] ?? '')), $image, $mode, $serviceRetail, $minCost, $min, $max, $step, $fieldsJson, $requiresCode, $uidField, $active, $fulfillmentMode, $availabilityStatus, $serviceId]
             );
             $updated++;
@@ -1614,7 +1614,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             store_q(
                 $db,
                 "INSERT INTO store_services (category_id,provider_category_id,name,description,image_url,provider,provider_service_id,pricing_mode,price_points,price_usd_cents,cost_usd_cents,min_qty,max_qty,qty_step,requirements,requires_code,uid_field,active,fulfillment_mode,availability_status,sort) VALUES (?,?,?,?,?,'s7sh',?,?,0,?,?,?,?,?,?,?,?,?,?,?,0)",
-                'iisssssiiiiisisss',
+                'iisssssiiiiisisiss',
                 [$catId, $providerCatId, $name, trim((string) ($item['description'] ?? '')), $image, $pid, $mode, $priceUsdCents($minCost), $minCost, $min, $max, $step, $fieldsJson, $requiresCode, $uidField, 1, $fulfillmentMode, $availabilityStatus]
             );
             $serviceId = (int) $db->insert_id;
