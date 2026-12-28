@@ -77,7 +77,7 @@ function loadAllLanguages(): array
             'btn_home' => '🔙 المحفظة',
 
             // ===== وسائل الدفع =====
-            'choose_payment' => 'اختر وسيلة الدفع. ستظهر بيانات الاستلام والتعليمات قبل إرسال طلب الشحن:',
+            'choose_payment' => '💳 اختر وسيلة الدفع:',
             'btn_cancel' => '❌ إلغاء',
             'btn_back_wallet' => '🔙 المحفظة',
 
@@ -161,7 +161,7 @@ function loadAllLanguages(): array
             'btn_home' => '🔙 Wallet',
 
             // ===== وسائل الدفع =====
-            'choose_payment' => 'Choose a payment method. Deposit details will be shown before sending the deposit request:',
+            'choose_payment' => '💳 Choose a payment method:',
             'btn_cancel' => '❌ Cancel',
             'btn_back_wallet' => '🔙 Wallet',
 
