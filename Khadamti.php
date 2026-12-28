@@ -210,6 +210,8 @@ if (function_exists('core_kv_schema')) {
 
 // USD wallet schema is additive; legacy points data remains untouched.
 wallet_bootstrap($db);
+require_once __DIR__ . '/wallet_codes_referrals.php';
+wallet_codes_referrals_bootstrap($db);
 fox_bootstrap($db);
 
 // Chargily's server-to-server webhook is authenticated independently from Telegram.
@@ -578,6 +580,82 @@ if ($data !== null && in_array((string) $data, ['myrders', 'infotlb'], true)) {
     store_callback($db, $rshq, $chat_id, $message_id, $from_id, 'st|ord|0');
     exit;
 }
+// One-time USD recharge codes and referral links are restored independently
+// from the retired points-only handlers below.
+if ($data === 'hdia') {
+    $rshq['mode'][$from_id] = 'wallet_recharge_code';
+    SETJSON($rshq);
+    bot('EditMessageText', [
+        'chat_id' => $chat_id,
+        'message_id' => $message_id,
+        'text' => "🎟 <b>كود الشحن</b>\n\n<blockquote>اكتب الكود وأرسله.</blockquote>",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => '⬅️ رجوع', 'callback_data' => 'tobot']],
+        ]]),
+    ]);
+    exit;
+}
+if ($data === 'hdiamk') {
+    if (!isAdmin($kznn, $from_id) && (string) $chat_id !== (string) $joo) {
+        bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id ?? '', 'text' => 'هذا الخيار للإدارة فقط.', 'show_alert' => true]);
+        exit;
+    }
+    $rshq['mode'][$from_id] = 'wallet_recharge_admin_amount';
+    SETJSON($rshq);
+    bot('EditMessageText', [
+        'chat_id' => $chat_id,
+        'message_id' => $message_id,
+        'text' => "🎟 <b>إنشاء كود شحن</b>\n\nأرسل قيمة الكود بالدولار. مثال: <code>5.00</code>\n\nسيُنشأ كود صالح لاستخدام واحد فقط.",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => '⬅️ رجوع', 'callback_data' => 'gift_settings']],
+        ]]),
+    ]);
+    exit;
+}
+$earlyMode = (string) ($rshq['mode'][$from_id] ?? '');
+if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_code') {
+    $rshq['mode'][$from_id] = null;
+    SETJSON($rshq);
+    $db->commit();
+    try {
+        $redeemed = wallet_recharge_code_redeem($db, (int) $from_id, (string) $text);
+        bot('sendMessage', [
+            'chat_id' => $chat_id,
+            'text' => "✅ <b>تم استخدام كود الشحن بنجاح!</b>\n\n💰 الرصيد المضاف: <b>" . wallet_format_usd((int) $redeemed['amount_cents']) . "</b>\n👛 رصيدك الحالي: <b>" . wallet_format_usd((int) $redeemed['balance_cents']) . "</b>",
+            'parse_mode' => 'HTML',
+        ]);
+    } catch (DomainException $e) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ الكود غير صحيح أو سبق استخدامه.']);
+    } catch (Throwable $e) {
+        error_log('Recharge code redemption failed: ' . $e->getMessage());
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ تعذر استخدام الكود الآن. حاول لاحقًا أو تواصل مع الإدارة.']);
+    }
+    exit;
+}
+if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_admin_amount') {
+    $rshq['mode'][$from_id] = null;
+    SETJSON($rshq);
+    $db->commit();
+    try {
+        $amountCents = wallet_parse_cents((string) $text);
+        $code = wallet_recharge_code_create($db, $amountCents, (int) $from_id);
+        bot('sendMessage', [
+            'chat_id' => $chat_id,
+            'text' => "✅ <b>تم إنشاء كود شحن جديد</b>\n━━━━━━━━━━━━━━\n🏷 الكود: <code>" . htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💰 القيمة: <b>" . wallet_format_usd($amountCents) . "</b>\n🔒 الاستخدام: مرة واحدة فقط",
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '📋 نسخ الكود', 'copy_text' => ['text' => $code]]],
+                [['text' => '⬅️ رجوع للإدارة', 'callback_data' => 'gift_settings']],
+            ]]),
+        ]);
+    } catch (Throwable $e) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ قيمة غير صالحة. أرسل مبلغًا بالدولار مثل 5 أو 5.50.']);
+    }
+    exit;
+}
+
 // Retired points-only features: reject stale callbacks and pending text states.
 $legacyPointCallback = $data !== null ? explode('|', (string) $data)[0] : '';
 if ($data !== null && legacy_point_callback_is_blocked((string) $data)) {
@@ -4728,6 +4806,7 @@ bot('sendMessage', [
 ]);
 return false;
 }
+wallet_referral_set_attribution($db, $from_id_clean, $inviter_id_clean);
 // Legacy point rewards are paused during the USD migration. Keep referral
 // attribution and invite statistics, but never convert old point settings to USD.
 if(!isset($rshq["mshark"][$inviter_id_clean])) $rshq["mshark"][$inviter_id_clean] = 0;
@@ -4761,24 +4840,28 @@ return true;
 $invite_code = null;
 $text_clean = trim($text);
 if (strpos($text_clean, "/start") === 0) {
-$parts = explode(" ", $text_clean);
-if (isset($parts[1])) {
-$invite_code = is_numeric($parts[1]) ? (int)$parts[1] : null;
-} elseif (strlen($text_clean) > 7) {
-$num = substr($text_clean, 7);
-$invite_code = is_numeric($num) ? (int)$num : null;
-}
+    $parts = preg_split('/\\s+/', $text_clean);
+    $payload = (string) ($parts[1] ?? '');
+    if (preg_match('/^ref_([A-Z0-9]{8})$/i', $payload, $match)) {
+        $invite_code = wallet_referral_resolve_code($db, $match[1]);
+    } elseif (preg_match('/^[0-9]+$/', $payload)) {
+        $invite_code = (int) $payload;
+    }
 }
 if ($invite_code === null && isset($update->message->entities)) {
-foreach ($update->message->entities as $entity) {
-if ($entity->type == "url" || $entity->type == "text_link") {
-$url = $entity->url ?? substr($text_clean, $entity->offset, $entity->length);
-if (preg_match('/[?&]start=(\d+)/', $url, $match)) {
-$invite_code = (int)$match[1];
-break;
-}
-}
-}
+    foreach ($update->message->entities as $entity) {
+        if ($entity->type === "url" || $entity->type === "text_link") {
+            $url = $entity->url ?? substr($text_clean, $entity->offset, $entity->length);
+            if (preg_match('/[?&]start=ref_([A-Z0-9]{8})/i', $url, $match)) {
+                $invite_code = wallet_referral_resolve_code($db, $match[1]);
+                break;
+            }
+            if (preg_match('/[?&]start=([0-9]+)/', $url, $match)) {
+                $invite_code = (int) $match[1];
+                break;
+            }
+        }
+    }
 }
 $isInviteLink = ($invite_code !== null && $invite_code > 0);
 $isNormalStart = ($text_clean == "/start" || $text_clean == "/start ");
@@ -5735,7 +5818,9 @@ bot('answercallbackquery',[
 if($data == "acc") {
 $usdBalanceText = wallet_format_usd(wallet_balance($db, (int) $from_id));
 $usdSpentText = wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id));
-$referrals = (int) ($rshq['mshark'][$from_id] ?? 0);
+$referralStats = wallet_referral_stats($db, (int) $from_id);
+$referralCommissionText = wallet_format_usd((int) $referralStats['earned_cents']);
+$referrals = (int) $referralStats['invited'];
 $orderCountRow = store_one($db, "SELECT COUNT(*) AS total FROM store_orders WHERE user_id=?", 'i', [(int) $from_id]);
 $accountOrderCount = (int) ($orderCountRow['total'] ?? 0);
 $usernameText = !empty($user) ? '@' . htmlspecialchars((string) $user, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '—';
@@ -5743,7 +5828,7 @@ $nameText = htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"👤 <b>حسابي</b>\n\n💰 <b>الرصيد</b>\n<blockquote><b>$usdBalanceText</b></blockquote>\n📦 المصروف: <b>$usdSpentText</b>\n🎁 عمولة الإحالة: <b>$0.00</b>\n⭐ المستوى: بدون مستوى\n\n👤 $nameText\n🔤 <code>$from_id</code>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
+'text'=>"👤 <b>حسابي</b>\n\n💰 <b>الرصيد</b>\n<blockquote><b>$usdBalanceText</b></blockquote>\n📦 المصروف: <b>$usdSpentText</b>\n🎁 عمولة الإحالة: <b>$referralCommissionText</b>\n⭐ المستوى: بدون مستوى\n\n👤 $nameText\n🔤 <code>$from_id</code>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|home"]],
@@ -5768,12 +5853,16 @@ bot('EditMessageText',[
 ]);
 }
 if($data == "referral") {
-$invited = (int) ($rshq['mshark'][$from_id] ?? 0);
-$referralLink = "https://t.me/".$usrbot."?start=".$from_id;
+$refStats = wallet_referral_stats($db, (int) $from_id);
+$refCode = wallet_referral_code($db, (int) $from_id);
+$invited = (int) $refStats['invited'];
+$earnedText = wallet_format_usd((int) $refStats['earned_cents']);
+$paidText = wallet_format_usd((int) $refStats['paid_cents']);
+$referralLink = "https://t.me/" . $usrbot . "?start=ref_" . $refCode;
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"🎁 <b>الإحالة</b>\n\n👤 دعوت: <b>$invited</b>\n💰 إجمالي الأرباح: <b>$0.00</b>\n✅ صُرفت: <b>$0.00</b>\n\n<blockquote>⚡ تحصل على 3% من كل عملية شراء يقومون بها.</blockquote>\n🔗 <b>رابطك</b>\n<code>$referralLink</code>\n\nالكود: <code>$from_id</code>",
+'text'=>"🎁 <b>الإحالة</b>\n\n👤 دعوت: <b>$invited</b>\n💰 إجمالي الأرباح: <b>$earnedText</b>\n✅ صُرفت: <b>$paidText</b>\n\n<blockquote>⚡ تحصل على 3% من كل عملية شراء مكتملة يقوم بها المدعوون.</blockquote>\n🔗 <b>رابطك</b>\n<code>$referralLink</code>\n\nالكود: <code>$refCode</code>",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"🔗 مشاركة الرابط",'url'=>"https://t.me/share/url?url=".urlencode($referralLink)]],
