@@ -33,6 +33,23 @@ $db->set_charset('utf8mb4');
 wallet_bootstrap($db);
 store_bootstrap($db);
 
+// These legacy DZD rails are no longer seeded by production bootstrap (the
+// current user-facing rails are Chargily). Keep explicit disabled rows only in
+// this disposable integration database to exercise legacy deposit accounting.
+$legacyPaymentFixture = $db->prepare("INSERT INTO wallet_payment_methods (method_key,label,account_info,instructions,enabled)
+    VALUES (?, ?, ?, 'CI-only legacy payment fixture', 0)
+    ON DUPLICATE KEY UPDATE label=VALUES(label), account_info=VALUES(account_info), instructions=VALUES(instructions), enabled=0");
+foreach ([
+    ['ccp', 'CI CCP', '1234567890 (Clé: 99) Test User'],
+    ['baridimob', 'CI BaridiMob', '1111111111111111'],
+] as [$methodKey, $label, $accountInfo]) {
+    $legacyPaymentFixture->bind_param('sss', $methodKey, $label, $accountInfo);
+    if (!$legacyPaymentFixture->execute()) {
+        throw new RuntimeException('Could not create legacy DZD payment test fixture.');
+    }
+}
+$legacyPaymentFixture->close();
+
 // This suite intentionally simulates old schemas. Restore additive columns and
 // remove reserved CI fixtures even when an assertion throws or the process exits.
 $scanStateBeforeCleanup = null;
