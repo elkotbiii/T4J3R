@@ -424,7 +424,8 @@ function wallet_chargily_profile_keyboard(string $step): array
     if ($step === 'chargily_customer_phone') {
         $rows[] = [['text' => '📱 مشاركة رقم الهاتف', 'request_contact' => true]];
     }
-    $rows[] = [['text' => 'رجوع'], ['text' => 'إلغاء التسجيل']];
+    $rows[] = [['text' => 'رجوع']];
+    $rows[] = [['text' => 'إلغاء التسجيل']];
     return ['keyboard' => $rows, 'resize_keyboard' => true, 'one_time_keyboard' => false, 'is_persistent' => true];
 }
 
