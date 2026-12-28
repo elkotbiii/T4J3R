@@ -2251,9 +2251,26 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات العميل لدى شارجيلي: ' . (string) ($customer['error'] ?? 'خطأ غير معروف') . '. لم يتم إنشاء فاتورة.']);
             return true;
         }
+        try {
+            wallet_chargily_checkout_intent_create($db, (int) $userId, $orderId, $dzd, $usdCents, $pm);
+        } catch (Throwable $e) {
+            error_log('[wallet] Chargily checkout intent creation failed: ' . get_class($e));
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر حفظ طلب الشحن بأمان. لم يتم إنشاء فاتورة. حاول لاحقًا.']);
+            return true;
+        }
+
         $result = chargily_create_checkout($dzd, $orderId, 'شحن محفظة الدولار عبر شارجيلي Pay (' . $pmLabel . ')', $pm, (string) $customer['customer_id']);
         if (!$result['ok']) {
+            try { wallet_chargily_checkout_mark_failed($db, $orderId); }
+            catch (Throwable $e) { error_log('[wallet] Chargily failed-intent update failed: ' . get_class($e)); }
             bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر إنشاء رابط دفع شارجيلي: ' . (string) ($result['error'] ?? 'خطأ غير معروف') . '. جرب لاحقًا أو تواصل مع الإدارة.']);
+            return true;
+        }
+        try {
+            wallet_chargily_checkout_attach($db, $orderId, (string) $result['checkout_id']);
+        } catch (Throwable $e) {
+            error_log('[wallet] Chargily checkout link persistence failed: ' . get_class($e));
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أنشأت شارجيلي الفاتورة لكن تعذر ربطها بطلب محفظتك بأمان. لا تدفع هذه الفاتورة؛ تواصل مع الإدارة.']);
             return true;
         }
         $flow['actual_dzd'] = $dzd;
@@ -2261,7 +2278,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $flow['actual_cents'] = $usdCents;
         $flow['chargily_checkout_id'] = (string) $result['checkout_id'];
         $flow['chargily_payment_url'] = (string) $result['payment_url'];
-        $flow['step'] = 'chargily_await_proof';
+        $flow['step'] = 'chargily_pending_payment';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         $kb = [
@@ -2271,10 +2288,10 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         bot('sendMessage', [
             'chat_id' => $chatId,
             'text' => 'تم إنشاء طلب الدفع عبر شارجيلي Pay.\n'
-                . 'المبلغ: <b>' . wallet_format_dzd($dzd) . '</b> (تقريباً ' . wallet_format_usd($flow['requested_cents']) . ' USD)\n'
+                . 'المبلغ: <b>' . wallet_format_dzd($dzd) . '</b> (الرصيد المتوقع: ' . wallet_format_usd($flow['requested_cents']) . ' USD)\n'
                 . 'طريقة الدفع: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</b>\n'
                 . 'المرجع: <code>' . htmlspecialchars($orderId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
-                . 'اضغط الزر أدناه لإكمال الدفع عبر شارجيلي، ثم أرسل صورة إثبات الدفع (سخة من الإيصال أو لقطة الشاشة) للمراجعة.',
+                . 'اضغط زر الدفع لإكمال العملية. بعد تأكيد Chargily للدفع، سيُضاف الرصيد تلقائيًا إلى محفظتك. لا تحتاج إلى إرسال صورة إيصال.',
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => $kb]),
         ]);
@@ -2387,6 +2404,13 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                 : 'أرسل رقم العملية أو TXID الخاص بالتحويل.';
             bot('sendMessage', ['chat_id' => $chatId, 'text' => $referencePrompt]);
         }
+        return true;
+    }
+    if ($step === 'chargily_pending_payment') {
+        bot('sendMessage', [
+            'chat_id' => $chatId,
+            'text' => 'طلب الدفع ما زال قيد الانتظار. افتح زر الدفع لإكمال العملية؛ سيُضاف الرصيد تلقائيًا بعد تأكيد Chargily.',
+        ]);
         return true;
     }
     if ($step === 'chargily_await_proof') {
