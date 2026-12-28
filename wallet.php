@@ -1436,7 +1436,7 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
 {
     $methodLabel = (string) $deposit['payment_method'];
     foreach (wallet_payment_methods($db, false) as $method) {
-        if ($method['method_key'] === $deposit['payment_method']) $methodLabel = $method['label'];
+        if ($method['method_key'] === $deposit['payment_method']) $methodLabel = wallet_public_payment_text((string) $method['label']);
     }
     $text = "💵 <b>طلب شحن دولار جديد #{$deposit['id']}</b>\n"
         . 'المستخدم: <code>' . (int) $deposit['user_id'] . "</code>\n"
@@ -1833,9 +1833,9 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             'proof_file_id' => '',
         ];
         SETJSON($rshq);
-        $details = 'وسيلة الدفع: <b>' . htmlspecialchars($method['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
+        $details = 'وسيلة الدفع: <b>' . htmlspecialchars(wallet_public_payment_text((string) $method['label']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
         if ($key !== 'binance_pay') {
-            $details .= 'بيانات الاستلام: <code>' . htmlspecialchars($method['account_info'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n";
+            $details .= 'بيانات الاستلام: <code>' . htmlspecialchars(wallet_public_payment_text((string) $method['account_info']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n";
         } else {
             $details .= "سيتم إنشاء رابط دفع آمن من Binance Pay بعد تحديد المبلغ.\n";
         }
@@ -2272,7 +2272,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
 
         $orderId = 'KILWA-' . (int) $userId . '-' . substr(hash('sha256', microtime(true)), 0, 12);
         $pm = (string) ($flow['chargily_payment_method'] ?? 'edahabia');
-        $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'CCP / BaridiMob';
+        $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'البطاقة الذهبية';
         $customer = wallet_chargily_ensure_customer($db, (int) $userId);
         if (!$customer['ok']) {
             bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات الدفع حاليًا. لم يتم إنشاء فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.']);
