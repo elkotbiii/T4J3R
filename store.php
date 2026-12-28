@@ -1394,19 +1394,19 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         }
 
         if (!$offers) {
-            $fixedMicros = 0;
+            $fixedUnits = 0;
             foreach (['fixed_price', 'unit_price', 'price'] as $k) {
                 if (isset($pricing[$k])) {
-                    $fixedMicros = store_usd_decimal_to_units_10dp($pricing[$k]);
-                    if ($fixedMicros > 0) break;
+                    $fixedUnits = store_usd_decimal_to_units_10dp($pricing[$k]);
+                    if ($fixedUnits > 0) break;
                 }
             }
-            if ($fixedMicros <= 0 && isset($item['price'])) {
-                $fixedMicros = store_usd_decimal_to_units_10dp($item['price']);
+            if ($fixedUnits <= 0 && isset($item['price'])) {
+                $fixedUnits = store_usd_decimal_to_units_10dp($item['price']);
             }
             $qty = max(1, $min);
             // Keep fractional-cent supplier rates exact until the full offer quantity is priced.
-            $cost = store_usd_unit_units_10dp_to_cents($fixedMicros, $qty);
+            $cost = store_usd_unit_units_10dp_to_cents($fixedUnits, $qty);
             $addOffer([
                 'key' => 'default',
                 'package_id' => null,
@@ -1418,7 +1418,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                 'cost' => $cost,
                 'usd_cents' => $priceUsdCents($cost),
                 'requirements' => $fields,
-                'active' => ($available && $fixedMicros > 0) ? 1 : 0,
+                'active' => ($available && $fixedUnits > 0) ? 1 : 0,
                 'sort' => 1,
             ]);
         }
