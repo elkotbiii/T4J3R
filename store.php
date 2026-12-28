@@ -1857,17 +1857,12 @@ function store_show_categories(mysqli $db, array $rshq, $chat_id, $message_id): 
     ];
     $rows[] = [['text' => '🔙 رجوع', 'callback_data' => 'tobot', 'style' => 'danger']];
 
-    $text = "🛍️ <b>مرحبًا بك في متجرنا الرقمي!</b>\n"
-        . "━━━━━━━━━━━━━━━━━━\n"
-        . "✨ كل ما تحتاجه من الشحن والخدمات الرقمية في مكان واحد.\n\n"
-        . "🎮 شحن الألعاب — جواهر، عملات ومحتوى ألعابك المفضلة.\n"
-        . "📱 شحن التطبيقات — خدمات وحسابات التطبيقات المختلفة.\n"
-        . "💎 الاشتراكات — باقات وعضويات رقمية مميزة.\n"
-        . "🎁 بطاقات رقمية — اختر البطاقة المناسبة لك.\n\n"
-        . "⚡ تنفيذ آلي وسريع للخدمات التي تدعم التسليم التلقائي.\n"
-        . "🛒 تصفح الأقسام بالأسفل واختر المنتج المناسب لك.\n"
-        . "━━━━━━━━━━━━━━━━━━\n"
-        . "💜 شكرًا لثقتك بنا، وتسوقًا ممتعًا!";
+    $offerTotal = (int) (store_one($db, "SELECT COUNT(*) AS c FROM store_offers o INNER JOIN store_services s ON s.id=o.service_id WHERE o.active=1 AND s.active=1 AND s.provider='s7sh' AND {$verifiedSql}")['c'] ?? 0);
+    $text = "📦 <b>كل المنتجات</b>\\n\\n"
+        . "✅ متوفّر: <b>{$total}</b>\\n\\n"
+        . "📦 المجموع: <b>{$offerTotal}</b>\\n\\n"
+        . "⚡ التسليم فوري وتلقائي\\n\\n"
+        . "اختر منتجاً ⬇️";
 
     bot('EditMessageText', [
         'chat_id' => $chat_id,
