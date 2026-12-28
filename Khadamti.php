@@ -127,10 +127,12 @@ function bot($method, $datas=[]){
     }
     $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
-    if ($status < 200 || $status >= 300) {
-        error_log('Kilwa Telegram API returned HTTP ' . $status . ' for method ' . preg_replace('/[^A-Za-z]/', '', (string) $method));
-    }
     $decoded = json_decode($res);
+    if ($status < 200 || $status >= 300) {
+        $description = is_object($decoded) ? (string) ($decoded->description ?? '') : '';
+        error_log('Kilwa Telegram API returned HTTP ' . $status . ' for method ' . preg_replace('/[^A-Za-z]/', '', (string) $method)
+            . ($description !== '' ? ': ' . mb_substr($description, 0, 500, 'UTF-8') : ''));
+    }
     if (!is_object($decoded)) {
         error_log('Kilwa Telegram API returned an invalid JSON response.');
         return null;
