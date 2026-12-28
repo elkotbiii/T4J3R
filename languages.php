@@ -110,7 +110,7 @@ function loadAllLanguages(): array
 
             // ===== الأخطاء =====
             'error_payment_method' => 'وسيلة الدفع غير متاحة حاليًا.',
-            'error_chargily_not_configured' => 'الدفع الإلكتروني غير مهيأ بعد. يلزم ضبط CHARGLILY_SECRET_KEY وCHARGLILY_PUBLIC_KEY في متغيرات البيئة.',
+            'error_chargily_not_configured' => 'الدفع الإلكتروني غير متاح حاليًا. يرجى التواصل مع الإدارة.',
             'error_local_dzd_not_available' => 'وسائل الدفع المحلية غير متاحة مؤقتًا بسبب عدم ضبط سعر الصرف في إعدادات النظام.',
             'error_binance_not_configured' => 'Binance Pay غير مهيأ: يلزم ضبط BINANCE_PAY_API_KEY وBINANCE_PAY_SECRET_KEY وBINANCE_PAY_WEBHOOK_URL في Railway.',
             'error_binance_disabled' => 'تم إيقاف Binance Pay من الإدارة قبل إنشاء الطلب. اختر وسيلة دفع متاحة.',
@@ -194,7 +194,7 @@ function loadAllLanguages(): array
 
             // ===== الأخطاء =====
             'error_payment_method' => 'Payment method is not available at the moment.',
-            'error_chargily_not_configured' => 'online payment is not configured yet. CHARGLILY_SECRET_KEY and CHARGLILY_PUBLIC_KEY must be set in environment variables.',
+            'error_chargily_not_configured' => 'Electronic payment is currently unavailable. Please contact support.',
             'error_local_dzd_not_available' => 'Local payment methods are temporarily unavailable due to exchange rate not configured.',
             'error_binance_not_configured' => 'Binance Pay is not configured: BINANCE_PAY_API_KEY, BINANCE_PAY_SECRET_KEY and BINANCE_PAY_WEBHOOK_URL must be set in Railway.',
             'error_binance_disabled' => 'Binance Pay was disabled by admin before creating the request. Choose an available payment method.',
