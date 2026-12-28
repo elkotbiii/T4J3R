@@ -182,16 +182,16 @@ $legacyServiceDelete->bind_param('i', $legacyServiceId);
 $legacyServiceDelete->execute();
 $legacyServiceDelete->close();
 
-// Owner-provided local payment destinations are seeded without enabling either rail.
-$localMethods = [];
-$localResult = $db->query("SELECT method_key,label,account_info,enabled FROM wallet_payment_methods WHERE method_key IN ('baridimob','ccp')");
-while ($localRow = $localResult->fetch_assoc()) $localMethods[$localRow['method_key']] = $localRow;
-if (!isset($localMethods['baridimob'], $localMethods['ccp'])
-    || $localMethods['baridimob']['account_info'] !== '1111111111111111'
-    || $localMethods['ccp']['account_info'] !== "1234567890 (Clé: 99)\nالاسم: Test User"
-    || (int) $localMethods['baridimob']['enabled'] !== 0
-    || (int) $localMethods['ccp']['enabled'] !== 0) {
-    throw new RuntimeException('Local BaridiMob/CCP destinations must be exact and remain disabled by default.');
+// Chargily payment rails are seeded with instructions but remain disabled by default.
+$chargilyMethods = [];
+$chargilyResult = $db->query("SELECT method_key,label,account_info,enabled FROM wallet_payment_methods WHERE method_key IN ('chargily_edahabia','chargily_cib')");
+while ($chargilyRow = $chargilyResult->fetch_assoc()) $chargilyMethods[$chargilyRow['method_key']] = $chargilyRow;
+if (!isset($chargilyMethods['chargily_edahabia'], $chargilyMethods['chargily_cib'])
+    || trim((string) $chargilyMethods['chargily_edahabia']['account_info']) === ''
+    || trim((string) $chargilyMethods['chargily_cib']['account_info']) === ''
+    || (int) $chargilyMethods['chargily_edahabia']['enabled'] !== 0
+    || (int) $chargilyMethods['chargily_cib']['enabled'] !== 0) {
+    throw new RuntimeException('Chargily Edahabia/CIB rails must be seeded with instructions and remain disabled by default.');
 }
 
 // A stale in-flight provider poll must not overwrite a provider-final state.
