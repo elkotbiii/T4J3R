@@ -1243,6 +1243,9 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
     $skipMissingIdentity = 0;
     $skipActiveZeroPrice = 0;
     $skipNoPositivePrice = 0;
+    $skipNoOfferStructure = 0;
+    $skipOfferStructureWithoutPrice = 0;
+    $skipPriceShapeSamples = [];
     $offerCount = 0;
 
     foreach ($services as $item) {
@@ -1435,6 +1438,32 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                 $skipActiveZeroPrice++;
             } else {
                 $skipNoPositivePrice++;
+                $hasPackageRows = is_array($pricing['packages'] ?? null) && count($pricing['packages']) > 0;
+                $hasSectionRows = is_array($item['purchase_sections'] ?? null) && count($item['purchase_sections']) > 0;
+                if (!$hasPackageRows && !$hasSectionRows) {
+                    $skipNoOfferStructure++;
+                } else {
+                    $skipOfferStructureWithoutPrice++;
+                }
+                if (count($skipPriceShapeSamples) < 5) {
+                    $firstPackage = $hasPackageRows && is_array($pricing['packages'][0] ?? null) ? $pricing['packages'][0] : [];
+                    $firstSection = $hasSectionRows && is_array($item['purchase_sections'][0] ?? null) ? $item['purchase_sections'][0] : [];
+                    $firstSectionPackage = is_array($firstSection['packages'][0] ?? null) ? $firstSection['packages'][0] : [];
+                    $skipPriceShapeSamples[] = [
+                        'id' => $pid,
+                        'name' => $name,
+                        'pricing_keys' => array_keys($pricing),
+                        'pricing_mode' => $mode,
+                        'top_price_present' => array_key_exists('price', $item),
+                        'fixed_price_present' => array_key_exists('fixed_price', $pricing),
+                        'unit_price_present' => array_key_exists('unit_price', $pricing),
+                        'package_count' => $hasPackageRows ? count($pricing['packages']) : 0,
+                        'first_package_keys' => array_keys($firstPackage),
+                        'section_count' => $hasSectionRows ? count($item['purchase_sections']) : 0,
+                        'first_section_keys' => array_keys($firstSection),
+                        'first_section_package_keys' => array_keys($firstSectionPackage),
+                    ];
+                }
             }
             continue;
         }
@@ -1515,8 +1544,11 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
     }
 
     store_commit($db);
-    $skipDetails = " (تفصيل التجاهل: بيانات غير صالحة {$skipInvalidRow}، معرّف/اسم ناقص {$skipMissingIdentity}، سعر نشط صفر/مفقود {$skipActiveZeroPrice}، بلا أي سعر موجب {$skipNoPositivePrice})";
-    return [true, "تمت المزامنة: {$catCount} قسم، {$added} خدمة جديدة، {$updated} محدّثة، {$offerCount} باقة/عرض، {$skipped} متجاهل." . $skipDetails];
+    $skipDetails = " (تفصيل التجاهل: بيانات غير صالحة {$skipInvalidRow}، معرّف/اسم ناقص {$skipMissingIdentity}، سعر نشط صفر/مفقود {$skipActiveZeroPrice}، بلا أي سعر موجب {$skipNoPositivePrice} [بلا بنية عروض معروفة {$skipNoOfferStructure}، لها عروض لكن أسعارها غير قابلة للاستخدام {$skipOfferStructureWithoutPrice}])";
+    $shapeDetails = $skipPriceShapeSamples
+        ? ' أمثلة لبنية الخدمات غير المسعّرة: ' . json_encode($skipPriceShapeSamples, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+        : '';
+    return [true, "تمت المزامنة: {$catCount} قسم، {$added} خدمة جديدة، {$updated} محدّثة، {$offerCount} باقة/عرض، {$skipped} متجاهل." . $skipDetails . $shapeDetails];
 }
 
 /* ------------------------------------------------------------------ */
