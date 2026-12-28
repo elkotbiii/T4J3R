@@ -212,20 +212,6 @@ if (function_exists('core_kv_schema')) {
 wallet_bootstrap($db);
 require_once __DIR__ . '/wallet_codes_referrals.php';
 wallet_codes_referrals_bootstrap($db);
-// Migrate legacy inviter attribution once so existing referred users retain
-// their 3% reward eligibility after moving from JSON to the USD wallet schema.
-if (empty($rshq['wallet_referrals_migrated_v1'])) {
-    $legacyInvites = $rshq['invited_users'] ?? [];
-    if (is_array($legacyInvites)) {
-        foreach ($legacyInvites as $referredUserId => $legacyReferrerId) {
-            if (is_numeric($referredUserId) && is_numeric($legacyReferrerId)) {
-                wallet_referral_set_attribution($db, (int) $referredUserId, (int) $legacyReferrerId);
-            }
-        }
-    }
-    $rshq['wallet_referrals_migrated_v1'] = 1;
-    SETJSON($rshq);
-}
 fox_bootstrap($db);
 
 // Chargily's server-to-server webhook is authenticated independently from Telegram.
@@ -316,6 +302,21 @@ $tmoil = getData($db, 'tmoil_data', 'tmoil') ?: [];
 $modes = getData($db, 'modes_data', 'modes') ?: [];
 $joo = getData($db, 'joo_data', 'joo') ?: [];
 $timer = getData($db, 'timer_data', 'timer') ?: [];
+
+// Migrate legacy inviter attribution once so existing referred users retain
+// their 3% reward eligibility after moving from JSON to the USD wallet schema.
+if (empty($rshq['wallet_referrals_migrated_v1'])) {
+    $legacyInvites = $rshq['invited_users'] ?? [];
+    if (is_array($legacyInvites)) {
+        foreach ($legacyInvites as $referredUserId => $legacyReferrerId) {
+            if (is_numeric($referredUserId) && is_numeric($legacyReferrerId)) {
+                wallet_referral_set_attribution($db, (int) $referredUserId, (int) $legacyReferrerId);
+            }
+        }
+    }
+    $rshq['wallet_referrals_migrated_v1'] = 1;
+    SETJSON($rshq);
+}
 
 if(!isset($tmoil['db'])) $tmoil['db'] = [];
 if(!isset($tmoil['db']['chs'])) $tmoil['db']['chs'] = [];
