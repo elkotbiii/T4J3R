@@ -11,6 +11,32 @@ if (isset($_GET['ping'])) {
     exit;
 }
 
+// Chargily Pay browser return pages. These pages are informational only:
+// they never mark a checkout as paid or credit a user's wallet.
+if (isset($_GET['chargily_success']) || isset($_GET['chargily_cancel'])) {
+    $returnedFromSuccess = isset($_GET['chargily_success']);
+    http_response_code(200);
+    header('Content-Type: text/html; charset=utf-8');
+    $pageTitle = $returnedFromSuccess ? 'تمت العودة من بوابة الدفع' : 'لم تكتمل عملية الدفع';
+    $pageMessage = $returnedFromSuccess
+        ? 'تمت إعادتك من بوابة شارجيلي. هذه الصفحة لا تؤكد نجاح الدفع ولا تضيف رصيداً إلى محفظتك؛ حالة العملية تحتاج إلى التحقق والمراجعة.'
+        : 'لم تكتمل عملية الدفع أو تم إلغاؤها. لم تتم إضافة أي رصيد من خلال هذه الصفحة. يمكنك العودة إلى تيليجرام والمحاولة مجدداً إذا رغبت.';
+    $pageIcon = $returnedFromSuccess ? '✓' : '!';
+    $pageColor = $returnedFromSuccess ? '#16845b' : '#b45309';
+    echo '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'
+        . htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+        . '</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f6f8;color:#17212b;font-family:Arial,sans-serif}.card{width:min(92%,440px);box-sizing:border-box;background:#fff;border-radius:18px;padding:30px 24px;text-align:center;box-shadow:0 8px 32px #17212b12}.icon{margin:0 auto 18px;width:54px;height:54px;line-height:54px;border-radius:50%;background:'
+        . $pageColor
+        . ';color:#fff;font-size:30px;font-weight:bold}h1{font-size:22px;margin:0 0 14px}p{font-size:16px;line-height:1.9;margin:0;color:#52606d}</style></head><body><main class="card"><div class="icon">'
+        . htmlspecialchars($pageIcon, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+        . '</div><h1>'
+        . htmlspecialchars($pageTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+        . '</h1><p>'
+        . htmlspecialchars($pageMessage, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+        . '</p></main></body></html>';
+    exit;
+}
+
 // Chargily Pay webhook endpoint: acknowledge payment events from Chargily.
 // The bot's core flow still requires admin approval before crediting balance.
 if (isset($_GET['chargily_webhook'])) {
