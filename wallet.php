@@ -254,6 +254,17 @@ function wallet_bootstrap(mysqli $db): void
             throw new RuntimeException('تعذر تجهيز جداول المحفظة بالدولار: ' . $db->error);
         }
     }
+    if (!$db->query("CREATE TABLE IF NOT EXISTS wallet_chargily_customers (
+        user_id BIGINT NOT NULL PRIMARY KEY,
+        full_name VARCHAR(120) NOT NULL,
+        email VARCHAR(190) NOT NULL,
+        phone VARCHAR(24) NOT NULL,
+        chargily_customer_id VARCHAR(80) NOT NULL DEFAULT '',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")) {
+        throw new RuntimeException('تعذر تجهيز بيانات عملاء شارجيلي.');
+    }
     // Additive compatibility for older databases; safe under concurrent webhook bootstrap.
     wallet_ensure_column($db, 'wallet_deposits', 'actual_amount_cents',
         'actual_amount_cents BIGINT NOT NULL DEFAULT 0');
@@ -407,13 +418,61 @@ function chargily_request(string $method, string $path, ?array $body = null, arr
     return ['ok' => true, 'http_code' => $httpCode, 'data' => $decoded];
 }
 
+/** Load the customer's saved Chargily billing profile. */
+function wallet_chargily_customer_profile(mysqli $db, int $userId): ?array
+{
+    $stmt = $db->prepare('SELECT full_name,email,phone,chargily_customer_id FROM wallet_chargily_customers WHERE user_id=? LIMIT 1');
+    if (!$stmt) throw new RuntimeException('تعذر قراءة بيانات العميل.');
+    $stmt->bind_param('i', $userId);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة بيانات العميل.'); }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    return $row;
+}
+
+/** Save a validated billing profile without exposing it in logs or bot messages. */
+function wallet_chargily_customer_profile_save(mysqli $db, int $userId, string $name, string $email, string $phone): void
+{
+    $stmt = $db->prepare("INSERT INTO wallet_chargily_customers (user_id,full_name,email,phone) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE full_name=VALUES(full_name),email=VALUES(email),phone=VALUES(phone)");
+    if (!$stmt) throw new RuntimeException('تعذر حفظ بيانات العميل.');
+    $stmt->bind_param('isss', $userId, $name, $email, $phone);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حفظ بيانات العميل.'); }
+    $stmt->close();
+}
+
+/** Create and persist a Chargily customer once, then reuse its ID for later checkouts. */
+function wallet_chargily_ensure_customer(mysqli $db, int $userId): array
+{
+    $profile = wallet_chargily_customer_profile($db, $userId);
+    if (!$profile) return ['ok' => false, 'error' => 'بيانات العميل غير مكتملة. أعد اختيار وسيلة الدفع.'];
+    $customerId = trim((string) ($profile['chargily_customer_id'] ?? ''));
+    if ($customerId !== '') return ['ok' => true, 'customer_id' => $customerId];
+
+    $created = chargily_request('POST', '/customers', [
+        'name' => (string) $profile['full_name'],
+        'email' => (string) $profile['email'],
+        'phone' => (string) $profile['phone'],
+    ]);
+    if (!$created['ok']) return $created;
+    $customerId = trim((string) ($created['data']['id'] ?? ''));
+    if ($customerId === '') return ['ok' => false, 'error' => 'لم تُرجع شارجيلي معرّف العميل.'];
+
+    $save = $db->prepare('UPDATE wallet_chargily_customers SET chargily_customer_id=? WHERE user_id=?');
+    if (!$save) return ['ok' => false, 'error' => 'تعذر حفظ معرّف العميل لدى شارجيلي.'];
+    $save->bind_param('si', $customerId, $userId);
+    $ok = $save->execute();
+    $save->close();
+    if (!$ok) return ['ok' => false, 'error' => 'تعذر حفظ معرّف العميل لدى شارجيلي.'];
+    return ['ok' => true, 'customer_id' => $customerId];
+}
+
 /** Chargily Pay API v2 requires the ISO currency code in lowercase. */
 function chargily_currency(): string
 {
     return 'dzd';
 }
 
-function chargily_create_checkout(int $amountDzd, string $orderId, string $description, string $paymentMethod): array
+function chargily_create_checkout(int $amountDzd, string $orderId, string $description, string $paymentMethod, string $customerId): array
 {
     if ($amountDzd < 100) {
         return ['ok' => false, 'error' => 'المبلغ الأقل لشحن الرصيد هو 100 دج.'];
@@ -426,6 +485,7 @@ function chargily_create_checkout(int $amountDzd, string $orderId, string $descr
         'currency' => chargily_currency(),
         'description' => $description,
         'payment_method' => $paymentMethod,
+        'customer_id' => $customerId,
         'metadata' => ['order_id' => $orderId],
     ];
     if ($successUrl !== '') {
@@ -1555,8 +1615,9 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         $details .= htmlspecialchars((string) $method['instructions'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         if ($useChargily) {
             $chargilyMethod = ($key === 'chargily_cib') ? 'cib' : 'edahabia';
+            $savedCustomer = wallet_chargily_customer_profile($db, (int) $userId);
             $rshq['wallet_flow'][$userId] = [
-                'step' => 'chargily_dzd_amount',
+                'step' => $savedCustomer ? 'chargily_dzd_amount' : 'chargily_customer_name',
                 'method' => $key,
                 'chargily_payment_method' => $chargilyMethod,
                 'nonce' => $nonce,
@@ -1569,8 +1630,13 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 'chargily_payment_url' => '',
             ];
             SETJSON($rshq);
-            $prompt = "\nأرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\n"
-                . 'سيتم إنشاء رابط دفع آمن عبر شارجيلي Pay (' . ($chargilyMethod === 'cib' ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)') . ') بعد تحديد المبلغ.';
+            if ($savedCustomer) {
+                $prompt = "\nأرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\n"
+                    . 'سيتم إنشاء رابط دفع آمن عبر شارجيلي Pay (' . ($chargilyMethod === 'cib' ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)') . ') بعد تحديد المبلغ.';
+            } else {
+                $prompt = "\nقبل إنشاء أول فاتورة، نحتاج بيانات الفوترة لإرسالها إلى شارجيلي وحفظها لاستخدامها في عمليات الشحن التالية.\n"
+                    . 'أرسل اسمك الكامل كما تريد ظهوره في الفاتورة.';
+            }
         } else {
             $rshq['wallet_flow'][$userId] = [
                 'step' => $isLocalDzd ? 'local_dzd_amount' : 'requested_amount',
@@ -1795,6 +1861,58 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         ]);
         return true;
     }
+    if ($step === 'chargily_customer_name') {
+        $name = trim(preg_replace('/[\\x00-\\x1F\\x7F]+/u', ' ', $text) ?? '');
+        if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 120) {
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'الاسم غير صالح. أرسل الاسم الكامل بطول من حرفين إلى 120 حرفًا.']);
+            return true;
+        }
+        $flow['customer_name'] = $name;
+        $flow['step'] = 'chargily_customer_email';
+        $rshq['wallet_flow'][$userId] = $flow;
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل بريدك الإلكتروني الصحيح، مثال: name@example.com']);
+        return true;
+    }
+    if ($step === 'chargily_customer_email') {
+        $email = trim($text);
+        if (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'البريد الإلكتروني غير صالح. أعد إرساله بصيغة صحيحة مثل name@example.com.']);
+            return true;
+        }
+        $flow['customer_email'] = $email;
+        $flow['step'] = 'chargily_customer_phone';
+        $rshq['wallet_flow'][$userId] = $flow;
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل رقم هاتفك مع مفتاح الدولة. للجزائر مثال: +213550123456 أو 0550123456.']);
+        return true;
+    }
+    if ($step === 'chargily_customer_phone') {
+        $phoneInput = preg_replace('/[\\s().-]+/u', '', $text) ?? '';
+        if (preg_match('/^0[5-7][0-9]{8}$/', $phoneInput)) {
+            $phone = '+213' . substr($phoneInput, 1);
+        } elseif (preg_match('/^213[5-7][0-9]{8}$/', $phoneInput)) {
+            $phone = '+' . $phoneInput;
+        } elseif (preg_match('/^\\+?[1-9][0-9]{7,14}$/', $phoneInput)) {
+            $phone = str_starts_with($phoneInput, '+') ? $phoneInput : '+' . $phoneInput;
+        } else {
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'رقم الهاتف غير صالح. أرسل رقمًا دوليًا صحيحًا، مثال: +213550123456.']);
+            return true;
+        }
+        try {
+            wallet_chargily_customer_profile_save($db, (int) $userId, (string) ($flow['customer_name'] ?? ''), (string) ($flow['customer_email'] ?? ''), $phone);
+        } catch (Throwable $e) {
+            error_log('[wallet] Chargily customer profile save failed: ' . get_class($e));
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر حفظ بيانات الفوترة الآن. لم يتم إنشاء أي فاتورة. حاول لاحقًا.']);
+            return true;
+        }
+        unset($flow['customer_name'], $flow['customer_email']);
+        $flow['step'] = 'chargily_dzd_amount';
+        $rshq['wallet_flow'][$userId] = $flow;
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم حفظ بيانات الفوترة بنجاح. لن نطلبها منك مجددًا.\n\nأرسل الآن المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: 1000.']);
+        return true;
+    }
     if ($step === 'stars_amount') {
         $lang = defined('USER_LANG') ? USER_LANG : 'ar';
         $digits = preg_replace('/[ ,٬]/u', '', $text);
@@ -1880,7 +1998,12 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $orderId = 'KILWA-' . (int) $userId . '-' . substr(hash('sha256', microtime(true)), 0, 12);
         $pm = (string) ($flow['chargily_payment_method'] ?? 'edahabia');
         $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)';
-        $result = chargily_create_checkout($dzd, $orderId, 'شحن محفظةdollars via شارجيلي Pay (' . $pmLabel . ')', $pm);
+        $customer = wallet_chargily_ensure_customer($db, (int) $userId);
+        if (!$customer['ok']) {
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات العميل لدى شارجيلي: ' . (string) ($customer['error'] ?? 'خطأ غير معروف') . '. لم يتم إنشاء فاتورة.']);
+            return true;
+        }
+        $result = chargily_create_checkout($dzd, $orderId, 'شحن محفظة الدولار عبر شارجيلي Pay (' . $pmLabel . ')', $pm, (string) $customer['customer_id']);
         if (!$result['ok']) {
             bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر إنشاء رابط دفع شارجيلي: ' . (string) ($result['error'] ?? 'خطأ غير معروف') . '. جرب لاحقًا أو تواصل مع الإدارة.']);
             return true;
