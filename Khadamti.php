@@ -4705,7 +4705,7 @@ $message = preg_replace('/!!(.*?)!!/s', '<b>$1</b>', $message);
 return $message;
 }
 
-$start_message = $rshq['start_message'] ?? "🛒 <b>أهلاً بك في HMK SHOP</b>\n\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\n\n👤 <b>معلومات الحساب</b>\n\n🔤 المعرّف: <code>{user_id}</code>\n👤 الاسم: {first_name}\n📩 اليوزر: {username}\n💰 الرصيد: <b>{balance}</b>\n\nاختر من القائمة بالأسفل ⬇️";
+$start_message = $rshq['start_message'] ?? "🛒 <b>أهلاً بك في CR7 STORE</b>\n\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\n\n👤 <b>معلومات الحساب</b>\n\n🔤 المعرّف: <code>{user_id}</code>\n👤 الاسم: {first_name}\n📩 اليوزر: {username}\n💰 الرصيد: <b>{balance}</b>\n\nاختر من القائمة بالأسفل ⬇️";
 
 
 
