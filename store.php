@@ -119,6 +119,32 @@ function store_service_has_verified_provider_cost(array $service): bool
     if ($provider === 'smm') return (int) ($service['cost_usd_micros'] ?? 0) > 0;
     return false;
 }
+function store_s7sh_support_only(string $name): bool
+{
+    $name = mb_strtolower(trim($name), 'UTF-8');
+    foreach (['afk arena','tiktok','tik tok','qodar','art of conquest','doomsday','clash of clans','clash royale','palmon','rise of','zooba','warpath'] as $needle) {
+        if (mb_strpos($name, $needle, 0, 'UTF-8') !== false) return true;
+    }
+    return false;
+}
+function store_s7sh_is_arza_live(string $name): bool
+{
+    return mb_strpos(mb_strtolower(trim($name), 'UTF-8'), 'arza live', 0, 'UTF-8') !== false;
+}
+function store_s7sh_public_visibility_sql(): string
+{
+    return '(' . store_verified_provider_sql() . " OR fulfillment_mode='support' OR availability_status='unavailable')";
+}
+function store_service_status_label(array $service): string
+{
+    if ((string) ($service['availability_status'] ?? 'available') !== 'available') return '🔴 غير متاحة';
+    if ((string) ($service['fulfillment_mode'] ?? 'automatic') === 'support') return '📩 عبر الدعم';
+    return '🟢 متاحة';
+}
+function store_service_status_style(array $service): string
+{
+    return (string) ($service['availability_status'] ?? 'available') === 'available' ? 'success' : 'danger';
+}
 function store_usd_money(int $cents): string
 {
     return function_exists('wallet_format_usd') ? wallet_format_usd($cents)
@@ -458,6 +484,10 @@ function store_bootstrap(mysqli $db): void
     store_add_column($db, 'store_services', 'pricing_mode', "pricing_mode VARCHAR(24) NOT NULL DEFAULT ''");
     store_add_column($db, 'store_services', 'requires_code', 'requires_code TINYINT(1) NOT NULL DEFAULT 0');
     store_add_column($db, 'store_services', 'uid_field', 'uid_field VARCHAR(64) NULL DEFAULT NULL');
+    store_add_column($db, 'store_services', 'fulfillment_mode', "fulfillment_mode VARCHAR(16) NOT NULL DEFAULT 'automatic'");
+    store_add_column($db, 'store_services', 'availability_status', "availability_status VARCHAR(16) NOT NULL DEFAULT 'available'");
+    store_add_column($db, 'store_services', 'admin_disabled', 'admin_disabled TINYINT(1) NOT NULL DEFAULT 0');
+    store_add_column($db, 'store_offers', 'admin_disabled', 'admin_disabled TINYINT(1) NOT NULL DEFAULT 0');
     store_add_column($db, 'store_offers', 'provider', "provider VARCHAR(20) NOT NULL DEFAULT ''");
     store_add_column($db, 'store_offers', 'provider_package_id', 'provider_package_id BIGINT NULL DEFAULT NULL');
     store_add_column($db, 'store_offers', 'provider_section_id', 'provider_section_id VARCHAR(64) NULL DEFAULT NULL');
@@ -1322,9 +1352,11 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             $uidField = (string) $item['uid_check']['id_field'];
         }
         $requiresCode = !empty($item['requires_code_during_execution']) ? 1 : 0;
-        $available = (($item['is_available'] ?? true) === true)
-            && (($item['api_orderable'] ?? true) === true)
+        $providerAvailable = (($item['is_available'] ?? true) === true)
             && (($item['service_status'] ?? 'active') !== 'inactive');
+        $available = $providerAvailable && (($item['api_orderable'] ?? true) === true);
+        $supportOnly = store_s7sh_support_only($name);
+        $arzaLiveUnavailable = store_s7sh_is_arza_live($name) && !$providerAvailable;
         $min = isset($pricing['min_quantity']) ? max(1, store_num($pricing['min_quantity'])) : (isset($item['min_quantity']) ? max(1, store_num($item['min_quantity'])) : 1);
         $max = isset($pricing['max_quantity']) ? max($min, store_num($pricing['max_quantity'])) : (isset($item['max_quantity']) ? max($min, store_num($item['max_quantity'])) : max($min, 1));
         $step = isset($pricing['quantity_step']) ? max(1, store_num($pricing['quantity_step'])) : (isset($item['quantity_step']) ? max(1, store_num($item['quantity_step'])) : 1);
@@ -1470,7 +1502,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                     : min($candidateMinCost, $candidateCost);
             }
         }
-        if ($invalidActivePrice || $candidateMinCost <= 0) {
+        if (($invalidActivePrice || $candidateMinCost <= 0) && !$supportOnly && !$arzaLiveUnavailable) {
             $skipped++;
             if ($invalidActivePrice) {
                 $skipActiveZeroPrice++;
@@ -1547,6 +1579,13 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                     ];
                 }
             }
+            if (mb_stripos($name, 'blood strike', 0, 'UTF-8') !== false && $candidateMinCost <= 0 && !$hasPackageRows && !$hasSectionRows) {
+                $duplicate = store_one($db, "SELECT id,cost_usd_cents FROM store_services WHERE provider='s7sh' AND provider_service_id=? LIMIT 1", 's', [$pid]);
+                if ($duplicate && (int) ($duplicate['cost_usd_cents'] ?? 0) <= 0) {
+                    $localOffers = (int) (store_one($db, "SELECT COUNT(*) AS c FROM store_offers WHERE service_id=?", 'i', [(int) $duplicate['id']])['c'] ?? 0);
+                    if ($localOffers === 0) store_q($db, "DELETE FROM store_services WHERE id=? AND provider='s7sh' AND provider_service_id=?", 'is', [(int) $duplicate['id'], $pid]);
+                }
+            }
             continue;
         }
 
@@ -1558,21 +1597,25 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         $image = trim((string) ($item['image_url'] ?? ''));
         if ($exists) {
             $serviceId = (int) $exists['id'];
-            $active = $available ? (int) $exists['active'] : 0;
+            $active = !empty($exists['admin_disabled']) ? 0 : 1;
             $serviceRetail = $priceUsdCents($minCost, $exists['price_override_cents'] ?? null);
+            $fulfillmentMode = $supportOnly ? 'support' : 'automatic';
+            $availabilityStatus = ($providerAvailable && ($supportOnly || $candidateMinCost > 0)) ? 'available' : 'unavailable';
             store_q(
                 $db,
-                "UPDATE store_services SET category_id=?, provider_category_id=?, name=?, description=?, image_url=?, pricing_mode=?, price_usd_cents=?, cost_usd_cents=?, min_qty=?, max_qty=?, qty_step=?, requirements=?, requires_code=?, uid_field=?, active=?, updated_at=NOW() WHERE id=?",
-                'iissssiiiiisisii',
-                [$catId, $providerCatId, $name, trim((string) ($item['description'] ?? '')), $image, $mode, $serviceRetail, $minCost, $min, $max, $step, $fieldsJson, $requiresCode, $uidField, $active, $serviceId]
+                "UPDATE store_services SET category_id=?, provider_category_id=?, name=?, description=?, image_url=?, pricing_mode=?, price_usd_cents=?, cost_usd_cents=?, min_qty=?, max_qty=?, qty_step=?, requirements=?, requires_code=?, uid_field=?, active=?, fulfillment_mode=?, availability_status=?, updated_at=NOW() WHERE id=?",
+                'iissssiiiiisisssi',
+                [$catId, $providerCatId, $name, trim((string) ($item['description'] ?? '')), $image, $mode, $serviceRetail, $minCost, $min, $max, $step, $fieldsJson, $requiresCode, $uidField, $active, $fulfillmentMode, $availabilityStatus, $serviceId]
             );
             $updated++;
         } else {
+            $fulfillmentMode = $supportOnly ? 'support' : 'automatic';
+            $availabilityStatus = ($providerAvailable && ($supportOnly || $candidateMinCost > 0)) ? 'available' : 'unavailable';
             store_q(
                 $db,
-                "INSERT INTO store_services (category_id,provider_category_id,name,description,image_url,provider,provider_service_id,pricing_mode,price_points,price_usd_cents,cost_usd_cents,min_qty,max_qty,qty_step,requirements,requires_code,uid_field,active,sort) VALUES (?,?,?,?,?,'s7sh',?,?,0,?,?,?,?,?,?,?,?,?,0)",
-                'iisssssiiiiisisi',
-                [$catId, $providerCatId, $name, trim((string) ($item['description'] ?? '')), $image, $pid, $mode, $priceUsdCents($minCost), $minCost, $min, $max, $step, $fieldsJson, $requiresCode, $uidField, $available ? 1 : 0]
+                "INSERT INTO store_services (category_id,provider_category_id,name,description,image_url,provider,provider_service_id,pricing_mode,price_points,price_usd_cents,cost_usd_cents,min_qty,max_qty,qty_step,requirements,requires_code,uid_field,active,fulfillment_mode,availability_status,sort) VALUES (?,?,?,?,?,'s7sh',?,?,0,?,?,?,?,?,?,?,?,?,?,?,0)",
+                'iisssssiiiiisisss',
+                [$catId, $providerCatId, $name, trim((string) ($item['description'] ?? '')), $image, $pid, $mode, $priceUsdCents($minCost), $minCost, $min, $max, $step, $fieldsJson, $requiresCode, $uidField, 1, $fulfillmentMode, $availabilityStatus]
             );
             $serviceId = (int) $db->insert_id;
             $added++;
@@ -1597,7 +1640,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             $reqJson = json_encode($o['requirements'], JSON_UNESCAPED_UNICODE);
             if ($existing) {
                 $offerId = (int) $existing['id'];
-                $active = (int) $o['active'] ? (int) $existing['active'] : 0;
+                $active = !empty($existing['admin_disabled']) ? 0 : (int) $o['active'];
                 $offerRetail = $priceUsdCents((int) $o['cost'], $existing['price_override_cents'] ?? null);
                 store_q(
                     $db,
@@ -1770,7 +1813,7 @@ function store_show_provider_services(mysqli $db, array $rshq, $chat_id, $messag
 function store_show_categories(mysqli $db, array $rshq, $chat_id, $message_id): void
 {
     $cats = store_categories($db, true, 'market');
-    $verifiedSql = store_verified_provider_sql();
+    $verifiedSql = store_s7sh_public_visibility_sql();
     $total = (int) (store_one($db, "SELECT COUNT(*) AS c FROM store_services WHERE active=1 AND provider='s7sh' AND {$verifiedSql}")['c'] ?? 0);
     $profile = store_profile($db);
 
@@ -1829,7 +1872,7 @@ function store_show_categories(mysqli $db, array $rshq, $chat_id, $message_id): 
 function store_show_all_services(mysqli $db, array $rshq, $chat_id, $message_id, int $page): void
 {
     $perPage = 8;
-    $verifiedSql = store_verified_provider_sql();
+    $verifiedSql = store_s7sh_public_visibility_sql();
     $total = (int) (store_one($db, "SELECT COUNT(*) AS c FROM store_services WHERE active=1 AND provider='s7sh' AND {$verifiedSql}")['c'] ?? 0);
     $pages = max(1, (int) ceil($total / $perPage));
     $page = max(0, min($page, $pages - 1));
@@ -1842,9 +1885,9 @@ function store_show_all_services(mysqli $db, array $rshq, $chat_id, $message_id,
     $rows = [];
     foreach ($services as $svc) {
         $rows[] = [[
-            'text' => '✨ ' . store_display_name((string) $svc['name']),
+            'text' => store_service_status_label($svc) . ' ' . store_display_name((string) $svc['name']),
             'callback_data' => 'st|s|' . $svc['id'] . '|0',
-            'style' => 'primary',
+            'style' => store_service_status_style($svc),
         ]];
     }
     $nav = [];
@@ -1893,7 +1936,7 @@ function store_show_services(mysqli $db, array $rshq, $chat_id, $message_id, int
         return;
     }
     $perPage = 8;
-    $verifiedSql = store_verified_provider_sql();
+    $verifiedSql = store_s7sh_public_visibility_sql();
     $total = store_one($db, "SELECT COUNT(*) AS c FROM store_services WHERE category_id=? AND active=1 AND provider='s7sh' AND {$verifiedSql}", 'i', [$catId]);
     $total = (int) ($total['c'] ?? 0);
     $pages = max(1, (int) ceil($total / $perPage));
@@ -1908,9 +1951,9 @@ function store_show_services(mysqli $db, array $rshq, $chat_id, $message_id, int
     $rows = [];
     foreach ($services as $svc) {
         $rows[] = [[
-            'text' => '✨ ' . store_display_name((string) $svc['name']),
+            'text' => store_service_status_label($svc) . ' ' . store_display_name((string) $svc['name']),
             'callback_data' => 'st|s|' . $svc['id'] . '|0',
-            'style' => 'primary',
+            'style' => store_service_status_style($svc),
         ]];
     }
     $nav = [];
@@ -1993,7 +2036,8 @@ function store_show_search_results(mysqli $db, array $rshq, $chat_id, $message_i
     $verifiedSql = store_verified_provider_sql();
     $provider = (string) ($state['provider'] ?? 's7sh');
     if (!in_array($provider, ['s7sh', 'canboso', 'smm'], true)) $provider = 's7sh';
-    $where = "active=1 AND provider='" . $provider . "' AND " . $verifiedSql . ' AND (name LIKE ? OR description LIKE ?)';
+    $visibilitySql = $provider === 's7sh' ? store_s7sh_public_visibility_sql() : $verifiedSql;
+    $where = "active=1 AND provider='" . $provider . "' AND " . $visibilitySql . ' AND (name LIKE ? OR description LIKE ?)';
     $types = 'ss';
     $params = [$like, $like];
     if ($categoryId > 0) {
@@ -2041,10 +2085,24 @@ function store_show_search_results(mysqli $db, array $rshq, $chat_id, $message_i
 function store_show_service(mysqli $db, array $rshq, $chat_id, $message_id, int $serviceId, int $page, string $providerFilter = ''): void
 {
     $svc = store_service($db, $serviceId);
-    if (!$svc || !store_service_has_verified_provider_cost($svc)
+    $isSupportService = $svc && (string) ($svc['fulfillment_mode'] ?? 'automatic') === 'support';
+    $isUnavailableService = $svc && (string) ($svc['availability_status'] ?? 'available') !== 'available';
+    if (!$svc || (!$isSupportService && !$isUnavailableService && !store_service_has_verified_provider_cost($svc))
         || ($providerFilter !== '' && (string) ($svc['provider'] ?? '') !== $providerFilter)) {
         if ($providerFilter !== '') store_show_provider_categories($db, $rshq, $chat_id, $message_id, $providerFilter);
         else store_show_categories($db, $rshq, $chat_id, $message_id);
+        return;
+    }
+    if ($isUnavailableService) {
+        $back = $providerFilter !== '' ? 'st|cbc|' . $providerFilter . '|' . (int) $svc['category_id'] . '|0' : 'st|c|' . (int) $svc['category_id'] . '|0';
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => "🔴 <b>" . store_esc(store_display_name((string) $svc['name'])) . "</b>\n\nهذه الخدمة غير متاحة حاليًا. ستتحول إلى 🟢 متاحة تلقائيًا عند تأكيد عودتها من المزود.", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔙 رجوع', 'callback_data' => $back, 'style' => 'danger']]]])]);
+        return;
+    }
+    if ($isSupportService) {
+        $desc = trim((string) ($svc['description'] ?? ''));
+        $text = "📩 <b>" . store_esc(store_display_name((string) $svc['name'])) . "</b>\n\n" . ($desc !== '' ? store_esc(mb_substr($desc, 0, 500, 'UTF-8')) . "\n\n" : '') . "هذه الخدمة تُطلب عبر الدعم الفني فقط.\nلن يتم خصم أي مبلغ من محفظتك عند طلبها عبر الدعم.";
+        $back = $providerFilter !== '' ? 'st|cbc|' . $providerFilter . '|' . (int) $svc['category_id'] . '|0' : 'st|c|' . (int) $svc['category_id'] . '|0';
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $text, 'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '📩 اطلب عبر الدعم', 'url' => 'https://t.me/T4J_3R', 'style' => 'success']], [['text' => '🔙 الخدمات', 'callback_data' => $back, 'style' => 'danger']]])]);
         return;
     }
     $offers = store_offers($db, $serviceId);
@@ -2098,7 +2156,7 @@ function store_show_service(mysqli $db, array $rshq, $chat_id, $message_id, int 
     if ($desc !== '') {
         $text .= "\n" . store_esc(mb_substr($desc, 0, 600)) . "\n";
     }
-    $text .= "\nاختر العرض المناسب لك:";
+    $text .= "\n🟢 متاحة للشراء المباشر. اختر العرض المناسب لك:";
     bot('EditMessageText', [
         'chat_id' => $chat_id,
         'message_id' => $message_id,
@@ -2122,6 +2180,8 @@ function store_show_offer(mysqli $db, array $rshq, $chat_id, $message_id, int $o
         return;
     }
     if ((int) $offer['active'] !== 1 || (int) $svc['active'] !== 1
+        || (string) ($svc['fulfillment_mode'] ?? 'automatic') === 'support'
+        || (string) ($svc['availability_status'] ?? 'available') !== 'available'
         || !store_service_has_verified_provider_cost($svc)
         || (int) ($offer['price_usd_cents'] ?? 0) <= 0) {
         bot('EditMessageText', [
@@ -2266,6 +2326,8 @@ function store_begin_offer(mysqli $db, array &$rshq, $chat_id, $uid, int $offerI
     $offer = store_offer($db, $offerId);
     $svc = $offer ? store_service($db, (int) $offer['service_id']) : null;
     if (!$offer || !$svc || (int) $offer['active'] !== 1 || (int) $svc['active'] !== 1
+        || (string) ($svc['fulfillment_mode'] ?? 'automatic') === 'support'
+        || (string) ($svc['availability_status'] ?? 'available') !== 'available'
         || !store_service_has_verified_provider_cost($svc)
         || (int) ($offer['price_usd_cents'] ?? 0) <= 0) {
         bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ هذا العرض غير متاح أو لم يُضبط سعره بالدولار بعد.']);
@@ -2333,7 +2395,9 @@ function store_send_confirm(mysqli $db, array &$rshq, $chat_id, $uid): void
     }
     $offer = store_offer($db, (int) $flow['offer']);
     $svc = $offer ? store_service($db, (int) $offer['service_id']) : null;
-    if (!$offer || !$svc || !store_service_has_verified_provider_cost($svc)) {
+    if (!$offer || !$svc || (string) ($svc['fulfillment_mode'] ?? 'automatic') === 'support'
+        || (string) ($svc['availability_status'] ?? 'available') !== 'available'
+        || !store_service_has_verified_provider_cost($svc)) {
         store_flow_set($rshq, $uid, null);
         bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ لا يمكن بيع هذا المنتج قبل توفر سعر موثوق من المزود بالدولار.']);
         return;
@@ -2873,6 +2937,8 @@ function store_pay(mysqli $db, array &$rshq, $chat_id, $uid): void
     $offer = store_offer($db, (int) $flow['offer']);
     $svc = $offer ? store_service($db, (int) $offer['service_id']) : null;
     if (!$offer || !$svc || (int) $offer['active'] !== 1 || (int) $svc['active'] !== 1
+        || (string) ($svc['fulfillment_mode'] ?? 'automatic') === 'support'
+        || (string) ($svc['availability_status'] ?? 'available') !== 'available'
         || !store_service_has_verified_provider_cost($svc)
         || (int) ($offer['price_usd_cents'] ?? 0) <= 0) {
         store_flow_set($rshq, $uid, null);
@@ -3941,7 +4007,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         $svcId = (int) $p[3];
         $op = $p[4] ?? '';
         if ($op === 't') {
-            store_q($db, "UPDATE store_services SET active=1-active WHERE id=?", 'i', [$svcId]);
+            store_q($db, "UPDATE store_services SET active=1-active, admin_disabled=1-admin_disabled WHERE id=?", 'i', [$svcId]);
             store_commit($db);
             store_admin_router($db, $rshq, $chat_id, $message_id, $uid, ['st', 'a', 'sv', (string) $svcId]);
             return;
@@ -4027,7 +4093,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         $offerId = (int) $p[3];
         $op = $p[4] ?? '';
         if ($op === 't') {
-            store_q($db, "UPDATE store_offers SET active=1-active WHERE id=?", 'i', [$offerId]);
+            store_q($db, "UPDATE store_offers SET active=1-active, admin_disabled=1-admin_disabled WHERE id=?", 'i', [$offerId]);
         } elseif ($op === 'd') {
             store_q($db, "DELETE FROM store_offers WHERE id=?", 'i', [$offerId]);
         } elseif ($op === 'price' || $op === 'qty' || $op === 'name') {
