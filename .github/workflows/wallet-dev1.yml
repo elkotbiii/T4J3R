@@ -49,6 +49,8 @@ jobs:
         run: php tests/backup_crypto_test.php
       - name: Wallet money tests
         run: php tests/wallet_money_test.php
+      - name: Chargily checkout URL and provider error tests
+        run: php tests/chargily_checkout_test.php
       - name: USD pricing rule tests
         run: php tests/store_pricing_test.php
       - name: S7SH 10-decimal quantity pricing regression tests

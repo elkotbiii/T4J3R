@@ -314,9 +314,40 @@ function chargily_is_configured(): bool
 
 function chargily_base_url(): string
 {
-    $base = rtrim((string) CHARGLILY_BASE_URL, '/');
-    // Base URL already includes version (e.g. /test/api/v2), so don't append /v1
-    return $base;
+    // CHARGLILY_BASE_URL already includes the API version (/api/v2 or /test/api/v2).
+    return rtrim(trim((string) CHARGLILY_BASE_URL), '/');
+}
+
+/** Join the configured API base and endpoint with exactly one slash. */
+function chargily_build_url(string $baseUrl, string $path): string
+{
+    $base = rtrim(trim($baseUrl), '/');
+    $endpoint = ltrim(trim($path), '/');
+    return $base . ($endpoint === '' ? '' : '/' . $endpoint);
+}
+
+/** Extract a concise provider error without returning raw response bodies. */
+function chargily_provider_error(array $data, int $httpCode): string
+{
+    $message = '';
+    foreach (['message', 'error_description', 'error'] as $key) {
+        if (!array_key_exists($key, $data)) continue;
+        $value = $data[$key];
+        if (is_string($value) || is_numeric($value)) {
+            $message = trim((string) $value);
+        } elseif (is_array($value)) {
+            $message = (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+        if ($message !== '') break;
+    }
+    if ($message === '' && isset($data['errors']) && is_array($data['errors'])) {
+        $message = (string) json_encode($data['errors'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+    $message = trim(preg_replace('/[\\x00-\\x1F\\x7F]+/u', ' ', strip_tags($message)) ?? '');
+    if ($message === '') $message = 'لم يوضح المزود سبب الرفض.';
+    if (function_exists('mb_substr')) $message = mb_substr($message, 0, 300, 'UTF-8');
+    else $message = substr($message, 0, 300);
+    return 'رفضت شارجيلي الطلب (HTTP ' . $httpCode . '): ' . $message;
 }
 
 function chargily_request(string $method, string $path, ?array $body = null, array $extraHeaders = []): array
@@ -324,7 +355,7 @@ function chargily_request(string $method, string $path, ?array $body = null, arr
     if (!chargily_is_configured()) {
         return ['ok' => false, 'error' => 'Chargily غير مهيأ: ضَع CHARGLILY_SECRET_KEY وCHARGLILY_PUBLIC_KEY في متغيرات البيئة.'];
     }
-    $url = chargily_base_url() . ltrim($path, '/');
+    $url = chargily_build_url(chargily_base_url(), $path);
     $headers = [
         'Accept: application/json',
         'Content-Type: application/json',
@@ -351,13 +382,29 @@ function chargily_request(string $method, string $path, ?array $body = null, arr
     $curlError = curl_error($ch);
     curl_close($ch);
     if ($response === false) {
-        return ['ok' => false, 'error' => 'خطأ في طلب شارجيلي: ' . $curlError, 'http_code' => $httpCode];
+        error_log('[chargily] transport failure ' . json_encode([
+            'method' => strtoupper($method), 'path' => $path, 'http_code' => $httpCode,
+            'error' => $curlError,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return ['ok' => false, 'error' => 'تعذر الاتصال بخدمة شارجيلي. حاول لاحقًا.', 'http_code' => $httpCode];
     }
     $decoded = json_decode($response, true);
-    if ($decoded === null) {
-        return ['ok' => false, 'error' => 'استجابة غير صالحة من شارجيلي.', 'http_code' => $httpCode, 'raw' => $response];
+    if (!is_array($decoded)) {
+        error_log('[chargily] invalid response ' . json_encode([
+            'method' => strtoupper($method), 'path' => $path, 'http_code' => $httpCode,
+            'response_bytes' => strlen($response),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return ['ok' => false, 'error' => 'أعادت شارجيلي استجابة غير مفهومة (HTTP ' . $httpCode . ').', 'http_code' => $httpCode];
     }
-    return ['ok' => $httpCode >= 200 && $httpCode < 300, 'http_code' => $httpCode, 'data' => $decoded];
+    if ($httpCode < 200 || $httpCode >= 300) {
+        $providerError = chargily_provider_error($decoded, $httpCode);
+        error_log('[chargily] API rejected request ' . json_encode([
+            'method' => strtoupper($method), 'path' => $path, 'http_code' => $httpCode,
+            'provider_error' => $providerError,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return ['ok' => false, 'error' => $providerError, 'http_code' => $httpCode];
+    }
+    return ['ok' => true, 'http_code' => $httpCode, 'data' => $decoded];
 }
 
 function chargily_create_checkout(int $amountDzd, string $orderId, string $description, string $paymentMethod): array
@@ -367,7 +414,7 @@ function chargily_create_checkout(int $amountDzd, string $orderId, string $descr
     }
     $successUrl = trim((string) CHARGLILY_PAY_SUCCESS_URL);
     $cancelUrl = trim((string) CHARGLILY_PAY_CANCEL_URL);
-    $webhookUrl = trim((string) ($_ENV['CHARGLILY_WEBHOOK_URL'] ?? ''));
+    $webhookUrl = defined('CHARGLILY_WEBHOOK_URL') ? trim((string) CHARGLILY_WEBHOOK_URL) : wallet_env_value('CHARGLILY_WEBHOOK_URL');
     $body = [
         'amount' => $amountDzd,
         'currency' => 'DZD',
@@ -389,10 +436,17 @@ function chargily_create_checkout(int $amountDzd, string $orderId, string $descr
         return $result;
     }
     $data = $result['data'] ?? [];
+    $checkoutId = trim((string) ($data['id'] ?? ''));
+    $paymentUrl = trim((string) ($data['url'] ?? $data['checkout_url'] ?? ''));
+    if ($checkoutId === '' || !filter_var($paymentUrl, FILTER_VALIDATE_URL)
+        || strtolower((string) parse_url($paymentUrl, PHP_URL_SCHEME)) !== 'https') {
+        error_log('[chargily] successful checkout response missing a valid id or HTTPS payment URL');
+        return ['ok' => false, 'error' => 'استجابة شارجيلي لا تحتوي على معرّف فاتورة ورابط دفع HTTPS صالحين.', 'http_code' => $result['http_code'] ?? 200];
+    }
     return [
         'ok' => true,
-        'checkout_id' => (string) ($data['id'] ?? ''),
-        'payment_url' => (string) ($data['url'] ?? $data['checkout_url'] ?? ''),
+        'checkout_id' => $checkoutId,
+        'payment_url' => $paymentUrl,
         'status' => (string) ($data['status'] ?? 'pending'),
         'amount' => (int) ($data['amount'] ?? $amountDzd),
         'currency' => (string) ($data['currency'] ?? 'DZD'),
