@@ -11,6 +11,7 @@ on:
     branches:
       - dev/usd-wallet-foundation
       - feature/usd-wallet-canboso-phase2
+      - main
 
 jobs:
   php-checks:
