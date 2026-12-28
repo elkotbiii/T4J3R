@@ -4293,9 +4293,9 @@ $start_message = $rshq['start_message'] ?? "مرحبا بك في بوت $nambot 
 $chnl_clean = str_replace('@', '', $chnl);
 $Rjoo = [
 'inline_keyboard'=>[
-[['text'=>"الخدمات ",'callback_data'=>"service","style"=>"primary","icon_custom_emoji_id"=>"5278436402156031854"]],
+[['text'=>"الخدمات ",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]],
 [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]],
-[['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"primary","icon_custom_emoji_id"=>"5895407084131848348"]],
+[['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"]],
 [[ 'text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"]],
 [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]],
 [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]],
@@ -4762,9 +4762,9 @@ if ($text_clean === '/lang' || $text_clean === '/language') {
 }
 
 if (($joo['main_buttons_status'] ?? "✅") == "✅") {
-$reply_markup[] = [['text'=>"الخدمات ",'callback_data'=>"service","style"=>"primary","icon_custom_emoji_id"=>"5278436402156031854"]];
+$reply_markup[] = [['text'=>"الخدمات ",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
 $reply_markup[] = [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]];
-$reply_markup[] = [['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"primary","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>"🦊 أرقام FOX",'callback_data'=>"fox|home","style"=>"success"]];
+$reply_markup[] = [['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>"🦊 أرقام FOX",'callback_data'=>"fox|home","style"=>"success"]];
 $reply_markup[] = [['text'=>"💵 محفظة الدولار",'callback_data'=>"w|home","style"=>"primary","icon_custom_emoji_id"=>"4965219701572503640"], ['text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"]];
 $reply_markup[] = [['text'=>"📒 سجل المحفظة",'callback_data'=>"w|history","style"=>"primary","icon_custom_emoji_id"=>"5447410659077661506"]];
 $reply_markup[] = [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
