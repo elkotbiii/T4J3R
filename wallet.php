@@ -2081,6 +2081,12 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         return true;
     }
     $step = (string) ($flow['step'] ?? '');
+    if (in_array((string) ($flow['method'] ?? ''), ['ccp', 'baridimob'], true)) {
+        unset($rshq['wallet_flow'][$userId]);
+        SETJSON($rshq);
+        wallet_show_ccp_support($chatId);
+        return true;
+    }
     if (str_starts_with($step, 'chargily_') && (int) ($flow['payment_flow_version'] ?? 0) !== 2) {
         unset($rshq['wallet_flow'][$userId]);
         SETJSON($rshq);
