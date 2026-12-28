@@ -1143,7 +1143,7 @@ $funding_settings = [
 ];
 $gift_settings = [
 'inline_keyboard'=>[
-
+[['text'=>'🎟 إنشاء كود شحن','callback_data'=>"hdiamk",'style'=>'success']],
 [['text'=>'رجوع' ,'callback_data'=>"rshqG"]],
 ]
 ];
@@ -2074,7 +2074,7 @@ if($data == "gift_settings"){
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"*اعدادات الهدايا والتحويلات
+'text'=>"*إدارة أكواد الشحن
 *
 ",
 'parse_mode'=>"markdown",
