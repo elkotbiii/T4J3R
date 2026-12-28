@@ -1356,7 +1356,6 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             && (($item['service_status'] ?? 'active') !== 'inactive');
         $available = $providerAvailable && (($item['api_orderable'] ?? true) === true);
         $supportOnly = store_s7sh_support_only($name);
-        $arzaLiveUnavailable = store_s7sh_is_arza_live($name) && !$available;
         $min = isset($pricing['min_quantity']) ? max(1, store_num($pricing['min_quantity'])) : (isset($item['min_quantity']) ? max(1, store_num($item['min_quantity'])) : 1);
         $max = isset($pricing['max_quantity']) ? max($min, store_num($pricing['max_quantity'])) : (isset($item['max_quantity']) ? max($min, store_num($item['max_quantity'])) : max($min, 1));
         $step = isset($pricing['quantity_step']) ? max(1, store_num($pricing['quantity_step'])) : (isset($item['quantity_step']) ? max(1, store_num($item['quantity_step'])) : 1);
@@ -1502,6 +1501,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                     : min($candidateMinCost, $candidateCost);
             }
         }
+        $arzaLiveUnavailable = store_s7sh_is_arza_live($name) && (!$available || $candidateMinCost <= 0);
         $hasPackageRows = is_array($pricing['packages'] ?? null) && count($pricing['packages']) > 0;
         $hasSectionRows = is_array($item['purchase_sections'] ?? null) && count($item['purchase_sections']) > 0;
         if (($invalidActivePrice || $candidateMinCost <= 0) && !$supportOnly && !$arzaLiveUnavailable) {
