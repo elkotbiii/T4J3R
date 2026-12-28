@@ -30,6 +30,11 @@ expect_payment_route(
     'provider brand is stripped from Arabic/custom instructions'
 );
 
+$walletSource = file_get_contents(dirname(__DIR__) . '/wallet.php');
+expect_payment_route(is_string($walletSource), 'wallet source is readable for payment menu regression');
+expect_payment_route(!str_contains($walletSource, "['chargily_edahabia', '💳 البطاقة الذهبية'"), 'standalone Edahabia seed option is removed');
+expect_payment_route(str_contains($walletSource, "if ($key !== 'chargily_cib') continue;"), 'customer payment menu only exposes CIB / SATIM');
+
 wallet_show_ccp_support(123456);
 $calls = $GLOBALS['wallet_test_bot_calls'];
 expect_payment_route(count($calls) === 1, 'support selection sends one response');
