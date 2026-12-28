@@ -4375,10 +4375,11 @@ $start_message = $rshq['start_message'] ?? "مرحبا بك في بوت $nambot 
 $chnl_clean = str_replace('@', '', $chnl);
 $Rjoo = [
 'inline_keyboard'=>[
-[['text'=>"الخدمات ",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]],
+[['text'=>"📦 كل المنتجات",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"]],
 [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]],
-[['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"]],
-[[ 'text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"]],
+[['text'=>"الخدمات",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]],
+[['text'=>"👤 حسابي",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"],['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"]],
+[['text'=>"⚙️ الإعدادات",'callback_data'=>"settings","style"=>"primary"],['text'=>"💰 المحفظة",'callback_data'=>"w|home","style"=>"success"]],
 [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]],
 [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]],
 [['text'=>"محفظة الدولار 💵",'callback_data'=>"w|home","style" => "success","icon_custom_emoji_id" => "5359437015752401733"],['text'=>"الشروط ",'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]],
@@ -4704,10 +4705,7 @@ $message = preg_replace('/!!(.*?)!!/s', '<b>$1</b>', $message);
 return $message;
 }
 
-$start_message = $rshq['start_message'] ?? "مرحبا بك في بوت !! $nambot !! <tg-emoji emoji-id=\"5251203410396458957\">🌀</tg-emoji>
-• هذا البوت مختص لرشق جميع البرامج <tg-emoji emoji-id=\"5337080053119336309\">🛒</tg-emoji>
-<tg-emoji emoji-id=\"5280943438991214029\">💰</tg-emoji> - رصيدك: !!{balance}!! {currency}
-<tg-emoji emoji-id=\"5341715473882955310\">ℹ️</tg-emoji> - ايديك: <code>{user_id}</code>";
+$start_message = $rshq['start_message'] ?? "🛒 <b>أهلاً بك في HMK SHOP</b>\\n\\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\\n\\n👤 <b>معلومات الحساب</b>\\n\\n🔤 المعرّف: <code>{user_id}</code>\\n👤 الاسم: {first_name}\\n📩 اليوزر: {username}\\n💰 الرصيد: <b>{balance}</b>\\n\\nاختر من القائمة بالأسفل ⬇️";
 
 
 
@@ -5736,26 +5734,55 @@ bot('answercallbackquery',[
 }
 if($data == "acc") {
 $usdBalanceText = wallet_format_usd(wallet_balance($db, (int) $from_id));
-$usdDepositsText = wallet_format_usd(wallet_total_approved_deposits_cents($db, (int) $from_id));
+$usdSpentRow = store_one($db, "SELECT COALESCE(SUM(total_price),0) AS total FROM store_orders WHERE user_id=? AND status IN ('completed','success','delivered')", 'i', [(int) $from_id]);
+$usdSpentText = wallet_format_usd((int) round(((float) ($usdSpentRow['total'] ?? 0)) * 100));
+$referrals = (int) ($rshq['mshark'][$from_id] ?? 0);
 $orderCountRow = store_one($db, "SELECT COUNT(*) AS total FROM store_orders WHERE user_id=?", 'i', [(int) $from_id]);
 $accountOrderCount = (int) ($orderCountRow['total'] ?? 0);
+$usernameText = !empty($user) ? '@' . htmlspecialchars((string) $user, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '—';
+$nameText = htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"<b>• معلومات الحساب</b> <tg-emoji emoji-id=\"5231200819986047254\">📊</tg-emoji>
-
-💳 الرصيد · $usdBalanceText
-💰 إجمالي المدفوعات · $usdDepositsText
-📦 إجمالي الطلبات · $accountOrderCount
-",
+'text'=>"👤 <b>حسابي</b>\\n\\n💰 <b>الرصيد</b>\\n<blockquote><b>$usdBalanceText</b></blockquote>\\n📦 المصروف: <b>$usdSpentText</b>\\n🎁 عمولة الإحالة: <b>$0.00</b>\\n⭐ المستوى: بدون مستوى\\n\\n👤 $nameText\\n🔤 <code>$from_id</code>\\n⏳ عدد الدعوات: $referrals\\n📩 اليوزر: $usernameText",
 'parse_mode'=>"HTML",
-'reply_markup'=>json_encode([
- 'inline_keyboard'=>[
- [['text'=>"$NamesBACK",'callback_data'=>"tobot","style"=>"danger","icon_custom_emoji_id"=>"5449683594425410231"]],
-]
-])
+'reply_markup'=>json_encode(['inline_keyboard'=>[
+[['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|home"]],
+[['text'=>"🎁 الإحالة",'callback_data'=>"referral"]],
+[['text'=>"⚙️ الإعدادات",'callback_data'=>"settings"]],
+[['text'=>"$NamesBACK",'callback_data'=>"tobot"]],
+]])
 ]);
 }
+if($data == "settings") {
+$languageCode = $rshq['user_languages'][$from_id] ?? 'ar';
+$languageName = $SUPPORTED_LANGUAGES[$languageCode]['native'] ?? 'العربية';
+bot('EditMessageText',[
+'chat_id'=>$chat_id,
+'message_id'=>$message_id,
+'text'=>"⚙️ <b>الإعدادات</b>\\n\\n🌐 اللغة: <b>".htmlspecialchars($languageName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</b>",
+'parse_mode'=>"HTML",
+'reply_markup'=>json_encode(['inline_keyboard'=>[
+[['text'=>"🌐 تغيير اللغة",'callback_data'=>"lang|menu"]],
+[['text'=>"$NamesBACK",'callback_data'=>"tobot"]],
+]])
+]);
+}
+if($data == "referral") {
+$invited = (int) ($rshq['mshark'][$from_id] ?? 0);
+$referralLink = "https://t.me/".$usrbot."?start=".$from_id;
+bot('EditMessageText',[
+'chat_id'=>$chat_id,
+'message_id'=>$message_id,
+'text'=>"🎁 <b>الإحالة</b>\\n\\n👤 دعوت: <b>$invited</b>\\n💰 إجمالي الأرباح: <b>$0.00</b>\\n✅ صُرفت: <b>$0.00</b>\\n\\n<blockquote>⚡ تحصل على 3% من كل عملية شراء يقومون بها.</blockquote>\\n🔗 <b>رابطك</b>\\n<code>$referralLink</code>\\n\\nالكود: <code>$from_id</code>",
+'parse_mode'=>"HTML",
+'reply_markup'=>json_encode(['inline_keyboard'=>[
+[['text'=>"🔗 مشاركة الرابط",'url'=>"https://t.me/share/url?url=".urlencode($referralLink)]],
+[['text'=>"$NamesBACK",'callback_data'=>"tobot"]],
+]])
+]);
+}
+
 if($data == "service") {
 if($rshq['rshqG'] == "on" ) {
 
