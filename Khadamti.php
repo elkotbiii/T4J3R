@@ -19,7 +19,7 @@ if (isset($_GET['chargily_success']) || isset($_GET['chargily_cancel'])) {
     header('Content-Type: text/html; charset=utf-8');
     $pageTitle = $returnedFromSuccess ? 'تمت العودة من بوابة الدفع' : 'لم تكتمل عملية الدفع';
     $pageMessage = $returnedFromSuccess
-        ? 'تمت إعادتك من بوابة شارجيلي. هذه الصفحة لا تؤكد نجاح الدفع ولا تضيف رصيداً إلى محفظتك؛ حالة العملية تحتاج إلى التحقق والمراجعة.'
+        ? 'تمت إعادتك من بوابة الدفع. هذه الصفحة لا تؤكد نجاح الدفع ولا تضيف رصيداً إلى محفظتك؛ حالة العملية تحتاج إلى التحقق والمراجعة.'
         : 'لم تكتمل عملية الدفع أو تم إلغاؤها. لم تتم إضافة أي رصيد من خلال هذه الصفحة. يمكنك العودة إلى تيليجرام والمحاولة مجدداً إذا رغبت.';
     $pageIcon = $returnedFromSuccess ? '✓' : '!';
     $pageColor = $returnedFromSuccess ? '#16845b' : '#b45309';
@@ -240,7 +240,7 @@ if (isset($_GET['chargily_webhook'])) {
         if (!empty($result['credited']) && empty($result['duplicate'])) {
             bot('sendMessage', [
                 'chat_id' => (int) $result['user_id'],
-                'text' => "تم تأكيد الدفع بنجاح عبر شارجيلي Pay.\n"
+                'text' => "تم تأكيد الدفع الإلكتروني بنجاح.\n"
                     . 'تمت إضافة ' . wallet_format_usd((int) $result['amount_cents']) . ' إلى محفظتك.\n'
                     . 'رصيدك الحالي: ' . wallet_format_usd((int) $result['balance_cents']),
             ]);
