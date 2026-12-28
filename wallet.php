@@ -1434,11 +1434,10 @@ function wallet_show_methods(mysqli $db, int $chatId): void
     $rows = [];
     foreach ($methods as $method) {
         $key = (string) $method['method_key'];
-        if (!in_array($key, ['chargily_edahabia', 'chargily_cib'], true)) continue;
-        $label = $key === 'chargily_cib' ? '💳 CIB / SATIM' : '💳 البطاقة الذهبية';
-        $rows[] = [['text' => $label, 'callback_data' => 'w|method|' . $key]];
+        if ($key !== 'chargily_cib') continue;
+        $rows[] = [['text' => '💳 CIB / SATIM', 'callback_data' => 'w|method|chargily_cib']];
     }
-    $rows[] = [['text' => '🫥 الشحن بـ BaridiMob', 'callback_data' => 'w|support_ccp']];
+    $rows[] = [['text' => '🏦 بريدي موب / CCP', 'callback_data' => 'w|support_ccp']];
     $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']];
     bot('sendMessage', [
         'chat_id' => $chatId,
@@ -1825,6 +1824,8 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     }
     if ($action === 'method') {
         $key = (string) ($parts[2] ?? '');
+        // Edahabia is handled through the same CIB / SATIM electronic payment option.
+        if ($key === 'chargily_edahabia') $key = 'chargily_cib';
         if (in_array($key, ['ccp', 'baridimob'], true)) {
             wallet_show_ccp_support($chatId);
             return;
@@ -2122,7 +2123,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => "🔄 تم تحديث طرق الدفع. أعد اختيار وسيلة الدفع من المحفظة.\n\n💳 البطاقة الذهبية و CIB / SATIM: دفع إلكتروني.\n🏦 CCP / BaridiMob: عبر الإدارة فقط.",
+            'text' => "🔄 تم تحديث طرق الدفع. أعد اختيار وسيلة الدفع من المحفظة.\n\n💳 CIB / SATIM (تشمل البطاقة الذهبية): دفع إلكتروني.\n🏦 بريدي موب / CCP: عبر الإدارة فقط.",
             'parse_mode' => 'HTML',
         ]);
         return true;
