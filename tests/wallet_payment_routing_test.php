@@ -39,7 +39,7 @@ $calls = $GLOBALS['wallet_test_bot_calls'];
 expect_payment_route(count($calls) === 1, 'support selection sends one response');
 [$method, $payload] = $calls[0];
 expect_payment_route($method === 'sendMessage', 'support selection sends a Telegram message');
-expect_payment_route(str_contains((string) ($payload['text'] ?? ''), 'الشحن بـ BaridiMob'), 'support message identifies the manual payment methods');
+expect_payment_route(str_contains((string) ($payload['text'] ?? ''), 'الشحن بـ CCP / BaridiMob'), 'support message identifies the manual payment methods');
 expect_payment_route(!preg_match('/chargily|شارجيلي/iu', (string) ($payload['text'] ?? '')), 'support message does not expose provider branding');
 $keyboard = json_decode((string) ($payload['reply_markup'] ?? ''), true);
 expect_payment_route(
