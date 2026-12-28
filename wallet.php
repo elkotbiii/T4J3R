@@ -150,6 +150,7 @@ function wallet_ensure_column(mysqli $db, string $table, string $column, string 
 }
 
 /** Build owner-provided local receiving details from Railway variables only. */
+// Display without explicitly mentioning "Chargily" in the label
 function wallet_local_payment_account_info(string $methodKey): string
 {
     if ($methodKey === 'baridimob') {
@@ -314,7 +315,8 @@ function chargily_is_configured(): bool
 function chargily_base_url(): string
 {
     $base = rtrim((string) CHARGLILY_BASE_URL, '/');
-    return $base . '/v1';
+    // Base URL already includes version (e.g. /test/api/v2), so don't append /v1
+    return $base;
 }
 
 function chargily_request(string $method, string $path, ?array $body = null, array $extraHeaders = []): array
@@ -1072,11 +1074,17 @@ function wallet_show_methods(mysqli $db, int $chatId): void
     }
     $rows = [];
     foreach ($methods as $method) {
+        // Strip any "Chargily"/"شارجيلي" suffix from the label for cleaner display
+        $label = $method['label'];
+        $label = str_replace(' (شارجيلي)', '', $label);
+        $label = str_replace(' (Chargily)', '', $label);
         $rows[] = [[
-            'text' => $method['label'],
+            'text' => $label,
             'callback_data' => 'w|method|' . $method['method_key'],
         ]];
     }
+    // Add contact admin button
+    $rows[] = [['text' => '📞 تواصل مع الإدارة', 'url' => 'https://t.me/T4J_3R', 'style' => 'primary']];
     $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']];
     bot('sendMessage', [
         'chat_id' => $chatId,

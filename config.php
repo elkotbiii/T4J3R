@@ -67,6 +67,10 @@ if (!defined('S7SH_HMAC_SECRET')) {
 if (!defined('S7SH_BASE_URL')) {
     define('S7SH_BASE_URL', cfg_env(['S7SH_BASE_URL'], 'https://api.s7shapp.com/api/client/v1'));
 }
+// Enable live mode for real S7SH orders (set S7SH_LIVE=1 on Railway Variables)
+if (!defined('S7SH_LIVE')) {
+    define('S7SH_LIVE', cfg_env(['S7SH_LIVE'], '0')); // 0=test, 1=live
+}
 
 // Binance Pay merchant API credentials. Store only in Railway Variables.
 if (!defined('BINANCE_PAY_API_KEY')) {
@@ -126,7 +130,13 @@ if (!defined('CHARGLILY_MODE')) {
     define('CHARGLILY_MODE', cfg_env(['CHARGLILY_MODE'], 'test')); // test | live
 }
 if (!defined('CHARGLILY_BASE_URL')) {
-    define('CHARGLILY_BASE_URL', cfg_env(['CHARGLILY_BASE_URL'], 'https://api.chargily.com'));
+    $mode = CHARGLILY_MODE;
+    // wallet.php chargily_base_url() appends nothing (base already has version),
+    // so set base without trailing version segment.
+    define('CHARGLILY_BASE_URL', cfg_env(['CHARGLILY_BASE_URL'], $mode === 'live'
+        ? 'https://pay.chargily.net/api/v2'
+        : 'https://pay.chargily.net/test/api/v2'
+    ));
 }
 if (!defined('CHARGLILY_PAY_SUCCESS_URL')) {
     define('CHARGLILY_PAY_SUCCESS_URL', cfg_env(['CHARGLILY_PAY_SUCCESS_URL'], ''));

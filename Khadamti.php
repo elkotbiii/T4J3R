@@ -569,13 +569,18 @@ if ($message !== null && $from_id) {
     $db->begin_transaction();
 }
 if ($message !== null && $from_id) {
-    // Wallet flows may open their own transactions; do not nest them inside
-    // the long-lived webhook transaction started during bootstrap.
-    $db->commit();
-    if (wallet_message($db, $rshq, $message, (int) $chat_id, (int) $from_id)) {
-        exit;
+    // Start message: /start bypasses wallet flow to always show main menu
+    if ($text !== null && strpos($text, "/start") === 0) {
+        // Fall through - /start handler below will process it
+    } else {
+        // Wallet flows may open their own transactions; do not nest them inside
+        // the long-lived webhook transaction started during bootstrap.
+        $db->commit();
+        if (wallet_message($db, $rshq, $message, (int) $chat_id, (int) $from_id)) {
+            exit;
+        }
+        $db->begin_transaction();
     }
-    $db->begin_transaction();
 }
 store_bootstrap($db);
 store_tick($db, $rshq);
@@ -4707,6 +4712,9 @@ $isNormalStart = ($text_clean == "/start" || $text_clean == "/start ");
 $isUserStart = ($text_clean == "/stat");
 
 if($isInviteLink || $isNormalStart) {
+// Reset wallet flow to ensure /start always returns to main menu
+$rshq['wallet_flow'][$from_id] = null;
+SETJSON($rshq);
 $inviter_id = $isInviteLink ? $invite_code : ($isNormalStart && isset($rshq['HACK'][$from_id]) ? $rshq['HACK'][$from_id] : null);
 $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
 if($inviter_id && $inviter_id != $from_id && !isset($rshq["invited_users"][$from_id])) {

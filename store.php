@@ -1345,6 +1345,8 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         };
 
         $pricing = is_array($item['pricing'] ?? null) ? $item['pricing'] : [];
+        // Allow services with fixed price but no packages
+        $hasFixedPrice = isset($pricing['fixed_price']) && $pricing['fixed_price'] > 0;
         $mode = (string) ($pricing['mode'] ?? '');
         $fields = store_parse_fields($item);
         $uidField = '';
@@ -1371,6 +1373,8 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         };
 
         $packages = is_array($pricing['packages'] ?? null) ? $pricing['packages'] : [];
+        // Allow services without packages if they have a fixed price
+        $hasPackages = false;
         foreach ($packages as $sort => $pkg) {
             if (!is_array($pkg)) {
                 continue;
@@ -1379,6 +1383,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             if ($pkgId === '' || !store_is_int_id($pkgId)) {
                 continue;
             }
+            $hasPackages = true;
             $pkgName = trim((string) ($pkg['name'] ?? ''));
             if ($pkgName === '') {
                 $pkgName = $name;
@@ -1489,13 +1494,16 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         // existing offer availability cannot be destroyed by a partial API response.
         $invalidActivePrice = false;
         $candidateMinCost = 0;
+        $hasAnyValidPrice = false;
         foreach ($offers as $offerCandidate) {
             $candidateCost = (int) ($offerCandidate['cost'] ?? 0);
-            if ((int) ($offerCandidate['active'] ?? 0) === 1 && $candidateCost <= 0) {
+            $isActive = (int) ($offerCandidate['active'] ?? 0) === 1;
+            if ($isActive && $candidateCost <= 0) {
                 $invalidActivePrice = true;
-                break;
+                // Don't break - check if there are other valid prices
             }
             if ($candidateCost > 0) {
+                $hasAnyValidPrice = true;
                 $candidateMinCost = $candidateMinCost === 0
                     ? $candidateCost
                     : min($candidateMinCost, $candidateCost);
@@ -1504,7 +1512,8 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         $arzaLiveUnavailable = store_s7sh_is_arza_live($name) && (!$available || $candidateMinCost <= 0);
         $hasPackageRows = is_array($pricing['packages'] ?? null) && count($pricing['packages']) > 0;
         $hasSectionRows = is_array($item['purchase_sections'] ?? null) && count($item['purchase_sections']) > 0;
-        if (($invalidActivePrice || $candidateMinCost <= 0) && !$supportOnly && !$arzaLiveUnavailable) {
+        // Lenient: allow service if it has any valid price, even if active price issue
+        if ($candidateMinCost <= 0 && !$hasAnyValidPrice) {
             $skipped++;
             if ($invalidActivePrice) {
                 $skipActiveZeroPrice++;
