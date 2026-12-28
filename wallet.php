@@ -1414,14 +1414,6 @@ function wallet_show_methods(mysqli $db, int $chatId): void
 {
     $lang = defined('USER_LANG') ? USER_LANG : 'ar';
     $methods = wallet_payment_methods($db, true);
-    if (!$methods) {
-        bot('sendMessage', [
-            'chat_id' => $chatId,
-            'text' => t('error_payment_method', [], $lang),
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']]]]),
-        ]);
-        return;
-    }
     $rows = [];
     foreach ($methods as $method) {
         $key = (string) $method['method_key'];
@@ -2175,7 +2167,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             wallet_chargily_customer_profile_save($db, (int) $userId, $name, (string) ($flow['customer_email'] ?? ''), (string) ($flow['customer_phone'] ?? ''));
         } catch (Throwable $e) {
             error_log('[wallet] Chargily customer profile save failed: ' . get_class($e));
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر حفظ بيانات الفوترة الآن. لم يتم إنشاء أي فاتورة. حاول لاحقًا.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر حفظ بيانات الدفع الآن. لم يتم إنشاء أي فاتورة. حاول لاحقًا.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
             return true;
         }
         unset($flow['customer_name'], $flow['customer_email'], $flow['customer_phone']);
@@ -2455,7 +2447,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         $method = (string) ($flow['method'] ?? '');
-        $pmLabel = ($method === 'chargily_cib') ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)';
+        $pmLabel = ($method === 'chargily_cib') ? 'CIB / SATIM' : 'البطاقة الذهبية';
         $invId = (string) ($flow['chargily_checkout_id'] ?? '');
         bot('sendMessage', [
             'chat_id' => $chatId,
