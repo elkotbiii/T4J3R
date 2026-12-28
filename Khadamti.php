@@ -5734,8 +5734,7 @@ bot('answercallbackquery',[
 }
 if($data == "acc") {
 $usdBalanceText = wallet_format_usd(wallet_balance($db, (int) $from_id));
-$usdSpentRow = store_one($db, "SELECT COALESCE(SUM(total_price),0) AS total FROM store_orders WHERE user_id=? AND status IN ('completed','success','delivered')", 'i', [(int) $from_id]);
-$usdSpentText = wallet_format_usd((int) round(((float) ($usdSpentRow['total'] ?? 0)) * 100));
+$usdSpentText = wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id));
 $referrals = (int) ($rshq['mshark'][$from_id] ?? 0);
 $orderCountRow = store_one($db, "SELECT COUNT(*) AS total FROM store_orders WHERE user_id=?", 'i', [(int) $from_id]);
 $accountOrderCount = (int) ($orderCountRow['total'] ?? 0);
