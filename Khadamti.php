@@ -4873,6 +4873,11 @@ if($isInviteLink || $isNormalStart) {
 $rshq['wallet_flow'][$from_id] = null;
 SETJSON($rshq);
 $inviter_id = $isInviteLink ? $invite_code : ($isNormalStart && isset($rshq['HACK'][$from_id]) ? $rshq['HACK'][$from_id] : null);
+// Register a valid referral before language selection; the first /start may
+// exit into the language picker, so attribution must not be lost on that path.
+if ($inviter_id && (int) $inviter_id !== (int) $from_id && !isset($rshq['invited_users'][$from_id])) {
+    handleInvite($from_id, $inviter_id, $chat_id, $name, $user, $rshq, $joo, $db);
+}
 $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
 $existingLang = $rshq['user_languages'][$from_id] ?? null;
 
