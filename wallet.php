@@ -1418,7 +1418,7 @@ function wallet_show_ccp_support(int $chatId): void
 {
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => "🫥 <b>الشحن بـ BaridiMob</b>\\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\\n1️⃣ ابعث المبلغ للإدارة\\n2️⃣ تستلم بيانات الحساب وتحوّل\\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\\n\\n🛡 الشحن يتمّ عبر الإدارة فقط.",
+        'text' => "🫥 <b>الشحن بـ BaridiMob</b>\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\n1️⃣ ابعث المبلغ للإدارة\n2️⃣ تستلم بيانات الحساب وتحوّل\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\n\n🛡 الشحن يتمّ عبر الإدارة فقط.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '💬 الدفع عبر الإدارة', 'url' => 'https://t.me/T4J_3R']],
@@ -1870,7 +1870,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         SETJSON($rshq);
         $cardLabel = $key === 'chargily_cib' ? '💳 CIB / SATIM' : '💳 البطاقة الذهبية';
         // The payment provider is an implementation detail, not customer-facing copy.
-        $details = 'وسيلة الدفع: <b>' . htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n<blockquote>أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>";
+        $details = 'وسيلة الدفع: <b>' . htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n<blockquote>أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>";
         if ($useChargily) {
             $chargilyMethod = ($key === 'chargily_cib') ? 'cib' : 'edahabia';
             $savedCustomer = wallet_chargily_customer_profile($db, (int) $userId);
