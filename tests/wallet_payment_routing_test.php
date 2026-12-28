@@ -30,12 +30,16 @@ expect_payment_route(
     'provider brand is stripped from Arabic/custom instructions'
 );
 
+$walletSource = file_get_contents(dirname(__DIR__) . '/wallet.php');
+expect_payment_route(is_string($walletSource), 'wallet source is readable for payment menu regression');
+expect_payment_route(!str_contains($walletSource, "['chargily_edahabia', '💳 البطاقة الذهبية'"), 'standalone Edahabia seed option is removed');
+
 wallet_show_ccp_support(123456);
 $calls = $GLOBALS['wallet_test_bot_calls'];
 expect_payment_route(count($calls) === 1, 'support selection sends one response');
 [$method, $payload] = $calls[0];
 expect_payment_route($method === 'sendMessage', 'support selection sends a Telegram message');
-expect_payment_route(str_contains((string) ($payload['text'] ?? ''), 'CCP / BaridiMob'), 'support message identifies the manual payment methods');
+expect_payment_route(str_contains((string) ($payload['text'] ?? ''), 'الشحن بـ CCP / BaridiMob'), 'support message identifies the manual payment methods');
 expect_payment_route(!preg_match('/chargily|شارجيلي/iu', (string) ($payload['text'] ?? '')), 'support message does not expose provider branding');
 $keyboard = json_decode((string) ($payload['reply_markup'] ?? ''), true);
 expect_payment_route(
@@ -43,8 +47,8 @@ expect_payment_route(
     'support button opens the specified admin Telegram account'
 );
 expect_payment_route(
-    str_contains((string) ($payload['text'] ?? ''), 'لن يتم إنشاء رابط دفع إلكتروني لهذه الطريقة'),
-    'CCP and BaridiMob are explicitly support-only'
+    str_contains((string) ($payload['text'] ?? ''), 'الشحن يتمّ عبر الإدارة فقط'),
+    'BaridiMob and CCP are explicitly support-only'
 );
 
 echo "OK: {$checks} payment routing checks passed.\n";
