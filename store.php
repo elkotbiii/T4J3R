@@ -2102,7 +2102,7 @@ function store_show_service(mysqli $db, array $rshq, $chat_id, $message_id, int 
         $desc = trim((string) ($svc['description'] ?? ''));
         $text = "📩 <b>" . store_esc(store_display_name((string) $svc['name'])) . "</b>\n\n" . ($desc !== '' ? store_esc(mb_substr($desc, 0, 500, 'UTF-8')) . "\n\n" : '') . "هذه الخدمة تُطلب عبر الدعم الفني فقط.\nلن يتم خصم أي مبلغ من محفظتك عند طلبها عبر الدعم.";
         $back = $providerFilter !== '' ? 'st|cbc|' . $providerFilter . '|' . (int) $svc['category_id'] . '|0' : 'st|c|' . (int) $svc['category_id'] . '|0';
-        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $text, 'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '📩 اطلب عبر الدعم', 'url' => 'https://t.me/T4J_3R', 'style' => 'success']], [['text' => '🔙 الخدمات', 'callback_data' => $back, 'style' => 'danger']]])]);
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $text, 'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '📩 اطلب عبر الدعم', 'url' => 'https://t.me/T4J_3R', 'style' => 'success']], [['text' => '🔙 الخدمات', 'callback_data' => $back, 'style' => 'danger']]]])]);
         return;
     }
     $offers = store_offers($db, $serviceId);
