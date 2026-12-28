@@ -1847,6 +1847,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 'step' => $savedCustomer ? 'chargily_dzd_amount' : 'chargily_customer_phone',
                 'method' => $key,
                 'chargily_payment_method' => $chargilyMethod,
+                'payment_flow_version' => 2,
                 'nonce' => $nonce,
                 'requested_cents' => 0,
                 'actual_cents' => 0,
@@ -2080,6 +2081,16 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         return true;
     }
     $step = (string) ($flow['step'] ?? '');
+    if (str_starts_with($step, 'chargily_') && (int) ($flow['payment_flow_version'] ?? 0) !== 2) {
+        unset($rshq['wallet_flow'][$userId]);
+        SETJSON($rshq);
+        bot('sendMessage', [
+            'chat_id' => $chatId,
+            'text' => "🔄 تم تحديث طرق الدفع. أعد اختيار وسيلة الدفع من المحفظة.\\n\\n💳 البطاقة الذهبية و CIB / SATIM: دفع إلكتروني.\\n🏦 CCP / BaridiMob: عبر الإدارة فقط.",
+            'parse_mode' => 'HTML',
+        ]);
+        return true;
+    }
     if ($step === 'binance_pending') {
         bot('sendMessage', [
             'chat_id' => $chatId,
