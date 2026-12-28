@@ -1356,7 +1356,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             && (($item['service_status'] ?? 'active') !== 'inactive');
         $available = $providerAvailable && (($item['api_orderable'] ?? true) === true);
         $supportOnly = store_s7sh_support_only($name);
-        $arzaLiveUnavailable = store_s7sh_is_arza_live($name) && !$providerAvailable;
+        $arzaLiveUnavailable = store_s7sh_is_arza_live($name) && !$available;
         $min = isset($pricing['min_quantity']) ? max(1, store_num($pricing['min_quantity'])) : (isset($item['min_quantity']) ? max(1, store_num($item['min_quantity'])) : 1);
         $max = isset($pricing['max_quantity']) ? max($min, store_num($pricing['max_quantity'])) : (isset($item['max_quantity']) ? max($min, store_num($item['max_quantity'])) : max($min, 1));
         $step = isset($pricing['quantity_step']) ? max(1, store_num($pricing['quantity_step'])) : (isset($item['quantity_step']) ? max(1, store_num($item['quantity_step'])) : 1);
@@ -1502,14 +1502,14 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                     : min($candidateMinCost, $candidateCost);
             }
         }
+        $hasPackageRows = is_array($pricing['packages'] ?? null) && count($pricing['packages']) > 0;
+        $hasSectionRows = is_array($item['purchase_sections'] ?? null) && count($item['purchase_sections']) > 0;
         if (($invalidActivePrice || $candidateMinCost <= 0) && !$supportOnly && !$arzaLiveUnavailable) {
             $skipped++;
             if ($invalidActivePrice) {
                 $skipActiveZeroPrice++;
             } else {
                 $skipNoPositivePrice++;
-                $hasPackageRows = is_array($pricing['packages'] ?? null) && count($pricing['packages']) > 0;
-                $hasSectionRows = is_array($item['purchase_sections'] ?? null) && count($item['purchase_sections']) > 0;
                 if (!$hasPackageRows && !$hasSectionRows) {
                     $skipNoOfferStructure++;
                 } else {
@@ -1600,7 +1600,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             $active = !empty($exists['admin_disabled']) ? 0 : 1;
             $serviceRetail = $priceUsdCents($minCost, $exists['price_override_cents'] ?? null);
             $fulfillmentMode = $supportOnly ? 'support' : 'automatic';
-            $availabilityStatus = ($providerAvailable && ($supportOnly || $candidateMinCost > 0)) ? 'available' : 'unavailable';
+            $availabilityStatus = ($supportOnly || ($available && $candidateMinCost > 0)) ? 'available' : 'unavailable';
             store_q(
                 $db,
                 "UPDATE store_services SET category_id=?, provider_category_id=?, name=?, description=?, image_url=?, pricing_mode=?, price_usd_cents=?, cost_usd_cents=?, min_qty=?, max_qty=?, qty_step=?, requirements=?, requires_code=?, uid_field=?, active=?, fulfillment_mode=?, availability_status=?, updated_at=NOW() WHERE id=?",
@@ -1610,7 +1610,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
             $updated++;
         } else {
             $fulfillmentMode = $supportOnly ? 'support' : 'automatic';
-            $availabilityStatus = ($providerAvailable && ($supportOnly || $candidateMinCost > 0)) ? 'available' : 'unavailable';
+            $availabilityStatus = ($supportOnly || ($available && $candidateMinCost > 0)) ? 'available' : 'unavailable';
             store_q(
                 $db,
                 "INSERT INTO store_services (category_id,provider_category_id,name,description,image_url,provider,provider_service_id,pricing_mode,price_points,price_usd_cents,cost_usd_cents,min_qty,max_qty,qty_step,requirements,requires_code,uid_field,active,fulfillment_mode,availability_status,sort) VALUES (?,?,?,?,?,'s7sh',?,?,0,?,?,?,?,?,?,?,?,?,?,?,0)",
@@ -2056,11 +2056,11 @@ function store_show_search_results(mysqli $db, array $rshq, $chat_id, $message_i
     foreach ($rowsData as $svc) {
         $label = store_display_name((string) $svc['name']);
         $rows[] = [[
-            'text' => '✨ ' . mb_substr($label, 0, 48, 'UTF-8'),
+            'text' => ($provider === 's7sh' ? store_service_status_label($svc) : '✨') . ' ' . mb_substr($label, 0, 48, 'UTF-8'),
             'callback_data' => $provider === 's7sh'
                 ? 'st|s|' . (int) $svc['id'] . '|0'
                 : 'st|cs|' . (int) $svc['id'] . '|0|' . $provider,
-            'style' => 'primary',
+            'style' => $provider === 's7sh' ? store_service_status_style($svc) : 'primary',
         ]];
     }
     $nav = [];
