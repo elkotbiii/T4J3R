@@ -50,6 +50,8 @@ jobs:
         run: php tests/wallet_money_test.php
       - name: USD pricing rule tests
         run: php tests/store_pricing_test.php
+      - name: S7SH 10-decimal quantity pricing regression tests
+        run: php tests/s7sh_decimal_precision_test.php
       - name: SMM USD precision and safety tests
         run: php tests/store_smm_test.php
       - name: Canboso catalog and adapter tests
