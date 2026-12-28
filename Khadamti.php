@@ -4705,7 +4705,7 @@ $message = preg_replace('/!!(.*?)!!/s', '<b>$1</b>', $message);
 return $message;
 }
 
-$start_message = $rshq['start_message'] ?? "🛒 <b>أهلاً بك في HMK SHOP</b>\\n\\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\\n\\n👤 <b>معلومات الحساب</b>\\n\\n🔤 المعرّف: <code>{user_id}</code>\\n👤 الاسم: {first_name}\\n📩 اليوزر: {username}\\n💰 الرصيد: <b>{balance}</b>\\n\\nاختر من القائمة بالأسفل ⬇️";
+$start_message = $rshq['start_message'] ?? "🛒 <b>أهلاً بك في HMK SHOP</b>\n\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\n\n👤 <b>معلومات الحساب</b>\n\n🔤 المعرّف: <code>{user_id}</code>\n👤 الاسم: {first_name}\n📩 اليوزر: {username}\n💰 الرصيد: <b>{balance}</b>\n\nاختر من القائمة بالأسفل ⬇️";
 
 
 
@@ -5743,7 +5743,7 @@ $nameText = htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"👤 <b>حسابي</b>\\n\\n💰 <b>الرصيد</b>\\n<blockquote><b>$usdBalanceText</b></blockquote>\\n📦 المصروف: <b>$usdSpentText</b>\\n🎁 عمولة الإحالة: <b>$0.00</b>\\n⭐ المستوى: بدون مستوى\\n\\n👤 $nameText\\n🔤 <code>$from_id</code>\\n⏳ عدد الدعوات: $referrals\\n📩 اليوزر: $usernameText",
+'text'=>"👤 <b>حسابي</b>\n\n💰 <b>الرصيد</b>\n<blockquote><b>$usdBalanceText</b></blockquote>\n📦 المصروف: <b>$usdSpentText</b>\n🎁 عمولة الإحالة: <b>$0.00</b>\n⭐ المستوى: بدون مستوى\n\n👤 $nameText\n🔤 <code>$from_id</code>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|home"]],
@@ -5759,7 +5759,7 @@ $languageName = $SUPPORTED_LANGUAGES[$languageCode]['native'] ?? 'العربية
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"⚙️ <b>الإعدادات</b>\\n\\n🌐 اللغة: <b>".htmlspecialchars($languageName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</b>",
+'text'=>"⚙️ <b>الإعدادات</b>\n\n🌐 اللغة: <b>".htmlspecialchars($languageName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')."</b>",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"🌐 تغيير اللغة",'callback_data'=>"lang|menu"]],
@@ -5773,7 +5773,7 @@ $referralLink = "https://t.me/".$usrbot."?start=".$from_id;
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"🎁 <b>الإحالة</b>\\n\\n👤 دعوت: <b>$invited</b>\\n💰 إجمالي الأرباح: <b>$0.00</b>\\n✅ صُرفت: <b>$0.00</b>\\n\\n<blockquote>⚡ تحصل على 3% من كل عملية شراء يقومون بها.</blockquote>\\n🔗 <b>رابطك</b>\\n<code>$referralLink</code>\\n\\nالكود: <code>$from_id</code>",
+'text'=>"🎁 <b>الإحالة</b>\n\n👤 دعوت: <b>$invited</b>\n💰 إجمالي الأرباح: <b>$0.00</b>\n✅ صُرفت: <b>$0.00</b>\n\n<blockquote>⚡ تحصل على 3% من كل عملية شراء يقومون بها.</blockquote>\n🔗 <b>رابطك</b>\n<code>$referralLink</code>\n\nالكود: <code>$from_id</code>",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"🔗 مشاركة الرابط",'url'=>"https://t.me/share/url?url=".urlencode($referralLink)]],
