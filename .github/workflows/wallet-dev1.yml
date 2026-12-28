@@ -7,6 +7,7 @@ on:
       - feature/usd-wallet-canboso-phase2
       - fix/s7sh-zero-price-import-guard
       - test/s7sh-zero-price-guard
+      - fix/chargily-auto-wallet-credit
   pull_request:
     branches:
       - dev/usd-wallet-foundation
@@ -34,7 +35,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: mysqli
+          extensions: mysqli,curl
           coverage: none
       - name: PHP syntax
         run: |
@@ -77,6 +78,20 @@ jobs:
           WALLET_TEST_DB_NAME: kilwa_wallet_test
           WALLET_TEST_ALLOW_SCHEMA_RESET: '1'
         run: php tests/wallet_db_integration_test.php
+
+      - name: Chargily signed webhook auto-credit integration tests
+        env:
+          WALLET_TEST_DB_HOST: 127.0.0.1
+          WALLET_TEST_DB_PORT: 3306
+          WALLET_TEST_DB_USER: root
+          WALLET_TEST_DB_PASSWORD: root
+          WALLET_TEST_DB_NAME: kilwa_wallet_test
+        run: |
+          php -S 127.0.0.1:8766 tests/chargily_mock_server.php >/tmp/chargily-mock.log 2>&1 &
+          MOCK_PID=$!
+          trap 'kill $MOCK_PID 2>/dev/null || true' EXIT
+          sleep 1
+          php tests/chargily_webhook_integration_test.php
       - name: Canboso store MySQL integration tests
         env:
           WALLET_TEST_DB_HOST: 127.0.0.1
