@@ -82,6 +82,15 @@ jobs:
           WALLET_TEST_ALLOW_SCHEMA_RESET: '1'
         run: php tests/wallet_db_integration_test.php
 
+      - name: One-time recharge codes and referral commission tests
+        env:
+          WALLET_TEST_DB_HOST: 127.0.0.1
+          WALLET_TEST_DB_PORT: 3306
+          WALLET_TEST_DB_USER: root
+          WALLET_TEST_DB_PASSWORD: root
+          WALLET_TEST_DB_NAME: kilwa_wallet_test
+        run: php tests/wallet_codes_referrals_test.php
+
       - name: Chargily signed webhook auto-credit integration tests
         env:
           WALLET_TEST_DB_HOST: 127.0.0.1
