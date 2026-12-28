@@ -93,7 +93,7 @@ function loadAllLanguages(): array
             // ===== الدفع الإلكتروني =====
             'chargily_created' => 'تم إنشاء طلب الدفع الإلكتروني.\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nطريقة الدفع: <b>{method}</b>\nالمرجع: <code>{ref}</code>\n\nاضغط الزر أدناه لإكمال الدفع الإلكتروني.',
             'chargily_error' => 'تعذر إنشاء رابط الدفع الإلكتروني: {error}. جرب لاحقًا أو تواصل مع الإدارة.',
-            'chargily_payment_btn' => '💳 الدفع عبر الدفع الإلكتروني',
+            'chargily_payment_btn' => '💳 الدفع الإلكتروني',
 
             // ===== مراجعة البيانات =====
             'review_data' => 'راجع بيانات طلب الشحن:\nالوسيلة: <b>{method}</b>\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nالمرجع: <code>{ref}</code>\n\nاضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
@@ -177,7 +177,7 @@ function loadAllLanguages(): array
             // ===== الدفع الإلكتروني =====
             'chargily_created' => 'Electronic payment request created.\nAmount: <b>{amount}</b> (approximately {usd} USD)\nPayment method: <b>{method}</b>\nReference: <code>{ref}</code>\n\nPress the button below to complete the electronic payment.',
             'chargily_error' => 'Failed to create electronic payment link: {error}. Try again later or contact support.',
-            'chargily_payment_btn' => '💳 Pay via online payment',
+            'chargily_payment_btn' => '💳 Electronic payment',
 
             // ===== مراجعة البيانات =====
             'review_data' => 'Review your deposit request:\nMethod: <b>{method}</b>\nAmount: <b>{amount}</b> (approximately {usd} USD)\nReference: <code>{ref}</code>\n\nPress confirm to submit the request for review. Balance will not be added before admin approval.',
