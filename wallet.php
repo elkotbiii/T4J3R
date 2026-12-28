@@ -273,7 +273,7 @@ function wallet_bootstrap(mysqli $db): void
         KEY idx_chargily_user_created (user_id, created_at),
         KEY idx_chargily_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")) {
-        throw new RuntimeException('تعذر تجهيز سجل فواتير شارجيلي.');
+        throw new RuntimeException('تعذر تجهيز سجل فواتير مزود الدفع.');
     }
     if (!$db->query("CREATE TABLE IF NOT EXISTS wallet_chargily_customers (
         user_id BIGINT NOT NULL PRIMARY KEY,
@@ -284,7 +284,7 @@ function wallet_bootstrap(mysqli $db): void
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")) {
-        throw new RuntimeException('تعذر تجهيز بيانات عملاء شارجيلي.');
+        throw new RuntimeException('تعذر تجهيز بيانات عملاء مزود الدفع.');
     }
     // Additive compatibility for older databases; safe under concurrent webhook bootstrap.
     wallet_ensure_column($db, 'wallet_deposits', 'actual_amount_cents',
@@ -333,7 +333,7 @@ function wallet_bootstrap(mysqli $db): void
 }
 
 /**
- * Chargily Pay integration (دعم CCP و BaridiMob عبر شارجيلي).
+ * Chargily Pay integration (دعم CCP و BaridiMob عبر مزود الدفع).
  * يحتفظ بنفس البنية والأزرار الملونة الخاصة بالبوت.
  */
 
@@ -377,7 +377,7 @@ function chargily_provider_error(array $data, int $httpCode): string
     if ($message === '') $message = 'لم يوضح المزود سبب الرفض.';
     if (function_exists('mb_substr')) $message = mb_substr($message, 0, 300, 'UTF-8');
     else $message = substr($message, 0, 300);
-    return 'رفضت شارجيلي الطلب (HTTP ' . $httpCode . '): ' . $message;
+    return 'رفضت مزود الدفع الطلب (HTTP ' . $httpCode . '): ' . $message;
 }
 
 function chargily_request(string $method, string $path, ?array $body = null, array $extraHeaders = []): array
@@ -416,7 +416,7 @@ function chargily_request(string $method, string $path, ?array $body = null, arr
             'method' => strtoupper($method), 'path' => $path, 'http_code' => $httpCode,
             'error' => $curlError,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        return ['ok' => false, 'error' => 'تعذر الاتصال بخدمة شارجيلي. حاول لاحقًا.', 'http_code' => $httpCode];
+        return ['ok' => false, 'error' => 'تعذر الاتصال بخدمة مزود الدفع. حاول لاحقًا.', 'http_code' => $httpCode];
     }
     $decoded = json_decode($response, true);
     if (!is_array($decoded)) {
@@ -424,7 +424,7 @@ function chargily_request(string $method, string $path, ?array $body = null, arr
             'method' => strtoupper($method), 'path' => $path, 'http_code' => $httpCode,
             'response_bytes' => strlen($response),
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-        return ['ok' => false, 'error' => 'أعادت شارجيلي استجابة غير مفهومة (HTTP ' . $httpCode . ').', 'http_code' => $httpCode];
+        return ['ok' => false, 'error' => 'أعادت مزود الدفع استجابة غير مفهومة (HTTP ' . $httpCode . ').', 'http_code' => $httpCode];
     }
     if ($httpCode < 200 || $httpCode >= 300) {
         $providerError = chargily_provider_error($decoded, $httpCode);
@@ -490,14 +490,14 @@ function wallet_chargily_ensure_customer(mysqli $db, int $userId): array
     ]);
     if (!$created['ok']) return $created;
     $customerId = trim((string) ($created['data']['id'] ?? ''));
-    if ($customerId === '') return ['ok' => false, 'error' => 'لم تُرجع شارجيلي معرّف العميل.'];
+    if ($customerId === '') return ['ok' => false, 'error' => 'لم تُرجع مزود الدفع معرّف العميل.'];
 
     $save = $db->prepare('UPDATE wallet_chargily_customers SET chargily_customer_id=? WHERE user_id=?');
-    if (!$save) return ['ok' => false, 'error' => 'تعذر حفظ معرّف العميل لدى شارجيلي.'];
+    if (!$save) return ['ok' => false, 'error' => 'تعذر حفظ معرّف العميل لدى مزود الدفع.'];
     $save->bind_param('si', $customerId, $userId);
     $ok = $save->execute();
     $save->close();
-    if (!$ok) return ['ok' => false, 'error' => 'تعذر حفظ معرّف العميل لدى شارجيلي.'];
+    if (!$ok) return ['ok' => false, 'error' => 'تعذر حفظ معرّف العميل لدى مزود الدفع.'];
     return ['ok' => true, 'customer_id' => $customerId];
 }
 
@@ -542,7 +542,7 @@ function chargily_create_checkout(int $amountDzd, string $orderId, string $descr
     if ($checkoutId === '' || !filter_var($paymentUrl, FILTER_VALIDATE_URL)
         || strtolower((string) parse_url($paymentUrl, PHP_URL_SCHEME)) !== 'https') {
         error_log('[chargily] successful checkout response missing a valid id or HTTPS payment URL');
-        return ['ok' => false, 'error' => 'استجابة شارجيلي لا تحتوي على معرّف فاتورة ورابط دفع HTTPS صالحين.', 'http_code' => $result['http_code'] ?? 200];
+        return ['ok' => false, 'error' => 'استجابة مزود الدفع لا تحتوي على معرّف فاتورة ورابط دفع HTTPS صالحين.', 'http_code' => $result['http_code'] ?? 200];
     }
     return [
         'ok' => true,
@@ -590,41 +590,41 @@ function wallet_chargily_checkout_intent_create(
     if ($userId <= 0 || $amountDzd < 100 || $creditCents < 100
         || !preg_match('/^KILWA-[0-9]+-[a-f0-9]{12}$/', $orderId)
         || !in_array($paymentMethod, ['cib', 'edahabia'], true)) {
-        throw new InvalidArgumentException('بيانات فاتورة شارجيلي غير صالحة.');
+        throw new InvalidArgumentException('بيانات فاتورة مزود الدفع غير صالحة.');
     }
     $stmt = $db->prepare("INSERT INTO wallet_chargily_checkouts
         (order_id,user_id,amount_dzd,credit_amount_cents,currency,payment_method,status)
         VALUES (?, ?, ?, ?, 'DZD', ?, 'creating')");
-    if (!$stmt) throw new RuntimeException('تعذر تجهيز سجل فاتورة شارجيلي.');
+    if (!$stmt) throw new RuntimeException('تعذر تجهيز سجل فاتورة مزود الدفع.');
     $userIdString = (string) $userId;
     $amountString = (string) $amountDzd;
     $creditString = (string) $creditCents;
     $stmt->bind_param('sssss', $orderId, $userIdString, $amountString, $creditString, $paymentMethod);
     if (!$stmt->execute()) {
         $stmt->close();
-        throw new RuntimeException('تعذر حفظ سجل فاتورة شارجيلي.');
+        throw new RuntimeException('تعذر حفظ سجل فاتورة مزود الدفع.');
     }
     $stmt->close();
 }
 
 function wallet_chargily_checkout_attach(mysqli $db, string $orderId, string $checkoutId): void {
     if ($checkoutId === '' || strlen($checkoutId) > 80) {
-        throw new InvalidArgumentException('معرّف فاتورة شارجيلي غير صالح.');
+        throw new InvalidArgumentException('معرّف فاتورة مزود الدفع غير صالح.');
     }
     $stmt = $db->prepare("UPDATE wallet_chargily_checkouts SET checkout_id=?, status='pending'
         WHERE order_id=? AND status='creating' AND checkout_id IS NULL");
-    if (!$stmt) throw new RuntimeException('تعذر ربط فاتورة شارجيلي بطلب الشحن.');
+    if (!$stmt) throw new RuntimeException('تعذر ربط فاتورة مزود الدفع بطلب الشحن.');
     $stmt->bind_param('ss', $checkoutId, $orderId);
     if (!$stmt->execute() || $stmt->affected_rows !== 1) {
         $stmt->close();
-        throw new RuntimeException('تعذر تأكيد ربط فاتورة شارجيلي بطلب الشحن.');
+        throw new RuntimeException('تعذر تأكيد ربط فاتورة مزود الدفع بطلب الشحن.');
     }
     $stmt->close();
 }
 
 function wallet_chargily_checkout_mark_failed(mysqli $db, string $orderId): void {
     $stmt = $db->prepare("UPDATE wallet_chargily_checkouts SET status='failed' WHERE order_id=? AND status='creating'");
-    if (!$stmt) throw new RuntimeException('تعذر تحديث حالة طلب شارجيلي.');
+    if (!$stmt) throw new RuntimeException('تعذر تحديث حالة طلب مزود الدفع.');
     $stmt->bind_param('s', $orderId);
     $stmt->execute();
     $stmt->close();
@@ -671,9 +671,9 @@ function wallet_chargily_handle_webhook(mysqli $db, string $rawBody, string $sig
     try {
         $stmt = $db->prepare("SELECT id,order_id,user_id,amount_dzd,credit_amount_cents,currency,payment_method,status
             FROM wallet_chargily_checkouts WHERE checkout_id=? LIMIT 1 FOR UPDATE");
-        if (!$stmt) throw new RuntimeException('تعذر قراءة سجل فاتورة شارجيلي.');
+        if (!$stmt) throw new RuntimeException('تعذر قراءة سجل فاتورة مزود الدفع.');
         $stmt->bind_param('s', $checkoutId);
-        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة سجل فاتورة شارجيلي.'); }
+        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة سجل فاتورة مزود الدفع.'); }
         $local = $stmt->get_result()->fetch_assoc() ?: null;
         $stmt->close();
 
@@ -722,7 +722,7 @@ function wallet_chargily_handle_webhook(mysqli $db, string $rawBody, string $sig
         $update = $db->prepare("UPDATE wallet_chargily_checkouts
             SET status='credited', paid_at=COALESCE(?,CURRENT_TIMESTAMP), credited_at=CURRENT_TIMESTAMP
             WHERE id=? AND status='pending'");
-        if (!$update) throw new RuntimeException('تعذر تحديث حالة فاتورة شارجيلي.');
+        if (!$update) throw new RuntimeException('تعذر تحديث حالة فاتورة مزود الدفع.');
         $paidAt = trim((string) ($verified['paid_at'] ?? ''));
         $paidTimestamp = $paidAt !== '' ? strtotime($paidAt) : false;
         $paidAtValue = $paidTimestamp !== false ? date('Y-m-d H:i:s', $paidTimestamp) : null;
@@ -730,7 +730,7 @@ function wallet_chargily_handle_webhook(mysqli $db, string $rawBody, string $sig
         $update->bind_param('ss', $paidAtValue, $localId);
         if (!$update->execute() || $update->affected_rows !== 1) {
             $update->close();
-            throw new RuntimeException('تعذر تثبيت إضافة رصيد شارجيلي.');
+            throw new RuntimeException('تعذر تثبيت إضافة رصيد مزود الدفع.');
         }
         $update->close();
         $db->commit();
