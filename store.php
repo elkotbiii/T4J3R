@@ -124,28 +124,66 @@ function store_usd_money(int $cents): string
     return function_exists('wallet_format_usd') ? wallet_format_usd($cents)
         : '$' . intdiv(abs($cents), 100) . '.' . str_pad((string) (abs($cents) % 100), 2, '0', STR_PAD_LEFT);
 }
+/**
+ * Parse provider USD decimals into integer 10^-10 USD units.
+ *
+ * S7SH quantity unit prices may carry 10 decimal places. Keeping those digits
+ * until multiplying by the requested minimum quantity prevents valid unit
+ * rates from being rounded down to zero cents before the quantity is applied.
+ */
+function store_usd_decimal_to_units_10dp($amount): int
+{
+    $raw = trim((string) $amount);
+    if (!preg_match('/^(?:0|[1-9][0-9]{0,8})(?:\\.[0-9]{1,10})?$/', $raw)) return 0;
+    $parts = explode('.', $raw, 2);
+    $whole = (int) $parts[0];
+    $scale = 10000000000;
+    if ($whole > intdiv(PHP_INT_MAX - 9999999999, $scale)) return 0;
+    $fraction = isset($parts[1]) ? (int) str_pad($parts[1], 10, '0') : 0;
+    return ($whole * $scale) + $fraction;
+}
+
+/**
+ * Backward-compatible six-decimal helpers retained for existing callers/tests.
+ * New S7SH quantity imports should use the 10dp helpers above.
+ */
 function store_usd_decimal_to_micros($amount): int
 {
     $raw = trim((string) $amount);
     if (!preg_match('/^(?:0|[1-9][0-9]{0,8})(?:\\.[0-9]{1,6})?$/', $raw)) return 0;
-    $parts = explode('.', $raw, 2);
-    $whole = (int) $parts[0];
-    if ($whole > intdiv(PHP_INT_MAX - 999999, 1000000)) return 0;
-    $fraction = isset($parts[1]) ? (int) str_pad($parts[1], 6, '0') : 0;
-    return ($whole * 1000000) + $fraction;
+    return intdiv(store_usd_decimal_to_units_10dp($raw), 10000);
 }
 
 function store_usd_micros_to_cents(int $micros): int
 {
     if ($micros <= 0) return 0;
-    return intdiv($micros + 9999, 10000);
+    return intdiv($micros, 10000) + (($micros % 10000) > 0 ? 1 : 0);
 }
 
 function store_usd_unit_micros_to_cents(int $unitMicros, int $quantity): int
 {
     if ($unitMicros <= 0 || $quantity <= 0) return 0;
-    if ($unitMicros > intdiv(PHP_INT_MAX - 9999, $quantity)) throw new OverflowException('USD provider cost overflow.');
-    return intdiv(($unitMicros * $quantity) + 9999, 10000);
+    if ($unitMicros > intdiv(PHP_INT_MAX, $quantity)) {
+        throw new OverflowException('USD provider cost overflow.');
+    }
+    $totalMicros = $unitMicros * $quantity;
+    return store_usd_micros_to_cents($totalMicros);
+}
+
+function store_usd_units_10dp_to_cents(int $units): int
+{
+    if ($units <= 0) return 0;
+    return intdiv($units, 100000000) + (($units % 100000000) > 0 ? 1 : 0);
+}
+
+function store_usd_unit_units_10dp_to_cents(int $unitUnits, int $quantity): int
+{
+    if ($unitUnits <= 0 || $quantity <= 0) return 0;
+    if ($unitUnits > intdiv(PHP_INT_MAX, $quantity)) {
+        throw new OverflowException('USD provider cost overflow.');
+    }
+    $totalUnits = $unitUnits * $quantity;
+    return intdiv($totalUnits, 100000000) + (($totalUnits % 100000000) > 0 ? 1 : 0);
 }
 
 /**
@@ -1233,7 +1271,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
 
     $categories = store_categories($db, false, 'market');
     $costCentsOf = static function ($price): int {
-        return store_usd_micros_to_cents(store_usd_decimal_to_micros($price));
+        return store_usd_units_10dp_to_cents(store_usd_decimal_to_units_10dp($price));
     };
 
     $added = 0;
@@ -1384,19 +1422,19 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         }
 
         if (!$offers) {
-            $fixedMicros = 0;
+            $fixedUnits = 0;
             foreach (['fixed_price', 'unit_price', 'price'] as $k) {
                 if (isset($pricing[$k])) {
-                    $fixedMicros = store_usd_decimal_to_micros($pricing[$k]);
-                    if ($fixedMicros > 0) break;
+                    $fixedUnits = store_usd_decimal_to_units_10dp($pricing[$k]);
+                    if ($fixedUnits > 0) break;
                 }
             }
-            if ($fixedMicros <= 0 && isset($item['price'])) {
-                $fixedMicros = store_usd_decimal_to_micros($item['price']);
+            if ($fixedUnits <= 0 && isset($item['price'])) {
+                $fixedUnits = store_usd_decimal_to_units_10dp($item['price']);
             }
             $qty = max(1, $min);
             // Keep fractional-cent supplier rates exact until the full offer quantity is priced.
-            $cost = store_usd_unit_micros_to_cents($fixedMicros, $qty);
+            $cost = store_usd_unit_units_10dp_to_cents($fixedUnits, $qty);
             $addOffer([
                 'key' => 'default',
                 'package_id' => null,
@@ -1408,7 +1446,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                 'cost' => $cost,
                 'usd_cents' => $priceUsdCents($cost),
                 'requirements' => $fields,
-                'active' => ($available && $fixedMicros > 0) ? 1 : 0,
+                'active' => ($available && $fixedUnits > 0) ? 1 : 0,
                 'sort' => 1,
             ]);
         }
