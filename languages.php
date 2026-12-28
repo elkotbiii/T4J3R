@@ -82,7 +82,7 @@ function loadAllLanguages(): array
             'btn_back_wallet' => '🔙 المحفظة',
 
             // ===== شحن الرصيد =====
-            'enter_amount_dzd' => 'أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\nسيتم إنشاء رابط دفع آمن عبر الدفع الإلكتروني Pay بعد تحديد المبلغ.',
+            'enter_amount_dzd' => 'أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\nسيتم إنشاء رابط دفع آمن عبر الدفع الإلكتروني بعد تحديد المبلغ.',
             'enter_amount_usd' => 'أرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.',
             'min_amount_dzd' => 'المبلغ الأقل لشحن الرصيد عبر الدفع الإلكتروني هو 100 دج.',
             'min_amount_usd' => 'الحد الأدنى دولار واحد.',
@@ -166,7 +166,7 @@ function loadAllLanguages(): array
             'btn_back_wallet' => '🔙 Wallet',
 
             // ===== شحن الرصيد =====
-            'enter_amount_dzd' => 'Enter the amount you want to deposit in Algerian Dinar (DZD), example: <code>1000</code>.\nA secure online payment Pay payment link will be created after specifying the amount.',
+            'enter_amount_dzd' => 'Enter the amount you want to deposit in Algerian Dinar (DZD), example: <code>1000</code>.\nA secure online payment link will be created after specifying the amount.',
             'enter_amount_usd' => 'Enter the amount in USD, example: <code>10.00</code>.',
             'min_amount_dzd' => 'The minimum amount to deposit via online payment is 100 DZD.',
             'min_amount_usd' => 'Minimum is one dollar.',
