@@ -134,7 +134,7 @@ function store_usd_money(int $cents): string
 function store_usd_decimal_to_units_10dp($amount): int
 {
     $raw = trim((string) $amount);
-    if (!preg_match('/^(?:0|[1-9][0-9]{0,7})(?:\\.[0-9]{1,10})?$/', $raw)) return 0;
+    if (!preg_match('/^(?:0|[1-9][0-9]{0,8})(?:\\.[0-9]{1,10})?$/', $raw)) return 0;
     $parts = explode('.', $raw, 2);
     $whole = (int) $parts[0];
     $scale = 10000000000;
@@ -146,16 +146,17 @@ function store_usd_decimal_to_units_10dp($amount): int
 function store_usd_units_10dp_to_cents(int $units): int
 {
     if ($units <= 0) return 0;
-    return intdiv($units + 99999999, 100000000);
+    return intdiv($units, 100000000) + (($units % 100000000) > 0 ? 1 : 0);
 }
 
 function store_usd_unit_units_10dp_to_cents(int $unitUnits, int $quantity): int
 {
     if ($unitUnits <= 0 || $quantity <= 0) return 0;
-    if ($unitUnits > intdiv(PHP_INT_MAX - 99999999, $quantity)) {
+    if ($unitUnits > intdiv(PHP_INT_MAX, $quantity)) {
         throw new OverflowException('USD provider cost overflow.');
     }
-    return intdiv(($unitUnits * $quantity) + 99999999, 100000000);
+    $totalUnits = $unitUnits * $quantity;
+    return intdiv($totalUnits, 100000000) + (($totalUnits % 100000000) > 0 ? 1 : 0);
 }
 
 /**
