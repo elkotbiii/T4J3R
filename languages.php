@@ -59,9 +59,8 @@ function loadAllLanguages(): array
     return [
         'ar' => [
             // ===== لوحة اختيار اللغة =====
-            'lang_title' => '🌎 <b>إعدادات اللغة</b>\n\nيرجى اختيار لغتك المفضلة من القائمة أدناه:',
+            'lang_title' => '🌎 إعدادات اللغة:',
             'lang_selected' => '✅ تم اختيار اللغة: {language}',
-            'lang_back' => '🔙 العودة للقائمة الرئيسية',
 
             // ===== القائمة الرئيسية =====
             'main_title' => '🤖 مرحباً بك في بوت Kilwa Talabatuna\n\nاختر من الخيارات أدناه:',
@@ -144,9 +143,8 @@ function loadAllLanguages(): array
 
         'en' => [
             // ===== لوحة اختيار اللغة =====
-            'lang_title' => '🌎 <b>Language Settings</b>\n\nPlease select your preferred language below:',
+            'lang_title' => '🌎 Language Settings:',
             'lang_selected' => '✅ Language selected: {language}',
-            'lang_back' => '🔙 Back to Main Menu',
 
             // ===== القائمة الرئيسية =====
             'main_title' => '🤖 Welcome to Kilwa Talabatuna Bot\n\nChoose from the options below:',

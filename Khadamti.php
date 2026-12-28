@@ -460,6 +460,10 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
         exit;
     }
     if ($langAction === 'set' && isset($SUPPORTED_LANGUAGES[$targetLang])) {
+        // Keep admin panel in Arabic always, other users use selected language
+        if ((int) $from_id === $joo) {
+            $targetLang = 'ar'; // Admin panel always in Arabic
+        }
         setUserLanguage($rshq, (int) $from_id, $targetLang);
         SETJSON($rshq);
         // After setting language, send /start to show main menu
@@ -4731,7 +4735,6 @@ if (!$existingLang) {
             'callback_data' => 'lang|set|' . $code,
         ]];
     }
-    $rows[] = [['text' => __('lang_back'), 'callback_data' => 'main|menu']];
     bot('sendMessage', [
         'chat_id' => $chat_id,
         'text' => __('lang_title'),
