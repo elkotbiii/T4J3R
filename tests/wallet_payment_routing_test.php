@@ -47,4 +47,4 @@ expect_payment_route(
     'CCP and BaridiMob are explicitly support-only'
 );
 
-echo "OK: {$checks} payment routing checks passed.\\n";
+echo "OK: {$checks} payment routing checks passed.\n";
