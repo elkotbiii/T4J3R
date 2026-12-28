@@ -407,6 +407,12 @@ function chargily_request(string $method, string $path, ?array $body = null, arr
     return ['ok' => true, 'http_code' => $httpCode, 'data' => $decoded];
 }
 
+/** Chargily Pay API v2 requires the ISO currency code in lowercase. */
+function chargily_currency(): string
+{
+    return 'dzd';
+}
+
 function chargily_create_checkout(int $amountDzd, string $orderId, string $description, string $paymentMethod): array
 {
     if ($amountDzd < 100) {
@@ -417,7 +423,7 @@ function chargily_create_checkout(int $amountDzd, string $orderId, string $descr
     $webhookUrl = defined('CHARGLILY_WEBHOOK_URL') ? trim((string) CHARGLILY_WEBHOOK_URL) : wallet_env_value('CHARGLILY_WEBHOOK_URL');
     $body = [
         'amount' => $amountDzd,
-        'currency' => 'DZD',
+        'currency' => chargily_currency(),
         'description' => $description,
         'payment_method' => $paymentMethod,
         'metadata' => ['order_id' => $orderId],

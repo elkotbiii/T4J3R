@@ -13,6 +13,11 @@ $check = static function (bool $ok, string $label) use (&$checks): void {
 };
 
 $check(
+    chargily_currency() === 'dzd',
+    'Chargily API v2 checkout currency is lowercase dzd'
+);
+
+$check(
     chargily_build_url('https://pay.chargily.net/test/api/v2', '/checkouts')
         === 'https://pay.chargily.net/test/api/v2/checkouts',
     'test API base joins /checkouts with one separator and keeps /v2'
