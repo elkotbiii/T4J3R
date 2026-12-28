@@ -462,13 +462,16 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
     if ($langAction === 'set' && isset($SUPPORTED_LANGUAGES[$targetLang])) {
         setUserLanguage($rshq, (int) $from_id, $targetLang);
         SETJSON($rshq);
-        bot('answerCallbackQuery', ['callback_query_id' => $langId, 'text' => __('lang_selected', ['language' => $SUPPORTED_LANGUAGES[$targetLang]['native']])]);
+        // After setting language, send /start to show main menu
+        $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => __('lang_selected', ['language' => $SUPPORTED_LANGUAGES[$targetLang]['native']]),
+            'text' => $start_msg,
             'parse_mode' => 'HTML',
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🏠 ' . __('btn_back_wallet'), 'callback_data' => 'w|home']]]]),
+            'reply_markup' => json_encode($Rjoo),
+            'reply_to_message_id' => $message_id,
         ]);
+        bot('answerCallbackQuery', ['callback_query_id' => $langId, 'text' => __('lang_selected', ['language' => $SUPPORTED_LANGUAGES[$targetLang]['native']])]);
         exit;
     }
     if ($langAction === 'back') {
@@ -4717,23 +4720,36 @@ $rshq['wallet_flow'][$from_id] = null;
 SETJSON($rshq);
 $inviter_id = $isInviteLink ? $invite_code : ($isNormalStart && isset($rshq['HACK'][$from_id]) ? $rshq['HACK'][$from_id] : null);
 $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
-if($inviter_id && $inviter_id != $from_id && !isset($rshq["invited_users"][$from_id])) {
-handleInvite($from_id, $inviter_id, $chat_id, $name, $user, $rshq, $joo, $db);
-} elseif($inviter_id == $from_id) {
-bot('sendMessage',[
-'chat_id'=>$chat_id,
-'text'=>"⚠️ لايمكنك الدخول لرابط الدعوه الخاص بك✅",
-]);
+$existingLang = $rshq['user_languages'][$from_id] ?? null;
+
+// If user hasn't selected language yet, show language selection
+if (!$existingLang) {
+    $rows = [];
+    foreach ($SUPPORTED_LANGUAGES as $code => $info) {
+        $rows[] = [[
+            'text' => $info['flag'] . ' ' . $info['native'],
+            'callback_data' => 'lang|set|' . $code,
+        ]];
+    }
+    $rows[] = [['text' => __('lang_back'), 'callback_data' => 'main|menu']];
+    bot('sendMessage', [
+        'chat_id' => $chat_id,
+        'text' => __('lang_title'),
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => $rows]),
+    ]);
+    exit;
 }
+
 // A normal /start is answered once, below, with the dynamic main menu.
 // Only deep-link starts (with an invite code) need this welcome right here.
 if($isInviteLink) {
-bot('sendMessage',[
-'chat_id'=>$chat_id,
-'text'=>$start_msg,
-'parse_mode'=>"HTML",
-'reply_markup'=>json_encode($Rjoo)
-]);
+    bot('sendMessage',[
+    'chat_id'=>$chat_id,
+    'text'=>$start_msg,
+    'parse_mode'=>"HTML",
+    'reply_markup'=>json_encode($Rjoo)
+    ]);
 }
 $rshq['HACKER'][$from_id] = null;
 $rshq['HACK'][$from_id] = null;
@@ -4776,7 +4792,7 @@ $reply_markup[] = [['text'=>"الخدمات ",'callback_data'=>"service","style"
 $reply_markup[] = [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]];
 $reply_markup[] = [['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>"🦊 أرقام FOX",'callback_data'=>"fox|home","style"=>"success"]];
 $reply_markup[] = [['text'=>"💵 محفظة الدولار",'callback_data'=>"w|home","style"=>"primary","icon_custom_emoji_id"=>"4965219701572503640"], ['text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"]];
-$reply_markup[] = [['text'=>"📒 سجل المحفظة",'callback_data'=>"w|history","style"=>"primary","icon_custom_emoji_id"=>"5447410659077661506"]];
+$reply_markup[] = [['text'=>"📒 سجل المحفظة",'callback_data'=>"w|history","style"=>"primary","icon_custom_emoji_id"=>"5447410659077661506"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
 $reply_markup[] = [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
 $reply_markup[] = [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]];
 $reply_markup[] = [['text'=>"➕ شحن بالدولار",'callback_data'=>"w|deposit","style" => "success","icon_custom_emoji_id" => "5359437015752401733"],['text'=>"الشروط ",'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]];
