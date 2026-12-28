@@ -3656,7 +3656,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
             ]);
         }
         foreach ($s7shDiagnostics as $index => $sample) {
-            $sampleText = '🔎 S7SH — عينة بنية خدمة غير مسعّرة (' . ($index + 1) . '/' . count($s7shDiagnostics) . ')\n'
+            $sampleText = "🔎 S7SH — عينة بنية خدمة غير مسعّرة (" . ($index + 1) . '/' . count($s7shDiagnostics) . ")\n"
                 . json_encode($sample, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (mb_strlen($sampleText, 'UTF-8') > 3500) {
                 $sampleText = mb_substr($sampleText, 0, 3450, 'UTF-8') . "\n[تم اختصار العينة لتناسب حدود Telegram]";
