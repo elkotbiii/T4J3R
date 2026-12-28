@@ -1401,7 +1401,7 @@ function wallet_show_ccp_support(int $chatId): void
 {
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => "<b>💬 الدفع عبر الإدارة</b>\\n\\nللدفع باستخدام <b>CCP / BaridiMob</b>، تواصل مع الإدارة مباشرة.\\nلن يتم إنشاء رابط دفع إلكتروني لهذه الطريقة.",
+        'text' => "<b>💬 الدفع عبر الإدارة</b>\n\nللدفع باستخدام <b>CCP / BaridiMob</b>، تواصل مع الإدارة مباشرة.\nلن يتم إنشاء رابط دفع إلكتروني لهذه الطريقة.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '💬 الدفع عبر الإدارة @T4J_3R', 'url' => 'https://t.me/T4J_3R']],
@@ -2086,7 +2086,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => "🔄 تم تحديث طرق الدفع. أعد اختيار وسيلة الدفع من المحفظة.\\n\\n💳 البطاقة الذهبية و CIB / SATIM: دفع إلكتروني.\\n🏦 CCP / BaridiMob: عبر الإدارة فقط.",
+            'text' => "🔄 تم تحديث طرق الدفع. أعد اختيار وسيلة الدفع من المحفظة.\n\n💳 البطاقة الذهبية و CIB / SATIM: دفع إلكتروني.\n🏦 CCP / BaridiMob: عبر الإدارة فقط.",
             'parse_mode' => 'HTML',
         ]);
         return true;
