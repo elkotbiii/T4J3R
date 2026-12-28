@@ -383,7 +383,7 @@ function chargily_provider_error(array $data, int $httpCode): string
 function chargily_request(string $method, string $path, ?array $body = null, array $extraHeaders = []): array
 {
     if (!chargily_is_configured()) {
-        return ['ok' => false, 'error' => 'Chargily غير مهيأ: ضَع CHARGLILY_SECRET_KEY وCHARGLILY_PUBLIC_KEY في متغيرات البيئة.'];
+        return ['ok' => false, 'error' => 'خدمة الدفع الإلكتروني غير مهيأة حاليًا.'];
     }
     $url = chargily_build_url(chargily_base_url(), $path);
     $headers = [
