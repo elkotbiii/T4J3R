@@ -1850,10 +1850,33 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             return true;
         }
         $dzd = (int) $digits;
-        if ($dzd < 100) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'المبلغ الأقل لشحن الرصيد عبر شارجيلي هو 100 دج.']);
+
+        // Validate and convert before creating a remote checkout. Otherwise an
+        // invalid DZD amount can leave an orphaned Chargily invoice and throw
+        // after the provider has already accepted the request.
+        try {
+            $usdCents = wallet_dzd_to_usd_cents($dzd);
+        } catch (InvalidArgumentException $e) {
+            bot('sendMessage', [
+                'chat_id' => $chatId,
+                'text' => 'المبلغ غير صالح للشحن بالدولار. الحد الأدنى هو '
+                    . wallet_local_rate_display()
+                    . '، ويجب أن يقبل التحويل الدقيق إلى سنتيمات الدولار. لم يتم إنشاء أي فاتورة.',
+            ]);
+            return true;
+        } catch (Throwable $e) {
+            error_log('[wallet] Chargily DZD conversion unavailable: ' . get_class($e));
+            bot('sendMessage', [
+                'chat_id' => $chatId,
+                'text' => 'تعذر التحقق من سعر الصرف حاليًا. لم يتم إنشاء أي فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.',
+            ]);
             return true;
         }
+        if ($usdCents > 100000000) {
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'المبلغ يتجاوز الحد المسموح. لم يتم إنشاء أي فاتورة.']);
+            return true;
+        }
+
         $orderId = 'KILWA-' . (int) $userId . '-' . substr(hash('sha256', microtime(true)), 0, 12);
         $pm = (string) ($flow['chargily_payment_method'] ?? 'edahabia');
         $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)';
@@ -1863,8 +1886,8 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             return true;
         }
         $flow['actual_dzd'] = $dzd;
-        $flow['requested_cents'] = wallet_dzd_to_usd_cents($dzd);
-        $flow['actual_cents'] = wallet_dzd_to_usd_cents($dzd);
+        $flow['requested_cents'] = $usdCents;
+        $flow['actual_cents'] = $usdCents;
         $flow['chargily_checkout_id'] = (string) $result['checkout_id'];
         $flow['chargily_payment_url'] = (string) $result['payment_url'];
         $flow['step'] = 'chargily_await_proof';
