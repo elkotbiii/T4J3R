@@ -3571,7 +3571,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         $progress = bot('EditMessageText', [
             'chat_id' => $chat_id,
             'message_id' => $message_id,
-            'text' => '⏳ <b>جارٍ تنفيذ مزامنة المتجر...</b>\n\nقد تستغرق العملية بعض الوقت. لا تضغط زر المزامنة مرة أخرى.',
+            'text' => "⏳ <b>جارٍ تنفيذ مزامنة المتجر...</b>\n\nقد تستغرق العملية بعض الوقت. لا تضغط زر المزامنة مرة أخرى.",
             'parse_mode' => 'HTML',
         ]);
         if (!is_object($progress) || empty($progress->ok)) {
@@ -3631,6 +3631,14 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         $report .= ($smmOk ? "🟢 " : "🔴 ") . store_esc((string) $smmMsg) . "\n";
         $report .= "━━━━━━━━━━━━━━━━━━\n";
         $report .= $allOk ? "✅ <b>اكتملت جميع عمليات المزامنة بنجاح.</b>" : "⚠️ <b>اكتملت المزامنة جزئيًا؛ راجع القسم الذي يحمل علامة 🔴.</b>";
+        if (mb_strlen($report, 'UTF-8') > 3500) {
+            $report = "📊 <b>تقرير مزامنة المتجر</b>\n━━━━━━━━━━━━━━━━━━\n"
+                . "🔌 <b>S7SH</b>\n" . ($s7shOk ? "🟢 " : "🔴 ") . store_esc(mb_substr((string) $s7shSummary, 0, 650, 'UTF-8')) . "\n\n"
+                . "💎 <b>Canboso</b>\n" . ($canbosoOk ? "🟢 " : "🔴 ") . store_esc(mb_substr($canbosoHeadline, 0, 500, 'UTF-8')) . "\n"
+                . "📦 <b>طلبات Canboso</b>\n" . ($canbosoOrdersOk ? "🟢 " : "🔴 ") . store_esc(mb_substr((string) $canbosoOrdersMsg, 0, 500, 'UTF-8')) . "\n\n"
+                . "📈 <b>SMM</b>\n" . ($smmOk ? "🟢 " : "🔴 ") . store_esc(mb_substr((string) $smmMsg, 0, 500, 'UTF-8')) . "\n"
+                . "━━━━━━━━━━━━━━━━━━\n" . ($allOk ? "✅ <b>اكتملت المزامنة.</b>" : "⚠️ <b>اكتملت المزامنة جزئيًا.</b>");
+        }
 
         $finalResult = bot('EditMessageText', [
             'chat_id' => $chat_id,
@@ -3651,7 +3659,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
             $sampleText = '🔎 S7SH — عينة بنية خدمة غير مسعّرة (' . ($index + 1) . '/' . count($s7shDiagnostics) . ')\n'
                 . json_encode($sample, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (mb_strlen($sampleText, 'UTF-8') > 3500) {
-                $sampleText = mb_substr($sampleText, 0, 3450, 'UTF-8') . '\n[تم اختصار العينة لتناسب حدود Telegram]';
+                $sampleText = mb_substr($sampleText, 0, 3450, 'UTF-8') . "\n[تم اختصار العينة لتناسب حدود Telegram]";
             }
             bot('sendMessage', ['chat_id' => $chat_id, 'text' => $sampleText]);
         }
