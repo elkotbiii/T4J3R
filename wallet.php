@@ -2303,7 +2303,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         ];
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => 'تم إنشاء طلب الدفع عبر شارجيلي Pay.\n'
+            'text' => '✅ <b>تم إنشاء طلب الدفع بنجاح</b>\n'
                 . 'المبلغ: <b>' . wallet_format_dzd($dzd) . '</b> (الرصيد المتوقع: ' . wallet_format_usd($flow['requested_cents']) . ' USD)\n'
                 . 'طريقة الدفع: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</b>\n'
                 . 'المرجع: <code>' . htmlspecialchars($orderId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
@@ -2451,7 +2451,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $invId = (string) ($flow['chargily_checkout_id'] ?? '');
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => "راجع بيانات طلب شارجيلي:\n"
+            'text' => "راجع بيانات طلب الدفع:\n"
                 . 'الوسيلة: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
                 . 'المبلغ: <b>' . wallet_format_dzd((int) $flow['actual_dzd']) . '</b> (تقريباً ' . wallet_format_usd((int) $flow['actual_cents']) . ' USD)\n'
                 . 'رقم الفاتورة: <code>' . htmlspecialchars($invId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
