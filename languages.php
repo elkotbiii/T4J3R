@@ -91,8 +91,8 @@ function loadAllLanguages(): array
             'amount_invalid_usd' => 'أرسل مبلغًا بالدولار صالحًا، مثال: 10.00 (الحد الأقصى 1,000,000 دولار).',
 
             // ===== الدفع الإلكتروني =====
-            'chargily_created' => 'تم إنشاء طلب الدفع عبر الدفع الإلكتروني Pay.\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nطريقة الدفع: <b>{method}</b>\nالمرجع: <code>{ref}</code>\n\nاضغط الزر أدناه لإكمال الدفع عبر الدفع الإلكتروني، ثم أرسل صورة إثبات الدفع (سخة من الإيصال أو لقطة الشاشة) للمراجعة.',
-            'chargily_error' => 'تعذر إنشاء رابط دفع الدفع الإلكتروني: {error}. جرب لاحقًا أو تواصل مع الإدارة.',
+            'chargily_created' => 'تم إنشاء طلب الدفع الإلكتروني.\nالمبلغ: <b>{amount}</b> (تقريباً {usd} USD)\nطريقة الدفع: <b>{method}</b>\nالمرجع: <code>{ref}</code>\n\nاضغط الزر أدناه لإكمال الدفع الإلكتروني.',
+            'chargily_error' => 'تعذر إنشاء رابط الدفع الإلكتروني: {error}. جرب لاحقًا أو تواصل مع الإدارة.',
             'chargily_payment_btn' => '💳 الدفع عبر الدفع الإلكتروني',
 
             // ===== مراجعة البيانات =====
@@ -175,8 +175,8 @@ function loadAllLanguages(): array
             'amount_invalid_usd' => 'Enter a valid USD amount, example: 10.00 (maximum 1,000,000 USD).',
 
             // ===== الدفع الإلكتروني =====
-            'chargily_created' => 'Payment request created via online payment Pay.\nAmount: <b>{amount}</b> (approximately {usd} USD)\nPayment method: <b>{method}</b>\nReference: <code>{ref}</code>\n\nPress the button below to complete payment via online payment, then send a payment proof (receipt screenshot) for review.',
-            'chargily_error' => 'Failed to create online payment payment link: {error}. Try again later or contact support.',
+            'chargily_created' => 'Electronic payment request created.\nAmount: <b>{amount}</b> (approximately {usd} USD)\nPayment method: <b>{method}</b>\nReference: <code>{ref}</code>\n\nPress the button below to complete the electronic payment.',
+            'chargily_error' => 'Failed to create electronic payment link: {error}. Try again later or contact support.',
             'chargily_payment_btn' => '💳 Pay via online payment',
 
             // ===== مراجعة البيانات =====
