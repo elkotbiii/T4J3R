@@ -1239,17 +1239,23 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
     $added = 0;
     $updated = 0;
     $skipped = 0;
+    $skipInvalidRow = 0;
+    $skipMissingIdentity = 0;
+    $skipActiveZeroPrice = 0;
+    $skipNoPositivePrice = 0;
     $offerCount = 0;
 
     foreach ($services as $item) {
         if (!is_array($item)) {
             $skipped++;
+            $skipInvalidRow++;
             continue;
         }
         $pid = (string) ($item['id'] ?? $item['service_id'] ?? '');
         $name = trim((string) ($item['name'] ?? $item['title'] ?? ''));
         if ($pid === '' || $name === '') {
             $skipped++;
+            $skipMissingIdentity++;
             continue;
         }
 
@@ -1425,6 +1431,11 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
         }
         if ($invalidActivePrice || $candidateMinCost <= 0) {
             $skipped++;
+            if ($invalidActivePrice) {
+                $skipActiveZeroPrice++;
+            } else {
+                $skipNoPositivePrice++;
+            }
             continue;
         }
 
@@ -1504,7 +1515,8 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
     }
 
     store_commit($db);
-    return [true, "تمت المزامنة: {$catCount} قسم، {$added} خدمة جديدة، {$updated} محدّثة، {$offerCount} باقة/عرض، {$skipped} متجاهل."];
+    $skipDetails = " (تفصيل التجاهل: بيانات غير صالحة {$skipInvalidRow}، معرّف/اسم ناقص {$skipMissingIdentity}، سعر نشط صفر/مفقود {$skipActiveZeroPrice}، بلا أي سعر موجب {$skipNoPositivePrice})";
+    return [true, "تمت المزامنة: {$catCount} قسم، {$added} خدمة جديدة، {$updated} محدّثة، {$offerCount} باقة/عرض، {$skipped} متجاهل." . $skipDetails];
 }
 
 /* ------------------------------------------------------------------ */

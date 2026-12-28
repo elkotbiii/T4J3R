@@ -123,6 +123,7 @@ try {
     $mock->packagePrice = null;
     [$okMissingPrice, $messageMissingPrice] = store_import_catalog($db, null, $mock);
     $check($okMissingPrice, 'catalog import safely skips active package with missing price: ' . $messageMissingPrice);
+    $check(str_contains($messageMissingPrice, 'سعر نشط صفر/مفقود 1'), 'sync summary reports the active zero-price skip reason');
 
     $stmt = $db->prepare("SELECT s.cost_usd_cents AS service_cost,s.price_usd_cents AS service_usd,s.active AS service_active,o.cost_usd_cents AS offer_cost,o.price_usd_cents AS offer_usd,o.active AS offer_active FROM store_services s JOIN store_offers o ON o.service_id=s.id WHERE s.id=? AND o.id=?");
     $stmt->bind_param('ii', $serviceId, $offerId);
