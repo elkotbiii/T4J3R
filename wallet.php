@@ -298,22 +298,20 @@ function wallet_bootstrap(mysqli $db): void
     wallet_ensure_column($db, 'wallet_deposits', 'acknowledged',
         'acknowledged TINYINT(1) NOT NULL DEFAULT 0');
 
-    // Railway injects these as environment variables, not PHP constants.
-    // Never enable a rail automatically: the admin must review and enable it.
-    // وسائل الإيداع المدعومة: وسائل الدولار (Binance Pay، Bybit، USDT TRC20) ووسائل
-    // الدينار المحلية عبر شارجيلي Pay (CCP، BaridiMob). لا تُفعّل أي وسيلة تلقائياً؛
-    // المسؤول يفعلها بعد مراجعة وجهة الاستلام ومفاتيح المزود.
+    // Payment credentials stay internal; public labels do not expose the provider name.
+    // CCP / BaridiMob is support-assisted and never creates an online checkout.
     $seeds = [
         ['binance_pay', 'Binance Pay', wallet_env_value('BINANCE_PAY_ID'), wallet_env_value('BINANCE_PAY_INSTRUCTIONS')],
         ['bybit', 'Bybit', wallet_env_value('BYBIT_PAY_ID'), wallet_env_value('BYBIT_PAY_INSTRUCTIONS')],
         ['usdt_trc20', 'USDT TRC20', wallet_env_value('USDT_TRC20_ADDRESS'), wallet_env_value('USDT_TRC20_INSTRUCTIONS')],
-        ['chargily_edahabia', 'CCP / BaridiMob (شارجيلي)', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع عبر شارجيلي Pay باستخدام بطاقة إداهميا (CCP / BaridiMob).', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS')],
-        ['chargily_cib', 'CIB / SATIM (شارجيلي)', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع عبر شارجيلي Pay باستخدام بطاقة CIB / SATIM البنكية.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS')],
+        ['chargily_edahabia', '💳 البطاقة الذهبية', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام البطاقة الذهبية عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS')],
+        ['chargily_cib', '💳 CIB / SATIM', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS')],
     ];
     $seed = $db->prepare("INSERT IGNORE INTO wallet_payment_methods (method_key,label,account_info,instructions,enabled) VALUES (?,?,?,?,?)");
     $refresh = $db->prepare("UPDATE wallet_payment_methods
-        SET account_info=CASE WHEN method_key IN ('baridimob','ccp') THEN ?
-            WHEN ?<>'' THEN ? ELSE account_info END,
+        SET label=?,
+            account_info=CASE WHEN method_key IN ('baridimob','ccp') THEN ?
+                WHEN ?<>'' THEN ? ELSE account_info END,
             instructions=IF(?<>'',?,instructions)
         WHERE method_key=?");
     if (!$seed || !$refresh) throw new RuntimeException('تعذر تجهيز وسائل الدفع.');
@@ -321,7 +319,7 @@ function wallet_bootstrap(mysqli $db): void
         $enabled = 0; // Require an explicit admin enable action after reviewing the configured destination.
         $seed->bind_param('ssssi', $methodKey, $label, $accountInfo, $instructions, $enabled);
         if (!$seed->execute()) throw new RuntimeException('تعذر تسجيل وسيلة الدفع.');
-        $refresh->bind_param('ssssss', $accountInfo, $accountInfo, $accountInfo, $instructions, $instructions, $methodKey);
+        $refresh->bind_param('sssssss', $label, $accountInfo, $accountInfo, $accountInfo, $instructions, $instructions, $methodKey);
         if (!$refresh->execute()) throw new RuntimeException('تعذر تحديث وسيلة الدفع.');
     }
     $seed->close();
@@ -1391,6 +1389,27 @@ function wallet_show_home(mysqli $db, int $chatId, int $userId): void
     ]);
 }
 
+function wallet_public_payment_text(string $text): string
+{
+    $text = preg_replace('/chargily(?:\\s*pay)?/iu', '', $text) ?? $text;
+    $text = preg_replace('/شارجيلي(?:\\s*Pay)?/iu', '', $text) ?? $text;
+    $text = preg_replace('/[ \\t]{2,}/u', ' ', $text) ?? $text;
+    return trim($text);
+}
+
+function wallet_show_ccp_support(int $chatId): void
+{
+    bot('sendMessage', [
+        'chat_id' => $chatId,
+        'text' => "<b>💬 الدفع عبر الإدارة</b>\\n\\nللدفع باستخدام <b>CCP / BaridiMob</b>، تواصل مع الإدارة مباشرة.\\nلن يتم إنشاء رابط دفع إلكتروني لهذه الطريقة.",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => '💬 الدفع عبر الإدارة @T4J_3R', 'url' => 'https://t.me/T4J_3R']],
+            [['text' => '⬅️ رجوع إلى المحفظة', 'callback_data' => 'w|home']],
+        ]]),
+    ]);
+}
+
 function wallet_show_methods(mysqli $db, int $chatId): void
 {
     $lang = defined('USER_LANG') ? USER_LANG : 'ar';
@@ -1405,17 +1424,14 @@ function wallet_show_methods(mysqli $db, int $chatId): void
     }
     $rows = [];
     foreach ($methods as $method) {
-        // Strip any "Chargily"/"شارجيلي" suffix from the label for cleaner display
-        $label = $method['label'];
-        $label = str_replace(' (شارجيلي)', '', $label);
-        $label = str_replace(' (Chargily)', '', $label);
+        $key = (string) $method['method_key'];
+        if (in_array($key, ['ccp', 'baridimob'], true)) continue;
         $rows[] = [[
-            'text' => $label,
-            'callback_data' => 'w|method|' . $method['method_key'],
+            'text' => wallet_public_payment_text((string) $method['label']),
+            'callback_data' => 'w|method|' . $key,
         ]];
     }
-    // Add contact admin button
-    $rows[] = [['text' => '📞 تواصل مع الإدارة', 'url' => 'https://t.me/T4J_3R', 'style' => 'primary']];
+    $rows[] = [['text' => '🏦 CCP / BaridiMob — عبر الإدارة فقط', 'callback_data' => 'w|support_ccp']];
     $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']];
     bot('sendMessage', [
         'chat_id' => $chatId,
@@ -1776,8 +1792,16 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         wallet_binance_check_payment($db, $rshq, $chatId, $userId, (string) ($parts[2] ?? ''));
         return;
     }
+    if ($action === 'support_ccp') {
+        wallet_show_ccp_support($chatId);
+        return;
+    }
     if ($action === 'method') {
         $key = (string) ($parts[2] ?? '');
+        if (in_array($key, ['ccp', 'baridimob'], true)) {
+            wallet_show_ccp_support($chatId);
+            return;
+        }
         $method = null;
         foreach (wallet_payment_methods($db, true) as $candidate) {
             if ($candidate['method_key'] === $key) { $method = $candidate; break; }
@@ -1795,7 +1819,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         $isLocalDzd = in_array($key, ['baridimob', 'ccp'], true);
         $useChargily = $isChargily && chargily_is_configured();
         if ($isChargily && !$useChargily) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'شارجيلي غير مهيأ بعد. يلزم ضبط CHARGLILY_SECRET_KEY وCHARGLILY_PUBLIC_KEY في متغيرات البيئة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تفعيل الدفع الإلكتروني حاليًا. يرجى التواصل مع الإدارة.']);
             return;
         }
         if ($isLocalDzd && !$useChargily) {
@@ -1823,7 +1847,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         } else {
             $details .= "سيتم إنشاء رابط دفع آمن من Binance Pay بعد تحديد المبلغ.\n";
         }
-        $details .= htmlspecialchars((string) $method['instructions'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $details .= htmlspecialchars(wallet_public_payment_text((string) $method['instructions']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         if ($useChargily) {
             $chargilyMethod = ($key === 'chargily_cib') ? 'cib' : 'edahabia';
             $savedCustomer = wallet_chargily_customer_profile($db, (int) $userId);
@@ -1843,7 +1867,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             SETJSON($rshq);
             if ($savedCustomer) {
                 $prompt = "\nأرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.\n"
-                    . 'سيتم إنشاء رابط دفع آمن عبر شارجيلي Pay (' . ($chargilyMethod === 'cib' ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)') . ') بعد تحديد المبلغ.';
+                    . 'سيتم إنشاء رابط دفع آمن للبطاقة المختارة بعد تحديد المبلغ.';
             } else {
                 $prompt = "\n<b>أنشئ دفعك</b>\n\n<b>الخطوة 1 من 3 · رقم الهاتف</b>\nاضغط على زر مشاركة رقم الهاتف أدناه لاستخدام الرقم المرتبط بحسابك على Telegram.";
             }
@@ -2245,10 +2269,10 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
 
         $orderId = 'KILWA-' . (int) $userId . '-' . substr(hash('sha256', microtime(true)), 0, 12);
         $pm = (string) ($flow['chargily_payment_method'] ?? 'edahabia');
-        $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'CCP / BaridiMob (إداهميا)';
+        $pmLabel = ($pm === 'cib') ? 'CIB / SATIM' : 'CCP / BaridiMob';
         $customer = wallet_chargily_ensure_customer($db, (int) $userId);
         if (!$customer['ok']) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات العميل لدى شارجيلي: ' . (string) ($customer['error'] ?? 'خطأ غير معروف') . '. لم يتم إنشاء فاتورة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات الدفع حاليًا. لم يتم إنشاء فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.']);
             return true;
         }
         try {
@@ -2259,18 +2283,18 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             return true;
         }
 
-        $result = chargily_create_checkout($dzd, $orderId, 'شحن محفظة الدولار عبر شارجيلي Pay (' . $pmLabel . ')', $pm, (string) $customer['customer_id']);
+        $result = chargily_create_checkout($dzd, $orderId, 'شحن محفظة الدولار (' . $pmLabel . ')', $pm, (string) $customer['customer_id']);
         if (!$result['ok']) {
             try { wallet_chargily_checkout_mark_failed($db, $orderId); }
             catch (Throwable $e) { error_log('[wallet] Chargily failed-intent update failed: ' . get_class($e)); }
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر إنشاء رابط دفع شارجيلي: ' . (string) ($result['error'] ?? 'خطأ غير معروف') . '. جرب لاحقًا أو تواصل مع الإدارة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر إنشاء رابط الدفع حاليًا. جرب لاحقًا أو تواصل مع الإدارة.']);
             return true;
         }
         try {
             wallet_chargily_checkout_attach($db, $orderId, (string) $result['checkout_id']);
         } catch (Throwable $e) {
             error_log('[wallet] Chargily checkout link persistence failed: ' . get_class($e));
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أنشأت شارجيلي الفاتورة لكن تعذر ربطها بطلب محفظتك بأمان. لا تدفع هذه الفاتورة؛ تواصل مع الإدارة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم تجهيز الفاتورة لكن تعذر ربطها بطلب محفظتك بأمان. لا تكمل الدفع؛ تواصل مع الإدارة.']);
             return true;
         }
         $flow['actual_dzd'] = $dzd;
@@ -2282,7 +2306,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         $kb = [
-            [['text' => '💳 الدفع عبر شارجيلي', 'url' => (string) $result['payment_url']]],
+            [['text' => '💳 إتمام الدفع', 'url' => (string) $result['payment_url']]],
             [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
         ];
         bot('sendMessage', [
@@ -2291,7 +2315,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                 . 'المبلغ: <b>' . wallet_format_dzd($dzd) . '</b> (الرصيد المتوقع: ' . wallet_format_usd($flow['requested_cents']) . ' USD)\n'
                 . 'طريقة الدفع: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</b>\n'
                 . 'المرجع: <code>' . htmlspecialchars($orderId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
-                . 'اضغط زر الدفع لإكمال العملية. بعد تأكيد Chargily للدفع، سيُضاف الرصيد تلقائيًا إلى محفظتك. لا تحتاج إلى إرسال صورة إيصال.',
+                . 'اضغط زر الدفع لإكمال العملية. بعد تأكيد الدفع، سيُضاف الرصيد تلقائيًا إلى محفظتك. لا تحتاج إلى إرسال صورة إيصال.',
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => $kb]),
         ]);
@@ -2409,7 +2433,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
     if ($step === 'chargily_pending_payment') {
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => 'طلب الدفع ما زال قيد الانتظار. افتح زر الدفع لإكمال العملية؛ سيُضاف الرصيد تلقائيًا بعد تأكيد Chargily.',
+            'text' => '⏳ طلب الدفع ما زال قيد الانتظار. افتح زر الدفع لإكمال العملية؛ سيُضاف الرصيد تلقائيًا بعد تأكيد العملية.',
         ]);
         return true;
     }
@@ -2438,7 +2462,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             'text' => "راجع بيانات طلب شارجيلي:\n"
                 . 'الوسيلة: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
                 . 'المبلغ: <b>' . wallet_format_dzd((int) $flow['actual_dzd']) . '</b> (تقريباً ' . wallet_format_usd((int) $flow['actual_cents']) . ' USD)\n'
-                . 'فاتورة شارجيلي: <code>' . htmlspecialchars($invId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
+                . 'رقم الفاتورة: <code>' . htmlspecialchars($invId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
                 . 'اضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
