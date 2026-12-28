@@ -1130,6 +1130,7 @@ $adm = [
 
 [['text'=>"إدارة مزود الرشق SMM",'callback_data'=>"smm_panel"]],
 [['text'=>"إدارة محفظة الدولار",'callback_data'=>"member_control"]],
+[['text'=>"🎟 أكواد الشحن",'callback_data'=>"gift_settings",'style'=>'success']],
 [['text'=>"قنوات البوت ",'callback_data'=>"admin_bot_channels"]],
 [['text'=>"🛒 إدارة المتجر",'callback_data'=>"st|a"],['text'=>"النسخ الاحطياطي",'callback_data'=>"backup_panel"]],
 [['text'=>'رجوع' ,'callback_data'=>"setting"]],
