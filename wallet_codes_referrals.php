@@ -191,6 +191,18 @@ function wallet_referral_award_for_order(mysqli $db, int $buyerId, int $orderId,
         $ref->execute();
         $row = $ref->get_result()->fetch_assoc();
         $ref->close();
+        // A concurrent completion for the same buyer may have waited on this
+        // attribution row. Re-check the unique order record after acquiring it.
+        $existing = $db->prepare('SELECT id FROM wallet_referral_commissions WHERE order_id=? LIMIT 1 FOR UPDATE');
+        if (!$existing) throw new RuntimeException('تعذر إعادة فحص عمولة الإحالة.');
+        $existing->bind_param('i', $orderId);
+        $existing->execute();
+        $alreadyAwarded = $existing->get_result()->fetch_assoc();
+        $existing->close();
+        if ($alreadyAwarded) {
+            $db->commit();
+            return ['credited' => false, 'duplicate' => true];
+        }
         $referrerId = (int) ($row['referrer_id'] ?? 0);
         if ($referrerId <= 0 || $referrerId === $buyerId) {
             $db->commit();
