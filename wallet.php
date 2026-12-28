@@ -254,6 +254,27 @@ function wallet_bootstrap(mysqli $db): void
             throw new RuntimeException('تعذر تجهيز جداول المحفظة بالدولار: ' . $db->error);
         }
     }
+    if (!$db->query("CREATE TABLE IF NOT EXISTS wallet_chargily_checkouts (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        checkout_id VARCHAR(80) NULL,
+        order_id VARCHAR(120) NOT NULL,
+        user_id BIGINT NOT NULL,
+        amount_dzd BIGINT NOT NULL,
+        credit_amount_cents BIGINT NOT NULL,
+        currency VARCHAR(8) NOT NULL DEFAULT 'DZD',
+        payment_method VARCHAR(24) NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'creating',
+        paid_at DATETIME NULL,
+        credited_at DATETIME NULL,
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_chargily_checkout_id (checkout_id),
+        UNIQUE KEY uq_chargily_order_id (order_id),
+        KEY idx_chargily_user_created (user_id, created_at),
+        KEY idx_chargily_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")) {
+        throw new RuntimeException('تعذر تجهيز سجل فواتير شارجيلي.');
+    }
     if (!$db->query("CREATE TABLE IF NOT EXISTS wallet_chargily_customers (
         user_id BIGINT NOT NULL PRIMARY KEY,
         full_name VARCHAR(120) NOT NULL,
@@ -554,6 +575,180 @@ function chargily_verify_checkout(string $checkoutId): array
         'paid_at' => (string) ($data['paid_at'] ?? ''),
         'raw' => $data,
     ];
+}
+
+/**
+ * Persist the local intent before contacting Chargily. This closes the race
+ * where a fast payment webhook arrives before the checkout can be linked.
+ */
+function wallet_chargily_checkout_intent_create(
+    mysqli $db,
+    int $userId,
+    string $orderId,
+    int $amountDzd,
+    int $creditCents,
+    string $paymentMethod
+): void {
+    if ($userId <= 0 || $amountDzd < 100 || $creditCents < 100
+        || !preg_match('/^KILWA-[0-9]+-[a-f0-9]{12}$/', $orderId)
+        || !in_array($paymentMethod, ['cib', 'edahabia'], true)) {
+        throw new InvalidArgumentException('بيانات فاتورة شارجيلي غير صالحة.');
+    }
+    $stmt = $db->prepare("INSERT INTO wallet_chargily_checkouts
+        (order_id,user_id,amount_dzd,credit_amount_cents,currency,payment_method,status)
+        VALUES (?, ?, ?, ?, 'DZD', ?, 'creating')");
+    if (!$stmt) throw new RuntimeException('تعذر تجهيز سجل فاتورة شارجيلي.');
+    $userIdString = (string) $userId;
+    $amountString = (string) $amountDzd;
+    $creditString = (string) $creditCents;
+    $stmt->bind_param('sssss', $orderId, $userIdString, $amountString, $creditString, $paymentMethod);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('تعذر حفظ سجل فاتورة شارجيلي.');
+    }
+    $stmt->close();
+}
+
+function wallet_chargily_checkout_attach(mysqli $db, string $orderId, string $checkoutId): void {
+    if ($checkoutId === '' || strlen($checkoutId) > 80) {
+        throw new InvalidArgumentException('معرّف فاتورة شارجيلي غير صالح.');
+    }
+    $stmt = $db->prepare("UPDATE wallet_chargily_checkouts SET checkout_id=?, status='pending'
+        WHERE order_id=? AND status='creating' AND checkout_id IS NULL");
+    if (!$stmt) throw new RuntimeException('تعذر ربط فاتورة شارجيلي بطلب الشحن.');
+    $stmt->bind_param('ss', $checkoutId, $orderId);
+    if (!$stmt->execute() || $stmt->affected_rows !== 1) {
+        $stmt->close();
+        throw new RuntimeException('تعذر تأكيد ربط فاتورة شارجيلي بطلب الشحن.');
+    }
+    $stmt->close();
+}
+
+function wallet_chargily_checkout_mark_failed(mysqli $db, string $orderId): void {
+    $stmt = $db->prepare("UPDATE wallet_chargily_checkouts SET status='failed' WHERE order_id=? AND status='creating'");
+    if (!$stmt) throw new RuntimeException('تعذر تحديث حالة طلب شارجيلي.');
+    $stmt->bind_param('s', $orderId);
+    $stmt->execute();
+    $stmt->close();
+}
+
+/**
+ * Verify Chargily's raw-body HMAC, then independently retrieve the checkout
+ * from Chargily before atomically crediting the matching local wallet.
+ */
+function wallet_chargily_handle_webhook(mysqli $db, string $rawBody, string $signature): array {
+    $secret = trim((string) CHARGLILY_SECRET_KEY);
+    if ($secret === '' || $rawBody === '' || strlen($rawBody) > 1048576 || trim($signature) === '') {
+        return ['ok' => false, 'http_code' => 403, 'error' => 'invalid webhook envelope'];
+    }
+    $expectedSignature = hash_hmac('sha256', $rawBody, $secret);
+    if (!hash_equals($expectedSignature, trim($signature))) {
+        return ['ok' => false, 'http_code' => 403, 'error' => 'invalid webhook signature'];
+    }
+
+    $event = json_decode($rawBody, true);
+    if (!is_array($event) || !is_string($event['type'] ?? null) || !is_array($event['data'] ?? null)) {
+        return ['ok' => false, 'http_code' => 400, 'error' => 'invalid webhook payload'];
+    }
+    if ($event['type'] !== 'checkout.paid') {
+        return ['ok' => true, 'credited' => false, 'ignored' => true];
+    }
+    $checkoutId = trim((string) ($event['data']['id'] ?? ''));
+    if ($checkoutId === '' || strlen($checkoutId) > 80) {
+        return ['ok' => false, 'http_code' => 400, 'error' => 'missing checkout id'];
+    }
+
+    $verified = chargily_verify_checkout($checkoutId);
+    if (!$verified['ok']) {
+        return ['ok' => false, 'http_code' => 503, 'retry' => true, 'error' => (string) ($verified['error'] ?? 'checkout verification failed')];
+    }
+    if (!hash_equals($checkoutId, (string) ($verified['checkout_id'] ?? ''))
+        || strtolower((string) ($verified['status'] ?? '')) !== 'paid'
+        || strtoupper((string) ($verified['currency'] ?? '')) !== 'DZD') {
+        error_log('[chargily] paid webhook rejected: remote checkout identity/status/currency mismatch');
+        return ['ok' => true, 'credited' => false, 'rejected' => true];
+    }
+
+    $db->begin_transaction();
+    try {
+        $stmt = $db->prepare("SELECT id,order_id,user_id,amount_dzd,credit_amount_cents,currency,payment_method,status
+            FROM wallet_chargily_checkouts WHERE checkout_id=? LIMIT 1 FOR UPDATE");
+        if (!$stmt) throw new RuntimeException('تعذر قراءة سجل فاتورة شارجيلي.');
+        $stmt->bind_param('s', $checkoutId);
+        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة سجل فاتورة شارجيلي.'); }
+        $local = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+
+        if (!$local) {
+            $db->commit();
+            error_log('[chargily] paid webhook ignored: checkout is not linked to a local wallet intent');
+            return ['ok' => true, 'credited' => false, 'rejected' => true];
+        }
+        $metadataOrderId = (string) ($verified['raw']['metadata']['order_id'] ?? '');
+        if ((int) $verified['amount'] !== (int) $local['amount_dzd']
+            || strtoupper((string) $verified['currency']) !== strtoupper((string) $local['currency'])
+            || ($metadataOrderId !== '' && !hash_equals((string) $local['order_id'], $metadataOrderId))) {
+            $db->commit();
+            error_log('[chargily] paid webhook rejected: amount/currency/order metadata mismatch');
+            return ['ok' => true, 'credited' => false, 'rejected' => true];
+        }
+        if ((string) $local['status'] === 'credited') {
+            $balanceStmt = $db->prepare('SELECT balance_cents FROM wallet_accounts WHERE user_id=? LIMIT 1');
+            if (!$balanceStmt) throw new RuntimeException('تعذر قراءة رصيد المحفظة بعد الدفع.');
+            $uid = (string) $local['user_id'];
+            $balanceStmt->bind_param('s', $uid);
+            if (!$balanceStmt->execute()) { $balanceStmt->close(); throw new RuntimeException('تعذر قراءة رصيد المحفظة بعد الدفع.'); }
+            $balanceRow = $balanceStmt->get_result()->fetch_assoc() ?: ['balance_cents' => 0];
+            $balanceStmt->close();
+            $db->commit();
+            return ['ok' => true, 'credited' => true, 'duplicate' => true, 'user_id' => (int) $local['user_id'], 'balance_cents' => (int) $balanceRow['balance_cents']];
+        }
+        if ((string) $local['status'] !== 'pending') {
+            $db->commit();
+            return ['ok' => true, 'credited' => false, 'rejected' => true];
+        }
+
+        $userId = (int) $local['user_id'];
+        $creditCents = (int) $local['credit_amount_cents'];
+        $ledgerKey = 'chargily-checkout:' . $checkoutId;
+        $credit = wallet_apply_in_transaction(
+            $db,
+            $userId,
+            $creditCents,
+            'credit',
+            $ledgerKey,
+            'chargily_pay',
+            $checkoutId,
+            'Chargily Pay verified automatic wallet credit'
+        );
+        $update = $db->prepare("UPDATE wallet_chargily_checkouts
+            SET status='credited', paid_at=COALESCE(?,CURRENT_TIMESTAMP), credited_at=CURRENT_TIMESTAMP
+            WHERE id=? AND status='pending'");
+        if (!$update) throw new RuntimeException('تعذر تحديث حالة فاتورة شارجيلي.');
+        $paidAt = trim((string) ($verified['paid_at'] ?? ''));
+        $paidTimestamp = $paidAt !== '' ? strtotime($paidAt) : false;
+        $paidAtValue = $paidTimestamp !== false ? date('Y-m-d H:i:s', $paidTimestamp) : null;
+        $localId = (string) $local['id'];
+        $update->bind_param('ss', $paidAtValue, $localId);
+        if (!$update->execute() || $update->affected_rows !== 1) {
+            $update->close();
+            throw new RuntimeException('تعذر تثبيت إضافة رصيد شارجيلي.');
+        }
+        $update->close();
+        $db->commit();
+        return [
+            'ok' => true,
+            'credited' => true,
+            'duplicate' => (bool) ($credit['duplicate'] ?? false),
+            'user_id' => $userId,
+            'amount_cents' => $creditCents,
+            'balance_cents' => (int) $credit['balance_cents'],
+            'checkout_id' => $checkoutId,
+        ];
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
 }
 
 /** Must be called inside an active transaction. */
