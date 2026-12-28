@@ -143,6 +143,33 @@ function store_usd_decimal_to_units_10dp($amount): int
     return ($whole * $scale) + $fraction;
 }
 
+/**
+ * Backward-compatible six-decimal helpers retained for existing callers/tests.
+ * New S7SH quantity imports should use the 10dp helpers above.
+ */
+function store_usd_decimal_to_micros($amount): int
+{
+    $raw = trim((string) $amount);
+    if (!preg_match('/^(?:0|[1-9][0-9]{0,8})(?:\\.[0-9]{1,6})?$/', $raw)) return 0;
+    return intdiv(store_usd_decimal_to_units_10dp($raw), 10000);
+}
+
+function store_usd_micros_to_cents(int $micros): int
+{
+    if ($micros <= 0) return 0;
+    return intdiv($micros, 10000) + (($micros % 10000) > 0 ? 1 : 0);
+}
+
+function store_usd_unit_micros_to_cents(int $unitMicros, int $quantity): int
+{
+    if ($unitMicros <= 0 || $quantity <= 0) return 0;
+    if ($unitMicros > intdiv(PHP_INT_MAX, $quantity)) {
+        throw new OverflowException('USD provider cost overflow.');
+    }
+    $totalMicros = $unitMicros * $quantity;
+    return store_usd_micros_to_cents($totalMicros);
+}
+
 function store_usd_units_10dp_to_cents(int $units): int
 {
     if ($units <= 0) return 0;
