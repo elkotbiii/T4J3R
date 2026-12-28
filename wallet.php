@@ -304,8 +304,8 @@ function wallet_bootstrap(mysqli $db): void
         ['binance_pay', 'Binance Pay', wallet_env_value('BINANCE_PAY_ID'), wallet_env_value('BINANCE_PAY_INSTRUCTIONS')],
         ['bybit', 'Bybit', wallet_env_value('BYBIT_PAY_ID'), wallet_env_value('BYBIT_PAY_INSTRUCTIONS')],
         ['usdt_trc20', 'USDT TRC20', wallet_env_value('USDT_TRC20_ADDRESS'), wallet_env_value('USDT_TRC20_INSTRUCTIONS')],
-        ['chargily_edahabia', '💳 البطاقة الذهبية', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام البطاقة الذهبية عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS')],
-        ['chargily_cib', '💳 CIB / SATIM', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS')],
+        ['chargily_edahabia', '💳 البطاقة الذهبية', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام البطاقة الذهبية عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_EDAHABIA_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام البطاقة الذهبية عبر رابط الدفع الآمن.'],
+        ['chargily_cib', '💳 CIB / SATIM', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.']
     ];
     $seed = $db->prepare("INSERT IGNORE INTO wallet_payment_methods (method_key,label,account_info,instructions,enabled) VALUES (?,?,?,?,?)");
     $refresh = $db->prepare("UPDATE wallet_payment_methods
@@ -1834,7 +1834,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         ];
         SETJSON($rshq);
         $details = 'وسيلة الدفع: <b>' . htmlspecialchars(wallet_public_payment_text((string) $method['label']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
-        if ($key !== 'binance_pay') {
+        if ($key !== 'binance_pay' && !$isChargily) {
             $details .= 'بيانات الاستلام: <code>' . htmlspecialchars(wallet_public_payment_text((string) $method['account_info']), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n";
         } else {
             $details .= "سيتم إنشاء رابط دفع آمن من Binance Pay بعد تحديد المبلغ.\n";
