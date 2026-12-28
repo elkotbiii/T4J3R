@@ -1449,19 +1449,44 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
                     $firstPackage = $hasPackageRows && is_array($pricing['packages'][0] ?? null) ? $pricing['packages'][0] : [];
                     $firstSection = $hasSectionRows && is_array($item['purchase_sections'][0] ?? null) ? $item['purchase_sections'][0] : [];
                     $firstSectionPackage = is_array($firstSection['packages'][0] ?? null) ? $firstSection['packages'][0] : [];
+                    // Expose only whitelisted price fields and their PHP types/values.
+                    // Never serialize the raw provider row: it may contain customer or credential data.
+                    $safePriceValue = static function (array $source, string $key): array {
+                        if (!array_key_exists($key, $source)) {
+                            return ['present' => false];
+                        }
+                        $value = $source[$key];
+                        $type = gettype($value);
+                        if (is_string($value)) {
+                            $value = mb_substr($value, 0, 80, 'UTF-8');
+                        } elseif (!is_int($value) && !is_float($value) && !is_bool($value) && $value !== null) {
+                            $value = is_array($value) ? '[array]' : '[non-scalar]';
+                        }
+                        return ['present' => true, 'type' => $type, 'value' => $value];
+                    };
+                    $pricingPriceValues = [];
+                    foreach (['fixed_price', 'unit_price', 'price'] as $priceKey) {
+                        $pricingPriceValues[$priceKey] = $safePriceValue($pricing, $priceKey);
+                    }
                     $skipPriceShapeSamples[] = [
                         'id' => $pid,
                         'name' => $name,
                         'pricing_keys' => array_keys($pricing),
                         'pricing_mode' => $mode,
-                        'top_price_present' => array_key_exists('price', $item),
-                        'fixed_price_present' => array_key_exists('fixed_price', $pricing),
-                        'unit_price_present' => array_key_exists('unit_price', $pricing),
+                        'pricing_price_values' => $pricingPriceValues,
+                        'service_price' => $safePriceValue($item, 'price'),
+                        'currency' => $safePriceValue($pricing, 'currency'),
                         'package_count' => $hasPackageRows ? count($pricing['packages']) : 0,
                         'first_package_keys' => array_keys($firstPackage),
+                        'first_package_price' => $safePriceValue($firstPackage, 'price'),
                         'section_count' => $hasSectionRows ? count($item['purchase_sections']) : 0,
                         'first_section_keys' => array_keys($firstSection),
+                        'first_section_price' => $safePriceValue($firstSection, 'price'),
+                        'first_section_available' => $safePriceValue($firstSection, 'is_available'),
+                        'first_section_fulfillment_type' => $safePriceValue($firstSection, 'fulfillment_type'),
+                        'first_section_package_count' => is_array($firstSection['packages'] ?? null) ? count($firstSection['packages']) : 0,
                         'first_section_package_keys' => array_keys($firstSectionPackage),
+                        'first_section_package_price' => $safePriceValue($firstSectionPackage, 'price'),
                     ];
                 }
             }
