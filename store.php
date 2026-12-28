@@ -1213,7 +1213,7 @@ function store_migrate_s7sh_market_assignments_v1(mysqli $db): void
  * Existing offers are matched by provider package id, so manual price edits
  * survive a re-import; packages removed by S7SH are disabled, not deleted.
  */
-function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7SH $clientOverride = null): array
+function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7SH $clientOverride = null, ?array &$diagnostics = null): array
 {
     // Optional injected client keeps provider catalog imports deterministic in integration tests.
     // Production callers omit it and continue using the configured HMAC client.
@@ -1545,6 +1545,7 @@ function store_import_catalog(mysqli $db, ?int $forcedCategory = null, ?StoreS7S
 
     store_commit($db);
     $skipDetails = " (تفصيل التجاهل: بيانات غير صالحة {$skipInvalidRow}، معرّف/اسم ناقص {$skipMissingIdentity}، سعر نشط صفر/مفقود {$skipActiveZeroPrice}، بلا أي سعر موجب {$skipNoPositivePrice} [بلا بنية عروض معروفة {$skipNoOfferStructure}، لها عروض لكن أسعارها غير قابلة للاستخدام {$skipOfferStructureWithoutPrice}])";
+    $diagnostics = $skipPriceShapeSamples;
     $shapeDetails = $skipPriceShapeSamples
         ? ' أمثلة لبنية الخدمات غير المسعّرة: ' . json_encode($skipPriceShapeSamples, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
         : '';
@@ -3563,7 +3564,22 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
     }
 
     if ($sub === 'sync') {
-        [$s7shOk, $s7shMsg] = store_import_catalog($db);
+        $callbackId = (string) ($GLOBALS['store_cq_id'] ?? '');
+        if ($callbackId !== '') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'بدأت مزامنة المتجر.']);
+        }
+        $progress = bot('EditMessageText', [
+            'chat_id' => $chat_id,
+            'message_id' => $message_id,
+            'text' => '⏳ <b>جارٍ تنفيذ مزامنة المتجر...</b>\n\nقد تستغرق العملية بعض الوقت. لا تضغط زر المزامنة مرة أخرى.',
+            'parse_mode' => 'HTML',
+        ]);
+        if (!is_object($progress) || empty($progress->ok)) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⏳ جارٍ تنفيذ مزامنة المتجر... يرجى الانتظار.']);
+        }
+
+        $s7shDiagnostics = [];
+        [$s7shOk, $s7shMsg] = store_import_catalog($db, null, null, $s7shDiagnostics);
         if (canboso_is_configured()) {
             [$canbosoOk, $canbosoMsg] = canboso_sync_catalog($db);
             [$canbosoOrdersOk, $canbosoOrdersMsg] = canboso_sync_orders($db, $rshq);
@@ -3591,11 +3607,17 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         foreach (array_chunk(array_values(array_filter($categoryItems)), 3) as $group) {
             $categoryRows[] = '   ' . implode('   │   ', array_map('store_esc', $group));
         }
+        $categoryRowsTotal = count($categoryRows);
+        $categoryRows = array_slice($categoryRows, 0, 8);
+        if ($categoryRowsTotal > count($categoryRows)) {
+            $categoryRows[] = '   ... وبقية الأقسام (' . ($categoryRowsTotal - count($categoryRows)) . ' مجموعات أخرى).';
+        }
+        $s7shSummary = preg_replace('/ أمثلة لبنية الخدمات غير المسعّرة: .*/us', ' تفاصيل عينات الأسعار ستصل في رسالة منفصلة.', (string) $s7shMsg);
 
         $report = "📊 <b>تقرير مزامنة المتجر</b>\n";
         $report .= "━━━━━━━━━━━━━━━━━━\n";
         $report .= "🔌 <b>أولاً: S7SH</b>\n";
-        $report .= ($s7shOk ? "🟢 " : "🔴 ") . store_esc((string) $s7shMsg) . "\n\n";
+        $report .= ($s7shOk ? "🟢 " : "🔴 ") . store_esc((string) $s7shSummary) . "\n\n";
 
         $report .= "💎 <b>ثانيًا: Canboso – المنتجات الرقمية</b>\n";
         $report .= ($canbosoOk ? "🟢 " : "🔴 ") . store_esc($canbosoHeadline) . "\n";
@@ -3610,13 +3632,29 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         $report .= "━━━━━━━━━━━━━━━━━━\n";
         $report .= $allOk ? "✅ <b>اكتملت جميع عمليات المزامنة بنجاح.</b>" : "⚠️ <b>اكتملت المزامنة جزئيًا؛ راجع القسم الذي يحمل علامة 🔴.</b>";
 
-        bot('EditMessageText', [
+        $finalResult = bot('EditMessageText', [
             'chat_id' => $chat_id,
             'message_id' => $message_id,
             'text' => $report,
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔙 إدارة المتجر', 'callback_data' => 'st|a']]]]),
         ]);
+        if (!is_object($finalResult) || empty($finalResult->ok)) {
+            bot('sendMessage', [
+                'chat_id' => $chat_id,
+                'text' => $report,
+                'parse_mode' => 'HTML',
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔙 إدارة المتجر', 'callback_data' => 'st|a']]]]),
+            ]);
+        }
+        foreach ($s7shDiagnostics as $index => $sample) {
+            $sampleText = '🔎 S7SH — عينة بنية خدمة غير مسعّرة (' . ($index + 1) . '/' . count($s7shDiagnostics) . ')\n'
+                . json_encode($sample, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (mb_strlen($sampleText, 'UTF-8') > 3500) {
+                $sampleText = mb_substr($sampleText, 0, 3450, 'UTF-8') . '\n[تم اختصار العينة لتناسب حدود Telegram]';
+            }
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => $sampleText]);
+        }
         return;
     }
 
