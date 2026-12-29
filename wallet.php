@@ -1451,7 +1451,7 @@ function wallet_show_methods(mysqli $db, int $chatId): void
 
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => t('choose_payment', [], $lang),
+        'text' => "💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>\$" . wallet_format_usd(wallet_balance($db, (int) ($GLOBALS['wallet_current_user_id'] ?? 0))) . "</b>\nحدود الشحن: <b>\$0.1 — \$100</b>\n\nاختر طريقة ⬇️",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => $rows]),
     ]);
