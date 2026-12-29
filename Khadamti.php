@@ -348,18 +348,6 @@ $user = $message->from->username ?? null;
 $name = $message->from->first_name ?? null;
 $from_id = $message->from->id ?? null;
 
-// ===== نظام اللغات المتعددة =====
-// تحديد لغة المستخدم (الافتراضية العربية إذا لم تُضبط)
-$userLang = getUserLanguage($rshq, (int) $from_id);
-define('USER_LANG', $userLang);
-define('USER_LANG_RTL', isset($SUPPORTED_LANGUAGES[$userLang]['rtl']) && $SUPPORTED_LANGUAGES[$userLang]['rtl'] === true);
-
-// دالة مساعدة للترجمة متاحة عالمياً
-if (!function_exists('__')) {
-    function __($key, array $params = []) {
-        return t($key, $params, USER_LANG);
-    }
-}
 
 $data = null;
 $data_ = []; 
@@ -384,6 +372,16 @@ if(isset($update->callback_query)){
     }
 }
 
+// ===== نظام اللغات المتعددة =====
+// تُحدد اللغة بعد قراءة هوية صاحب callback_query أيضاً.
+$userLang = getUserLanguage($rshq, (int) $from_id);
+define('USER_LANG', $userLang);
+define('USER_LANG_RTL', isset($SUPPORTED_LANGUAGES[$userLang]['rtl']) && $SUPPORTED_LANGUAGES[$userLang]['rtl'] === true);
+if (!function_exists('__')) {
+    function __($key, array $params = []) {
+        return t($key, $params, USER_LANG);
+    }
+}
 
 $asia_settings = $rshq['asia_settings'] ?? [];
 if(empty($asia_settings)){
@@ -538,7 +536,7 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
                 'callback_data' => 'lang|set|' . $code,
             ]];
         }
-        $rows[] = [['text' => __('lang_back'), 'callback_data' => 'main|menu', 'style' => 'danger']];
+        $rows[] = [['text' => __('lang_back'), 'callback_data' => 'lang|back', 'style' => 'danger']];
         bot('sendMessage', [
             'chat_id' => $chat_id,
             'text' => __('lang_title'),
@@ -548,10 +546,6 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
         exit;
     }
     if ($langAction === 'set' && isset($SUPPORTED_LANGUAGES[$targetLang])) {
-        // Keep admin panel in Arabic always, other users use selected language
-        if ((int) $from_id === $joo) {
-            $targetLang = 'ar'; // Admin panel always in Arabic
-        }
         setUserLanguage($rshq, (int) $from_id, $targetLang);
         SETJSON($rshq);
         // After setting language, send /start to show main menu
@@ -4479,16 +4473,16 @@ $chnl_clean = str_replace('@', '', $chnl);
 $Rjoo = [
 'inline_keyboard'=>[
 [['text'=>"📦 كل المنتجات",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"]],
-[['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]],
+[['text'=>__('btn_subscriptions'),'callback_data'=>"canboso_shop","style"=>"success"]],
 [['text'=>"الخدمات",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]],
-[['text'=>"👤 إدارة الحساب",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"],['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"]],
-[['text'=>"⚙️ الإعدادات",'callback_data'=>"settings","style"=>"primary"],['text'=>"➕ شحن بالدولار",'callback_data'=>"w|deposit","style"=>"success"]],
-[['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]],
-[['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]],
-[['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]],
-[['text'=>"الشروط ",'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]],
+[['text'=>__('btn_account'),'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"],['text'=>__('btn_referral'),'callback_data'=>"referral","style"=>"primary"]],
+[['text'=>"⚙️ الإعدادات",'callback_data'=>"settings","style"=>"primary"],['text'=>__('btn_deposit_usd'),'callback_data'=>"w|deposit","style"=>"success"]],
+[['text'=>__('btn_recharge_code'),'callback_data'=>"hdia","style"=>"success"]],
+[['text'=>__('btn_track_order'),'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>__('btn_orders'),'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]],
+[['text'=>__('btn_proofs'),'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]],
+[['text'=>__('btn_terms'),'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]],
 
-[['text'=>"عدد الطلبات : $bot_tlb ",'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]],
+[['text'=>__('btn_order_count', ['count' => $bot_tlb]),'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]],
 ]
 ];
 if($data == "user_bot_channels"){
@@ -4795,6 +4789,16 @@ function parse_start_message($message, $coin, $currency_name, $share, $tlby, $fr
 $walletBalanceText = function_exists('wallet_balance') && isset($GLOBALS['db'])
     ? wallet_format_usd(wallet_balance($GLOBALS['db'], (int) $from_id))
     : '$0.00';
+if (defined('USER_LANG') && USER_LANG === 'en') {
+    $message = "🛒 <b>Welcome to CR7 STORE</b>\n\n"
+        . "<blockquote>Your gateway to digital products — instant delivery, 24/7</blockquote>\n\n"
+        . "<blockquote>👤 <b>Account Information</b>\n"
+        . "🔤 User ID: <code>{user_id}</code>\n"
+        . "👤 Name: {first_name}\n"
+        . "📩 Username: {username}\n"
+        . "💰 Balance: <b>{balance}</b></blockquote>\n\n"
+        . "Choose an option below ⬇️";
+}
 $message = str_replace("{balance}", $walletBalanceText, $message);
 $message = str_replace("{currency}", 'USD', $message);
 $message = str_replace("{invites}", $share, $message);
@@ -4974,7 +4978,7 @@ if ($text_clean === '/lang' || $text_clean === '/language') {
             'callback_data' => 'lang|set|' . $code,
         ]];
     }
-    $rows[] = [['text' => __('lang_back'), 'callback_data' => 'main|menu']];
+    $rows[] = [['text' => __('lang_back'), 'callback_data' => 'lang|back']];
     bot('sendMessage', [
         'chat_id' => $chat_id,
         'text' => __('lang_title'),
@@ -4985,9 +4989,9 @@ if ($text_clean === '/lang' || $text_clean === '/language') {
 }
 
 if (($joo['main_buttons_status'] ?? "✅") == "✅") {
-$reply_markup[] = [['text'=>"الخدمات ",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
+$reply_markup[] = [['text'=>__("btn_services"),'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
 $reply_markup[] = [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]];
-$reply_markup[] = [['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>"🦊 أرقام FOX",'callback_data'=>"fox|home","style"=>"success"]];
+$reply_markup[] = [['text'=>__('btn_market'),'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>__('btn_fox'),'callback_data'=>"fox|home","style"=>"success"]];
 $reply_markup[] = [['text'=>"👤 إدارة الحساب",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
 $reply_markup[] = [['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"], ['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]];
 $reply_markup[] = [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
