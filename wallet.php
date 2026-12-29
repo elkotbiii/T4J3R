@@ -1487,7 +1487,7 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
             ]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
-        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:')) {
+        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
             bot('sendPhoto', [
                 'chat_id' => $adminId,
                 'photo' => $proofId,
@@ -1602,7 +1602,7 @@ function wallet_show_admin(mysqli $db, int $chatId): void
             ]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
-        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:')) {
+        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
             bot('sendPhoto', ['chat_id' => $chatId, 'photo' => $proofId, 'caption' => 'إثبات طلب #' . (int) $deposit['id']]);
         }
     }
