@@ -557,7 +557,7 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
             'chat_id' => $chat_id,
             'text' => $start_msg,
             'parse_mode' => 'HTML',
-            'reply_markup' => json_encode($Rjoo),
+            'reply_markup' => json_encode(cr7_localized_main_keyboard((string) $chnl_clean, (int) $bot_tlb)),
             'reply_to_message_id' => $message_id,
         ]);
         bot('answerCallbackQuery', ['callback_query_id' => $langId, 'text' => __('lang_selected', ['language' => $SUPPORTED_LANGUAGES[$targetLang]['native']])]);
@@ -569,13 +569,7 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
             'chat_id' => $chat_id,
             'text' => __('main_title'),
             'parse_mode' => 'HTML',
-            'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => __('btn_wallet'), 'callback_data' => 'w|home']],
-                [['text' => __('btn_services'), 'callback_data' => 'service']],
-                [['text' => __('btn_orders'), 'callback_data' => 'myrders']],
-                [['text' => __('btn_lang'), 'callback_data' => 'lang|menu']],
-                [['text' => __('btn_admin'), 'callback_data' => 'admin|menu']],
-            ]]),
+            'reply_markup' => json_encode(['inline_keyboard' => cr7_localized_main_keyboard((string) $chnl_clean, (int) $bot_tlb)]),
         ]);
         exit;
     }
@@ -4787,6 +4781,36 @@ bot('editmessagetext',[
 }
 }
 
+function cr7_localized_main_keyboard(string $channel, int $orderCount): array
+{
+    return [
+        [['text' => __('btn_services'), 'callback_data' => 'service', 'style' => 'success', 'icon_custom_emoji_id' => '5278436402156031854']],
+        [['text' => __('btn_subscriptions'), 'callback_data' => 'canboso_shop', 'style' => 'success']],
+        [
+            ['text' => __('btn_market'), 'callback_data' => 'user_market', 'style' => 'success', 'icon_custom_emoji_id' => '5895407084131848348'],
+            ['text' => __('btn_fox'), 'callback_data' => 'fox|home', 'style' => 'success']
+        ],
+        [
+            ['text' => __('btn_account'), 'callback_data' => 'acc', 'style' => 'primary', 'icon_custom_emoji_id' => '5231200819986047254'],
+            ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']
+        ],
+        [
+            ['text' => __('btn_referral'), 'callback_data' => 'referral', 'style' => 'primary'],
+            ['text' => __('btn_recharge_code'), 'callback_data' => 'hdia', 'style' => 'success']
+        ],
+        [
+            ['text' => __('btn_track_order'), 'callback_data' => 'infotlb', 'style' => 'primary'],
+            ['text' => __('btn_orders'), 'callback_data' => 'myrders', 'style' => 'primary']
+        ],
+        [['text' => __('btn_proofs'), 'url' => 'https://t.me/' . $channel, 'style' => 'primary']],
+        [
+            ['text' => __('btn_deposit_usd'), 'callback_data' => 'w|deposit', 'style' => 'success'],
+            ['text' => __('btn_terms'), 'callback_data' => 'termss', 'style' => 'danger']
+        ],
+        [['text' => __('btn_order_count', ['count' => $orderCount]), 'callback_data' => 'نن', 'style' => 'success']]
+    ];
+}
+
 function parse_start_message($message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user){
 
 $walletBalanceText = function_exists('wallet_balance') && isset($GLOBALS['db'])
@@ -4993,15 +5017,15 @@ if ($text_clean === '/lang' || $text_clean === '/language') {
 
 if (($joo['main_buttons_status'] ?? "✅") == "✅") {
 $reply_markup[] = [['text'=>__("btn_services"),'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
-$reply_markup[] = [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]];
+$reply_markup[] = [['text'=>__('btn_subscriptions'),'callback_data'=>"canboso_shop","style"=>"success"]];
 $reply_markup[] = [['text'=>__('btn_market'),'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>__('btn_fox'),'callback_data'=>"fox|home","style"=>"success"]];
-$reply_markup[] = [['text'=>"👤 إدارة الحساب",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
-$reply_markup[] = [['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"], ['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]];
-$reply_markup[] = [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
-$reply_markup[] = [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]];
-$reply_markup[] = [['text'=>"➕ شحن بالدولار",'callback_data'=>"w|deposit","style" => "success","icon_custom_emoji_id" => "5359437015752401733"],['text'=>"الشروط ",'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]];
+$reply_markup[] = [['text'=>__('btn_account'),'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
+$reply_markup[] = [['text'=>__('btn_referral'),'callback_data'=>"referral","style"=>"primary"], ['text'=>__('btn_recharge_code'),'callback_data'=>"hdia","style"=>"success"]];
+$reply_markup[] = [['text'=>__('btn_track_order'),'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>__('btn_orders'),'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
+$reply_markup[] = [['text'=>__('btn_proofs'),'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]];
+$reply_markup[] = [['text'=>__('btn_deposit_usd'),'callback_data'=>"w|deposit","style" => "success","icon_custom_emoji_id" => "5359437015752401733"],['text'=>__('btn_terms'),'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]];
 
-$reply_markup[] = [['text'=>"عدد الطلبات : $bot_tlb ",'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]];
+$reply_markup[] = [['text'=>__('btn_order_count', ['count' => $bot_tlb]),'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]];
 
 }
 if($isNormalStart){
@@ -5887,7 +5911,7 @@ bot('EditMessageText',[
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|history"]],
-[['text'=>"🎁 الإحالة",'callback_data'=>"referral"]],
+[['text'=>__('btn_referral'),'callback_data'=>"referral"]],
 [['text'=>"⚙️ الإعدادات",'callback_data'=>"settings"]],
 [['text'=>"$NamesBACK",'callback_data'=>"tobot"]],
 ]])
