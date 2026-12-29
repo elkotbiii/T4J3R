@@ -117,6 +117,7 @@ function bot($method, $datas=[]){
     foreach (['text', 'caption'] as $textField) {
         if (isset($datas[$textField]) && is_string($datas[$textField])) {
             $datas[$textField] = bot_normalize_message_text($datas[$textField]);
+            $datas[$textField] = localizeBotText($datas[$textField]);
         }
     }
     if (isset($datas['reply_markup'])) {
@@ -126,7 +127,19 @@ function bot($method, $datas=[]){
             if (is_array($decoded)) $markup = $decoded;
         }
         if (is_array($markup) && isset($markup['inline_keyboard']) && is_array($markup['inline_keyboard'])) {
+            foreach ($markup['inline_keyboard'] as &$row) {
+                if (!is_array($row)) continue;
+                foreach ($row as &$button) {
+                    if (is_array($button) && isset($button['text']) && is_string($button['text'])) {
+                        $button['text'] = localizeBotText($button['text']);
+                    }
+                }
+                unset($button);
+            }
+            unset($row);
             $datas['reply_markup'] = json_encode(bot_apply_button_colors($markup), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        } elseif (is_array($markup)) {
+            $datas['reply_markup'] = json_encode($markup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
     }
     $url = "https://api.telegram.org/bot".API_KEY."/".$method;
