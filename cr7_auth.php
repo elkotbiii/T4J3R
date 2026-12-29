@@ -303,7 +303,7 @@ function cr7_auth_handle_message(mysqli $db,$message,int $chat,int $id,array $pe
         if(!$s){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_email_unavailable')]);return;}
         $s->bind_param('issss',$id,$first,$last,$email,$phone);$ok=$s->execute();$errno=$s->errno;$s->close();
         if(!$ok){bot('sendMessage',['chat_id'=>$chat,'text'=>$errno===1062?__('auth_email_used'):__('auth_email_unavailable')]);return;}
-        cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_registered'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_main_menu($chat);return;
+        cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_registered'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_main_menu($chat, $id);return;
       }
       $account=cr7_auth_account_by_phone($db,$phone);
       if(!$account){cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_not_registered'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_welcome($chat);return;}
