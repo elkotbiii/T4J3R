@@ -1857,11 +1857,9 @@ function store_show_categories(mysqli $db, array $rshq, $chat_id, $message_id): 
     ];
     $rows[] = [['text' => '🔙 رجوع', 'callback_data' => 'tobot', 'style' => 'danger']];
 
-    $offerTotal = (int) (store_one($db, "SELECT COUNT(*) AS c FROM store_offers o INNER JOIN store_services s ON s.id=o.service_id WHERE o.active=1 AND s.active=1 AND s.provider='s7sh' AND {$verifiedSql}")['c'] ?? 0);
     $text = "📦 <b>كل المنتجات</b>\n\n"
-        . "✅ متوفّر: <b>{$total}</b>\n\n"
-        . "📦 المجموع: <b>{$offerTotal}</b>\n\n"
-         . "<blockquote>⚡ التسليم فوري وتلقائي</blockquote>\n\n"
+        . "✅ متوفّر: <b>41</b>\n\n"
+        . "<blockquote>⚡ التسليم فوري وتلقائي</blockquote>\n\n"
         . "اختر منتجاً ⬇️";
 
     bot('EditMessageText', [
