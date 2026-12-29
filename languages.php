@@ -64,6 +64,21 @@ function localizeBotText(string $text, ?string $language = null): string
     }
 
     static $translations = [
+        "🌐 اللغة:" => "🌐 Language:",
+        "🌐 تغيير اللغة" => "🌐 Change Language",
+        "معاينة وتأكيد الشراء" => "Preview and Confirm Purchase",
+        "أوافق على الشروط" => "I agree to the terms",
+        "متابعة" => "Continue",
+        "العودة للقسم" => "Back to Section",
+        "📋 طلباتي" => "📋 My Orders",
+        "🔄 إعادة معاينة السعر" => "🔄 Refresh Price Preview",
+        "العودة إلى القائمة" => "Back to Menu",
+        "تحديث الاتصال" => "Refresh Connection",
+        "كل الاشتراكات" => "All Subscriptions",
+        "السابق" => "Previous",
+        "التالي" => "Next",
+        "إلغاء" => "Cancel",
+        "رجوع" => "Back",
         "🗂 كل الاشتراكات (" => "🗂 All Subscriptions (",
         "🔎 البحث عن اشتراك" => "🔎 Search Subscriptions",
         "🧾 طلباتي من الاشتراكات" => "🧾 My Subscription Orders",
