@@ -488,20 +488,13 @@ if ($message !== null && $from_id && (
     exit;
 }
 if (isset($update->pre_checkout_query)) {
-    $payload = (string) ($update->pre_checkout_query->invoice_payload ?? '');
-    if (strpos($payload, 'stars_payment|') === 0) {
-        // New Telegram Stars payment - approve it
-        bot('answerPreCheckoutQuery', [
-            'pre_checkout_query_id' => $update->pre_checkout_query->id,
-            'ok' => true,
-        ]);
-        exit;
-    }
-    // Legacy stars payment - reject
+    $query = $update->pre_checkout_query;
+    $validStarsCheckout = function_exists('wallet_stars_validate_precheckout')
+        && wallet_stars_validate_precheckout($query);
     bot('answerPreCheckoutQuery', [
-        'pre_checkout_query_id' => $update->pre_checkout_query->id,
-        'ok' => false,
-        'error_message' => 'طريقة الدفع القديمة غير متاحة. استخدم محفظة الدولار.'
+        'pre_checkout_query_id' => $query->id ?? '',
+        'ok' => $validStarsCheckout,
+        ...(!$validStarsCheckout ? ['error_message' => 'بيانات فاتورة النجوم غير مطابقة. أعد إنشاء طلب الشحن من القائمة.'] : []),
     ]);
     exit;
 }
@@ -4461,11 +4454,17 @@ $bot_tlb = $rshq['bot_tlb'] ?? 0;
 
 $share = $rshq["mshark"][$from_id] ?? 0;
 $tlby = $rshq["tlby"][$from_id] ?? 0;
-$start_message = $rshq['start_message'] ?? "مرحبا بك في بوت $nambot ![🌀](tg://emoji?id=5251203410396458957)
-• هذا البوت مختص لرشق جميع البرامج ![🛒](tg://emoji?id=5337080053119336309) 
+$start_message = $rshq['start_message'] ?? "🛒 <b>أهلاً بك في CR7 STORE</b>
 
-![💰](tg://emoji?id=5280943438991214029) ] رصيدك : *{balance}* {currency}
-![ℹ️](tg://emoji?id=5341715473882955310) ] ايديك : `{user_id}`";
+<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>
+
+<blockquote>👤 <b>معلومات الحساب</b>
+🔤 المعرّف: <code>{user_id}</code>
+👤 الاسم: {first_name}
+📩 اليوزر: {username}
+💰 الرصيد: <b>{balance}</b></blockquote>
+
+اختر من القائمة بالأسفل ⬇️";
 $chnl_clean = str_replace('@', '', $chnl);
 $Rjoo = [
 'inline_keyboard'=>[
@@ -4473,11 +4472,11 @@ $Rjoo = [
 [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]],
 [['text'=>"الخدمات",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]],
 [['text'=>"👤 حسابي",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"],['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"]],
-[['text'=>"⚙️ الإعدادات",'callback_data'=>"settings","style"=>"primary"],['text'=>"💰 المحفظة",'callback_data'=>"w|home","style"=>"success"]],
+[['text'=>"⚙️ الإعدادات",'callback_data'=>"settings","style"=>"primary"],['text'=>"➕ شحن بالدولار",'callback_data'=>"w|deposit","style"=>"success"]],
 [['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]],
 [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]],
 [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]],
-[['text'=>"محفظة الدولار 💵",'callback_data'=>"w|home","style" => "success","icon_custom_emoji_id" => "5359437015752401733"],['text'=>"الشروط ",'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]],
+[['text'=>"الشروط ",'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]],
 
 [['text'=>"عدد الطلبات : $bot_tlb ",'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]],
 ]
@@ -4885,6 +4884,10 @@ $isNormalStart = ($text_clean == "/start" || $text_clean == "/start ");
 $isUserStart = ($text_clean == "/stat");
 
 if($isInviteLink || $isNormalStart) {
+ // Persist the first date this account was seen by the current bot version.
+ if (empty($rshq['registered_at'][$from_id])) {
+     $rshq['registered_at'][$from_id] = time();
+ }
 // Reset wallet flow to ensure /start always returns to main menu
 $rshq['wallet_flow'][$from_id] = null;
 SETJSON($rshq);
@@ -4965,8 +4968,7 @@ if (($joo['main_buttons_status'] ?? "✅") == "✅") {
 $reply_markup[] = [['text'=>"الخدمات ",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
 $reply_markup[] = [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]];
 $reply_markup[] = [['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>"🦊 أرقام FOX",'callback_data'=>"fox|home","style"=>"success"]];
-$reply_markup[] = [['text'=>"💵 محفظة الدولار",'callback_data'=>"w|home","style"=>"primary","icon_custom_emoji_id"=>"4965219701572503640"], ['text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"]];
-$reply_markup[] = [['text'=>"📒 سجل المحفظة",'callback_data'=>"w|history","style"=>"primary","icon_custom_emoji_id"=>"5447410659077661506"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
+$reply_markup[] = [['text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
 $reply_markup[] = [['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"], ['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]];
 $reply_markup[] = [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
 $reply_markup[] = [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]];
@@ -5272,65 +5274,48 @@ if($text && ($rshq['stars_step'][$from_id] ?? '') == "waiting_stars_amount" && i
     exit;
 }
 
-if(isset($update->pre_checkout_query)){
-    // All legacy Telegram Stars invoices credited points. Reject checkout
-    // during the USD migration; only the approved USD deposit flow may accept payment.
-    bot('answerPreCheckoutQuery',[
-        'pre_checkout_query_id'=>$update->pre_checkout_query->id,
-        'ok'=>false,
-        'error_message'=>'الشحن عبر النجوم متوقف حالياً. استخدم محفظة الدولار.'
-    ]);
-    exit;
-}
-
-if(isset($update->message->successful_payment)){
-    $payload = (string) ($update->message->successful_payment->invoice_payload ?? '');
-    if (strpos($payload, 'stars_payment|') !== 0) {
-        // Unknown payment payloads must never be interpreted as a points credit.
+if (isset($update->message->successful_payment)) {
+    $payment = $update->message->successful_payment;
+    $verifiedStarsPayment = function_exists('wallet_stars_validate_successful_payment')
+        ? wallet_stars_validate_successful_payment($payment, (int) $from_id)
+        : null;
+    if ($verifiedStarsPayment === null || (int) $chat_id !== (int) $from_id) {
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => 'وصل إشعار دفع لا يطابق نظامًا ماليًا نشطًا. لم تتم إضافة أي رصيد تلقائيًا؛ يرجى مراجعة الإدارة.'
+            'text' => '⚠️ بيانات دفع Telegram Stars غير مطابقة. لم تتم إضافة أي رصيد؛ تواصل مع الإدارة.'
         ]);
         bot('sendMessage', [
             'chat_id' => $joo,
-            'text' => "⚠️ إشعار successful_payment بحمولة غير معروفة. لم يُضف أي رصيد. المستخدم: $from_id"
+            'text' => "⚠️ تم رفض إشعار Stars غير مطابق. المستخدم: {$from_id}"
         ]);
         exit;
     }
-    // New Telegram Stars payment: credit the USD wallet.
-    $parts = explode('|', $payload);
-    $stars = (int) ($parts[1] ?? 0);
-    $targetUserId = (int) ($parts[2] ?? $from_id);
-    if ($stars < 100 || $targetUserId <= 0) {
-        bot('sendMessage', [
-            'chat_id' => $chat_id,
-            'text' => '⚠️ بيانات الدفع غير صالحة. لم تتم إضافة أي رصيد.'
-        ]);
-        exit;
-    }
-    // 100 stars = $1 = 100 cents
-    $amountCents = $stars; // 1 star = 1 cent
+
+    $stars = (int) $verifiedStarsPayment['stars'];
+    $targetUserId = (int) $verifiedStarsPayment['user_id'];
+    $chargeId = (string) $verifiedStarsPayment['charge_id'];
+    // 100 Stars = $1.00. Use Telegram's unique charge ID for idempotency.
+    $amountCents = $stars;
     try {
-        require_once __DIR__ . '/wallet.php';
         if (!isset($db) || !($db instanceof mysqli)) {
             throw new RuntimeException('قاعدة البيانات غير متاحة.');
         }
         wallet_bootstrap($db);
-        $nonce = substr(hash('sha256', 'stars:' . $targetUserId . ':' . $stars . ':' . microtime(true)), 0, 32);
+        $nonce = substr(hash('sha256', 'telegram-stars-charge:' . $chargeId), 0, 32);
         $depositId = wallet_create_deposit(
             $db,
             $targetUserId,
             $amountCents,
             'telegram_stars',
-            'STARS:' . $stars . ':' . $targetUserId . ':' . time(),
-            'stars_payment:' . $payload,
+            $chargeId,
+            'telegram-stars:' . $chargeId,
             'wallet-deposit:' . $targetUserId . ':' . $nonce,
             $amountCents,
             true,
             true
         );
-        // Auto-approve since Telegram already verified the payment
-        $credit = wallet_approve_deposit($db, $depositId, $joo ?? $targetUserId);
+        // Telegram's successful_payment is authoritative; approve exactly once.
+        $credit = wallet_approve_deposit($db, $depositId, (int) ($joo ?? $targetUserId));
         $usdDisplay = sprintf('%.2f', $amountCents / 100);
         bot('sendMessage', [
             'chat_id' => $chat_id,
@@ -5339,7 +5324,7 @@ if(isset($update->message->successful_payment)){
         ]);
         bot('sendMessage', [
             'chat_id' => $joo,
-            'text' => "⭐ دفع Telegram Stars: {$stars} نجمة (≈ {$usdDisplay} USD) — مستخدم {$targetUserId} — طلب شحن #{$depositId} (معتمد تلقائياً)."
+            'text' => "⭐ دفع Telegram Stars: {$stars} نجمة (≈ {$usdDisplay} USD) — مستخدم {$targetUserId} — طلب شحن #{$depositId}."
         ]);
     } catch (Throwable $e) {
         error_log('Stars payment credit failed: ' . $e->getMessage());
@@ -5354,7 +5339,6 @@ if(isset($update->message->successful_payment)){
     }
     exit;
 }
-
 
 
 // Retire the legacy AsiaCell-to-points payment flow during USD migration.
@@ -5844,17 +5828,17 @@ $usdSpentText = wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id)
 $referralStats = wallet_referral_stats($db, (int) $from_id);
 $referralCommissionText = wallet_format_usd((int) $referralStats['earned_cents']);
 $referrals = max((int) $referralStats['invited'], (int) ($rshq['mshark'][$from_id] ?? 0));
-$orderCountRow = store_one($db, "SELECT COUNT(*) AS total FROM store_orders WHERE user_id=?", 'i', [(int) $from_id]);
-$accountOrderCount = (int) ($orderCountRow['total'] ?? 0);
-$usernameText = !empty($user) ? '@' . htmlspecialchars((string) $user, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : '—';
+$joinedTimestamp = (int) ($rshq['registered_at'][$from_id] ?? 0);
+$joinedDate = $joinedTimestamp > 0 ? date('Y-m-d', $joinedTimestamp) : date('Y-m-d');
+$usernameText = !empty($user) ? '@' . htmlspecialchars((string) $user, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : 'غير محدد';
 $nameText = htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"👤 <b>حسابي</b>\n\n💰 <b>الرصيد</b>\n<blockquote><b>$usdBalanceText</b></blockquote>\n📦 المصروف: <b>$usdSpentText</b>\n🎁 عمولة الإحالة: <b>$referralCommissionText</b>\n⭐ المستوى: بدون مستوى\n\n👤 $nameText\n🔤 <code>$from_id</code>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
+'text'=>"👤 <b>حسابي</b>\n\n💰 الرصيد\n<blockquote><b>$usdBalanceText</b></blockquote>\n<blockquote>📦 المصروف: $usdSpentText\n🎁 عمولة الإحالة: $referralCommissionText\n⭐ المستوى: بدون مستوى</blockquote>\n\n<blockquote>👤 $nameText\n🔤 $from_id\n⏳ معانا من $joinedDate</blockquote>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
-[['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|home"]],
+[['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|history"]],
 [['text'=>"🎁 الإحالة",'callback_data'=>"referral"]],
 [['text'=>"⚙️ الإعدادات",'callback_data'=>"settings"]],
 [['text'=>"$NamesBACK",'callback_data'=>"tobot"]],
