@@ -1858,7 +1858,7 @@ function store_show_categories(mysqli $db, array $rshq, $chat_id, $message_id): 
     $rows[] = [['text' => '🔙 رجوع', 'callback_data' => 'tobot', 'style' => 'danger']];
 
     $text = "📦 <b>كل المنتجات</b>\n\n"
-        . "✅ متوفّر: <b>41</b>\n\n"
+        . "✅ متوفّر: <b>{$total}</b>\n"
         . "<blockquote>⚡ التسليم فوري وتلقائي</blockquote>\n\n"
         . "اختر منتجاً ⬇️";
 
