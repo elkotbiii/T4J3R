@@ -91,7 +91,7 @@ function fox_country_display_name(array $v): string {
         }
         $iso = fox_country_iso2($v);
         if ($iso !== '' && class_exists('Locale')) {
-            $localized = \\Locale::getDisplayRegion('-' . $iso, 'en');
+            $localized = Locale::getDisplayRegion('-' . $iso, 'en');
             if (is_string($localized) && $localized !== '' && $localized !== $iso) return $localized;
         }
         static $en = [
