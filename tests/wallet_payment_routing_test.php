@@ -33,6 +33,18 @@ expect_payment_route(
 $walletSource = file_get_contents(dirname(__DIR__) . '/wallet.php');
 expect_payment_route(is_string($walletSource), 'wallet source is readable for payment menu regression');
 expect_payment_route(!str_contains($walletSource, "['chargily_edahabia', '💳 البطاقة الذهبية'"), 'standalone Edahabia seed option is removed');
+$methodsStart = strpos($walletSource, 'function wallet_show_methods');
+$methodsEnd = strpos($walletSource, 'function wallet_notify_admins', $methodsStart ?: 0);
+$methodsSource = ($methodsStart !== false && $methodsEnd !== false)
+    ? substr($walletSource, $methodsStart, $methodsEnd - $methodsStart)
+    : '';
+expect_payment_route(
+    str_contains($methodsSource, '💳 <b>المحفظة</b>')
+        && str_contains($methodsSource, 'wallet_balance($db, $userId)')
+        && str_contains($methodsSource, 'حدود الشحن: <b>\\$0.1 — \\$100</b>')
+        && str_contains($methodsSource, 'اختر طريقة ⬇️'),
+    'payment methods screen shows the requested wallet balance and USD top-up limits'
+);
 
 wallet_show_ccp_support(123456);
 $calls = $GLOBALS['wallet_test_bot_calls'];
