@@ -89,11 +89,11 @@ function bot_apply_button_colors($markup): array
         foreach ($row as &$button) {
             if (!is_array($button) || (isset($button['style']) && in_array($button['style'], ['primary', 'success', 'danger'], true))) continue;
             $label = trim((string) ($button['text'] ?? ''));
-            if (preg_match('/^(التالي|التالي\\s|➡|⏩|▶|بعدها)/u', $label)) {
+            if (preg_match('/^(التالي|التالي\\s|➡|⏩|▶|بعدها|next|continue)/iu', $label)) {
                 $button['style'] = 'success';
-            } elseif (preg_match('/(السابق|رجوع|عودة|إلغاء|الغاء|حذف|رفض|⬅|◀|⏪)/u', $label)) {
+            } elseif (preg_match('/(السابق|رجوع|عودة|إلغاء|الغاء|حذف|رفض|⬅|◀|⏪|back|return|cancel|delete|reject)/iu', $label)) {
                 $button['style'] = 'danger';
-            } elseif (preg_match('/(تأكيد|شراء|إضافة|اضافة|مزامنة|تحديث|حفظ|قبول|تفعيل|تشغيل)/u', $label)) {
+            } elseif (preg_match('/(تأكيد|شراء|إضافة|اضافة|مزامنة|تحديث|حفظ|قبول|تفعيل|تشغيل|confirm|purchase|buy|add|sync|refresh|save|approve|enable|activate)/iu', $label)) {
                 $button['style'] = 'success';
             } else {
                 $button['style'] = 'primary';
