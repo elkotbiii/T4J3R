@@ -137,7 +137,7 @@ function loadAllLanguages(): array
             'stars_invalid' => 'أرسل عدد نجوم صحيحاً (مثال: 100). الحد الأدنى 100 نجمة.',
             'stars_created' => '✅ تم إنشاء طلب الدفع عبر نجوم Telegram.\nعدد النجوم: <b>{stars}</b>\nالمبلغ: <b>{usd} USD</b>\nاضغط زر الدفع أدناه لإكمال الشراء.',
             'stars_payment_btn' => '⭐ الدفع عبر نجوم Telegram',
-            'stars_success' => '✅ تم شراء {stars} نجمة بنجاح!\nالمبلغ المضاف: <b>{usd} USD</b>\nتمت إضافة الرصيد إلى محفظتك.',
+            'stars_success' => '✅ تم شحن محفظتك بنجاح عبر {stars} نجمة!\nالمبلغ المضاف: <b>{usd} USD</b>\nتمت إضافة الرصيد إلى محفظتك.',
             'stars_error' => '⚠️ حدث خطأ أثناء معالجة الدفع. لم يتم إضافة أي رصيد.',
         ],
 
@@ -221,7 +221,7 @@ function loadAllLanguages(): array
             'stars_invalid' => 'Enter a valid Stars count (example: 100). Minimum 100 Stars.',
             'stars_created' => '✅ Telegram Stars payment request created.\nStars: <b>{stars}</b>\nAmount: <b>{usd} USD</b>\nPress the payment button below to complete the purchase.',
             'stars_payment_btn' => '⭐ Pay via Telegram Stars',
-            'stars_success' => '✅ Purchased {stars} Stars successfully!\nAmount added: <b>{usd} USD</b>\nBalance added to your wallet.',
+            'stars_success' => '✅ Your wallet was topped up with {stars} Stars!\nAmount added: <b>{usd} USD</b>\nThe balance has been added to your wallet.',
             'stars_error' => '⚠️ An error occurred while processing payment. No balance was added.',
         ],
     ];
