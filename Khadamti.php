@@ -4999,7 +4999,15 @@ if (preg_match('/نقاط|نقطة|تجميع الرصيد|رصيد مجاني/u
     continue;
 }
 $customCallback = ($btn['Type'] ?? '') === 'callback' ? (string) ($btn['mo'] ?? '') : (string) $btn_id;
-$customAction = explode('|', $customCallback)[0];
+$customParts = explode('|', $customCallback);
+$customAction = $customParts[0];
+$customWalletAction = $customParts[1] ?? '';
+$customButtonName = (string) ($btn['name'] ?? '');
+if (($customAction === 'w' && in_array($customWalletAction, ['home', 'history'], true))
+    || str_contains($customButtonName, 'محفظة الدولار')
+    || str_contains($customButtonName, 'سجل المحفظة')) {
+    continue;
+}
 if (legacy_point_callback_is_blocked($customCallback)
     && !in_array($customAction, ['user_market', 'myrders', 'infotlb'], true)) {
     continue;
@@ -5022,7 +5030,9 @@ $currentRow[] = ['text' => $btn['name'], 'callback_data' => $btn_id, 'style' => 
 }
 } elseif (isset($joo['links'][$btn_id])) {
 $link = $joo['links'][$btn_id];
-if (preg_match('/نقاط|نقطة|تجميع الرصيد|رصيد مجاني/u', (string) ($link['name'] ?? ''))) {
+if (preg_match('/نقاط|نقطة|تجميع الرصيد|رصيد مجاني/u', (string) ($link['name'] ?? ''))
+    || str_contains((string) ($link['name'] ?? ''), 'محفظة الدولار')
+    || str_contains((string) ($link['name'] ?? ''), 'سجل المحفظة')) {
     continue;
 }
 $color = $link['color'] ?? "default";
@@ -5060,7 +5070,15 @@ if (preg_match('/نقاط|نقطة|تجميع الرصيد|رصيد مجاني/u
     continue;
 }
 $customCallback = ($btn['Type'] ?? '') === 'callback' ? (string) ($btn['mo'] ?? '') : (string) $btn_id;
-$customAction = explode('|', $customCallback)[0];
+$customParts = explode('|', $customCallback);
+$customAction = $customParts[0];
+$customWalletAction = $customParts[1] ?? '';
+$customButtonName = (string) ($btn['name'] ?? '');
+if (($customAction === 'w' && in_array($customWalletAction, ['home', 'history'], true))
+    || str_contains($customButtonName, 'محفظة الدولار')
+    || str_contains($customButtonName, 'سجل المحفظة')) {
+    continue;
+}
 if (legacy_point_callback_is_blocked($customCallback)
     && !in_array($customAction, ['user_market', 'myrders', 'infotlb'], true)) {
     continue;
@@ -5083,7 +5101,9 @@ $currentRow[] = ['text' => $btn['name'], 'callback_data' => $btn_id, 'style' => 
 }
 } elseif (isset($joo['links'][$btn_id])) {
 $link = $joo['links'][$btn_id];
-if (preg_match('/نقاط|نقطة|تجميع الرصيد|رصيد مجاني/u', (string) ($link['name'] ?? ''))) {
+if (preg_match('/نقاط|نقطة|تجميع الرصيد|رصيد مجاني/u', (string) ($link['name'] ?? ''))
+    || str_contains((string) ($link['name'] ?? ''), 'محفظة الدولار')
+    || str_contains((string) ($link['name'] ?? ''), 'سجل المحفظة')) {
     continue;
 }
 $color = $link['color'] ?? "default";
