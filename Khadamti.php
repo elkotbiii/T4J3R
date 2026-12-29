@@ -133,19 +133,23 @@ function bot($method, $datas=[]){
             $decoded = json_decode($markup, true);
             if (is_array($decoded)) $markup = $decoded;
         }
-        if (is_array($markup) && isset($markup['inline_keyboard']) && is_array($markup['inline_keyboard'])) {
-            foreach ($markup['inline_keyboard'] as &$row) {
-                if (!is_array($row)) continue;
-                foreach ($row as &$button) {
-                    if (is_array($button) && isset($button['text']) && is_string($button['text'])) {
-                        $button['text'] = localizeBotText($button['text'], $outgoingLanguage);
+        if (is_array($markup)) {
+            foreach (['inline_keyboard', 'keyboard'] as $keyboardField) {
+                if (!isset($markup[$keyboardField]) || !is_array($markup[$keyboardField])) continue;
+                foreach ($markup[$keyboardField] as &$row) {
+                    if (!is_array($row)) continue;
+                    foreach ($row as &$button) {
+                        if (is_array($button) && isset($button['text']) && is_string($button['text'])) {
+                            $button['text'] = localizeBotText($button['text'], $outgoingLanguage);
+                        }
                     }
+                    unset($button);
                 }
-                unset($button);
+                unset($row);
             }
-            unset($row);
-            $datas['reply_markup'] = json_encode(bot_apply_button_colors($markup), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        } elseif (is_array($markup)) {
+            if (isset($markup['inline_keyboard'])) {
+                $markup = bot_apply_button_colors($markup);
+            }
             $datas['reply_markup'] = json_encode($markup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
     }
