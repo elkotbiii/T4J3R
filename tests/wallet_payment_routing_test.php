@@ -75,6 +75,32 @@ expect_payment_route(
     wallet_stars_parse_payload('stars_payment|250|123456') === null,
     'legacy or incomplete Stars payloads are rejected'
 );
+expect_payment_route(
+    wallet_stars_parse_payload('stars_payment|149|123456|' . $nonce) === null,
+    'Stars below 150 are rejected'
+);
+expect_payment_route(
+    wallet_stars_parse_payload('stars_payment|150|123456|' . $nonce) !== null,
+    'minimum 150 Stars payload is accepted'
+);
+expect_payment_route(
+    wallet_stars_parse_payload('stars_payment|150000000|123456|' . $nonce) !== null,
+    'maximum 150,000,000 Stars payload is accepted'
+);
+expect_payment_route(
+    wallet_stars_parse_payload('stars_payment|150000001|123456|' . $nonce) === null,
+    'Stars above 150,000,000 are rejected'
+);
+expect_payment_route(wallet_stars_to_usd_cents(150) === 100, '150 Stars = 1 USD');
+expect_payment_route(wallet_stars_to_usd_cents(300) === 200, '300 Stars = 2 USD');
+expect_payment_route(wallet_stars_to_usd_cents(1000) === 666, 'Stars conversion floors partial cents');
+$invalidStarsRejected = false;
+try {
+    wallet_stars_to_usd_cents(149);
+} catch (InvalidArgumentException $e) {
+    $invalidStarsRejected = true;
+}
+expect_payment_route($invalidStarsRejected, 'Stars conversion rejects below minimum');
 
 $preCheckout = (object) [
     'id' => 'pre-checkout-1',
@@ -123,7 +149,7 @@ expect_payment_route(
 );
 
 expect_payment_route(
-    str_contains($walletSource, "'text' => '⭐ الدفع عبر النجوم'"),
+    str_contains($walletSource, "'text' => '⭐ شحن عبر نجوم Telegram'"),
     'Telegram Stars is offered inside the dollar recharge methods'
 );
 expect_payment_route(

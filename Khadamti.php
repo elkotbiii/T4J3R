@@ -489,6 +489,62 @@ SETJSON($rshq);
 $currency_name = 'USD';
 
 /* ================= USD Wallet + S7SH Store ================= */
+// Telegram Stars successful_payment is authoritative and must always be
+// credited, even if stale legacy point-flow state exists for this user.
+if (isset($update->message->successful_payment)) {
+    $db->commit();
+    $payment = $update->message->successful_payment;
+    $payerId = (int) ($from_id ?? 0);
+    $replyChatId = (int) ($chat_id ?? $payerId);
+    $lang = $payerId > 0 ? getUserLanguage($rshq, $payerId) : (defined('USER_LANG') ? USER_LANG : 'ar');
+    $ownerId = defined('OWNER_ID') ? (int) OWNER_ID : 0;
+    $verifiedStarsPayment = function_exists('wallet_stars_validate_successful_payment')
+        ? wallet_stars_validate_successful_payment($payment, $payerId)
+        : null;
+    if ($verifiedStarsPayment === null || $replyChatId !== $payerId) {
+        error_log('Rejected Telegram Stars successful_payment update: payload validation or chat mismatch.');
+        if ($replyChatId > 0) {
+            bot('sendMessage', ['chat_id' => $replyChatId, 'text' => t('stars_invalid_payment', [], $lang)]);
+        }
+        if ($ownerId > 0 && $ownerId !== $replyChatId) {
+            bot('sendMessage', [
+                'chat_id' => $ownerId,
+                'text' => "⚠️ تم رفض إشعار Telegram Stars غير مطابق. المستخدم: {$payerId}",
+            ]);
+        }
+        exit;
+    }
+    try {
+        $starsResult = wallet_credit_telegram_stars_payment($db, $payment, $payerId, $ownerId);
+        $targetUserId = (int) $starsResult['target_user_id'];
+        if (isset($rshq['wallet_flow'][$targetUserId]) && is_array($rshq['wallet_flow'][$targetUserId])) {
+            unset($rshq['wallet_flow'][$targetUserId]);
+            SETJSON($rshq);
+        }
+        $usdDisplay = sprintf('%.2f', $starsResult['usd_cents'] / 100);
+        bot('sendMessage', [
+            'chat_id' => $replyChatId,
+            'text' => t('stars_success', ['stars' => $starsResult['stars'], 'usd' => $usdDisplay], $lang),
+            'parse_mode' => 'HTML',
+        ]);
+        if ($ownerId > 0 && $ownerId !== $targetUserId && empty($starsResult['duplicate'])) {
+            bot('sendMessage', [
+                'chat_id' => $ownerId,
+                'text' => "⭐ دفع Telegram Stars: {$starsResult['stars']} نجمة (≈ {$usdDisplay} USD) — مستخدم {$targetUserId} — طلب شحن #{$starsResult['deposit_id']} (معتمد تلقائياً).",
+            ]);
+        }
+    } catch (Throwable $e) {
+        error_log('Stars payment credit failed: ' . $e->getMessage());
+        bot('sendMessage', ['chat_id' => $replyChatId, 'text' => t('stars_error', [], $lang)]);
+        if ($ownerId > 0 && $ownerId !== $replyChatId) {
+            bot('sendMessage', [
+                'chat_id' => $ownerId,
+                'text' => "⚠️ فشل اعتماد دفع Telegram Stars (مستخدم {$payerId}): " . $e->getMessage(),
+            ]);
+        }
+    }
+    exit;
+}
 // Legacy Stars/AsiaCell top-ups credit points and are disabled during USD migration.
 if ($data !== null && in_array((string) $data, ['stars_charge_user', 'asia_charge_user'], true)) {
     $db->commit();
@@ -531,7 +587,7 @@ if (isset($update->pre_checkout_query)) {
     bot('answerPreCheckoutQuery', [
         'pre_checkout_query_id' => $query->id ?? '',
         'ok' => $validStarsCheckout,
-        ...(!$validStarsCheckout ? ['error_message' => 'بيانات فاتورة النجوم غير مطابقة أو انتهت صلاحيتها. أعد إنشاء طلب الشحن من القائمة.'] : []),
+        ...(!$validStarsCheckout ? ['error_message' => t('stars_precheckout_error', [], defined('USER_LANG') ? USER_LANG : 'ar')] : []),
     ]);
     exit;
 }
@@ -5300,147 +5356,6 @@ if($data == "buy") {
         ])
     ]);
 }
-
-if($data == "stars_charge_user"){
-    $status = $rshq['stars_settings']['status'] ?? 'on';
-    if($status == "off"){
-        bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>"❌ *نظام الشحن بالنجوم مغلق حالياً من قبل الإدارة.*",'parse_mode'=>'markdown','reply_markup'=>json_encode(['inline_keyboard'=>[[['text'=>"رجوع ⬅️",'callback_data'=>"buy"]]]])]);
-        exit;
-    }
-    
-    
-    $min_stars = $rshq['stars_settings']['min'] ?? 1;
-    $max_stars = $rshq['stars_settings']['max'] ?? 1000;
-    $points_per_star = $rshq['stars_settings']['points_per_star'] ?? 10;
-    
-    bot('EditMessageText',[
-        'chat_id'=>$chat_id,
-        'message_id'=>$message_id,
-        'text'=>"⭐ *الشحن عبر نجوم تيليجرام*\n\n💰 سعر النجمة: `$points_per_star` $currency_name\n🔽 الحد الأدنى للشراء: `$min_stars` نجمة\n🔼 الحد الأقصى للشراء: `$max_stars` نجمة\n\n📌 *أرسل الآن عدد ( النجوم ) التي تريد شراءها بالأرقام:*",
-        'parse_mode'=>'markdown',
-        'reply_markup'=>json_encode(['inline_keyboard'=>[[['text'=>"إلغاء ورجوع ⬅️",'callback_data'=>"buy"]]]])
-    ]);
-    $rshq['stars_step'][$from_id] = "waiting_stars_amount";
-    SETJSON($rshq);
-    exit;
-}
-
-if($text && ($rshq['stars_step'][$from_id] ?? '') == "waiting_stars_amount" && is_numeric($text)){
-    $stars_needed = (int)$text; 
-    
-
-    $min_stars = $rshq['stars_settings']['min'] ?? 1;
-    $max_stars = $rshq['stars_settings']['max'] ?? 1000;
-    $points_per_star = $rshq['stars_settings']['points_per_star'] ?? 10;
-    
-    if($stars_needed < $min_stars || $stars_needed > $max_stars){
-        bot('sendMessage',[
-            'chat_id'=>$chat_id,
-            'text'=>"⚠️ *عذراً، الكمية غير مقبولة!*\n\nالكمية يجب أن تكون بين `$min_stars` و `$max_stars` نجمة.\nيرجى إرسال كمية صحيحة:",
-            'parse_mode'=>'markdown',
-            'reply_markup'=>json_encode(['inline_keyboard'=>[[['text'=>"إلغاء ورجوع ⬅️",'callback_data'=>"buy"]]]])
-        ]);
-        exit;
-    }
-    
-    
-    $points_earned = $stars_needed * $points_per_star;
-    
-    if(!isset($rshq['stars_stats'])) $rshq['stars_stats'] = ['attempts'=>0, 'users_attempted'=>[], 'completed'=>0, 'users_completed'=>[], 'total_stars'=>0];
-    $rshq['stars_stats']['attempts']++;
-    if(!in_array($from_id, $rshq['stars_stats']['users_attempted'])) $rshq['stars_stats']['users_attempted'][] = $from_id;
-    
-    $rshq['stars_step'][$from_id] = null;
-    SETJSON($rshq);
-    
-    
-    $invoice_desc = "🛍 تفاصيل عملية الشحن:\n\n"
-                  . "💎 الرصيد المكتسب: $points_earned $currency_name\n"
-                  . "⭐ التكلفة الإجمالية: $stars_needed نجمة\n"
-                  . "📊 معدل التحويل: 1 نجمة = $points_per_star $currency_name\n\n"
-                  . "👇 اضغط على زر الدفع بالأسفل لإتمام العملية.";
-    
-    bot('sendInvoice',[
-        'chat_id'=>$chat_id,
-        'title'=>"شحن رصيد 🚀",
-        'description'=>$invoice_desc,
-        'payload'=>"stars_payment|$points_earned|$stars_needed",
-        'provider_token'=>"",
-        'currency'=>"XTR",
-        'prices'=>json_encode([['label'=>"دفع $stars_needed نجمة ⭐",'amount'=>$stars_needed]]),
-        'start_parameter'=>"stars_pay"
-    ]);
-    exit;
-}
-
-if (isset($update->message->successful_payment)) {
-    $payment = $update->message->successful_payment;
-    $verifiedStarsPayment = function_exists('wallet_stars_validate_successful_payment')
-        ? wallet_stars_validate_successful_payment($payment, (int) $from_id)
-        : null;
-    if ($verifiedStarsPayment === null || (int) $chat_id !== (int) $from_id) {
-        bot('sendMessage', [
-            'chat_id' => $chat_id,
-            'text' => '⚠️ بيانات دفع Telegram Stars غير مطابقة. لم تتم إضافة أي رصيد؛ تواصل مع الإدارة.'
-        ]);
-        bot('sendMessage', [
-            'chat_id' => $joo,
-            'text' => "⚠️ تم رفض إشعار Stars غير مطابق. المستخدم: {$from_id}"
-        ]);
-        exit;
-    }
-
-    $stars = (int) $verifiedStarsPayment['stars'];
-    $targetUserId = (int) $verifiedStarsPayment['user_id'];
-    $chargeId = (string) $verifiedStarsPayment['charge_id'];
-    // 100 Stars = $1.00. Use Telegram's unique charge ID for idempotency.
-    $amountCents = $stars;
-    try {
-        if (!isset($db) || !($db instanceof mysqli)) {
-            throw new RuntimeException('قاعدة البيانات غير متاحة.');
-        }
-        wallet_bootstrap($db);
-        $nonce = substr(hash('sha256', 'telegram-stars-charge:' . $chargeId), 0, 32);
-        $depositId = wallet_create_deposit(
-            $db,
-            $targetUserId,
-            $amountCents,
-            'telegram_stars',
-            $chargeId,
-            'telegram-stars:' . $chargeId,
-            'wallet-deposit:' . $targetUserId . ':' . $nonce,
-            $amountCents,
-            true,
-            true
-        );
-        // Telegram's successful_payment is authoritative; approve exactly once.
-        $credit = wallet_approve_deposit($db, $depositId, (int) ($joo ?? $targetUserId));
-        unset($rshq['wallet_flow'][$targetUserId]);
-        SETJSON($rshq);
-        $usdDisplay = sprintf('%.2f', $amountCents / 100);
-        bot('sendMessage', [
-            'chat_id' => $chat_id,
-            'text' => t('stars_success', ['stars' => $stars, 'usd' => $usdDisplay], defined('USER_LANG') ? USER_LANG : 'ar'),
-            'parse_mode' => 'HTML',
-        ]);
-        bot('sendMessage', [
-            'chat_id' => $joo,
-            'text' => "⭐ دفع Telegram Stars: {$stars} نجمة (≈ {$usdDisplay} USD) — مستخدم {$targetUserId} — طلب شحن #{$depositId}."
-        ]);
-    } catch (Throwable $e) {
-        error_log('Stars payment credit failed: ' . $e->getMessage());
-        bot('sendMessage', [
-            'chat_id' => $chat_id,
-            'text' => t('stars_error', [], defined('USER_LANG') ? USER_LANG : 'ar')
-        ]);
-        bot('sendMessage', [
-            'chat_id' => $joo,
-            'text' => "⚠️ فشل اعتماد دفع Stars ({$stars} نجمة، مستخدم {$targetUserId}): " . $e->getMessage()
-        ]);
-    }
-    exit;
-}
-
 
 // Retire the legacy AsiaCell-to-points payment flow during USD migration.
 // This guard also cancels users who were midway through an old OTP/payment session.

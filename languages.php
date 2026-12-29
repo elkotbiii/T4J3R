@@ -261,7 +261,7 @@ function localizeBotText(string $text, ?string $language = null): string
         "🛒 الخدمات" => "🛒 Services",
         "⚙️ الإعدادات" => "⚙️ Settings",
         "👛 مبلغ مخصص" => "👛 Custom Amount",
-        "⭐ الدفع عبر النجوم" => "⭐ Pay with Stars",
+        "⭐ شحن عبر نجوم Telegram" => "⭐ Top up via Telegram Stars",
         "🔄 تحديث طلبات الشحن المعلّقة" => "🔄 Refresh Pending Deposits",
         "💳 *مرحباً بك في قسم الشحن التلقائي*" => "💳 *Welcome to Automatic Top-up Settings*",
         "اختر وسيلة الدفع التي تريد إدارتها من الأسفل:" => "Choose the payment method you want to manage below:",
@@ -856,13 +856,18 @@ function loadAllLanguages(): array
             'help_text' => 'للحصول على المساعدة، تواصل مع الإدارة عبر البوت.',
 
             // ===== Telegram Stars =====
-            'stars_title' => '⭐ <b>شحن عبر نجوم Telegram</b>\n\n100 نجمة = 1 دولار أمريكي.\nأرسل عدد النجوم التي تريد شراؤها.',
-            'stars_enter_amount' => 'أرسل عدد النجوم (مثال: 100 تعني 1 دولار).',
-            'stars_invalid' => 'أرسل عدد نجوم صحيحاً (مثال: 100). الحد الأدنى 100 نجمة.',
-            'stars_created' => '✅ تم إنشاء طلب الدفع عبر نجوم Telegram.\nعدد النجوم: <b>{stars}</b>\nالمبلغ: <b>{usd} USD</b>\nاضغط زر الدفع أدناه لإكمال الشراء.',
-            'stars_payment_btn' => '⭐ الدفع عبر نجوم Telegram',
-            'stars_success' => '✅ تم شحن محفظتك بنجاح عبر {stars} نجمة!\nالمبلغ المضاف: <b>{usd} USD</b>\nتمت إضافة الرصيد إلى محفظتك.',
+            'stars_title' => '⭐ <b>شحن عبر نجوم Telegram</b>\n\n150 نجمة = 1 دولار أمريكي.\nأرسل عدد النجوم التي تريد شراؤها (الحد الأدنى 150 نجمة).',
+            'stars_enter_amount' => 'أرسل عدد النجوم (مثال: 150 تعني 1 دولار، و300 تعني 2 دولار).',
+            'stars_invalid' => 'أرسل عدد نجوم صحيحاً. الحد الأدنى 150 نجمة (150 نجمة = 1 دولار) والحد الأقصى 150,000,000 نجمة.',
+            'stars_invoice_title' => 'شحن محفظة الدولار',
+            'stars_invoice_desc' => 'شراء {stars} نجمة Telegram مقابل {usd} USD (150 نجمة = 1 دولار).',
+            'stars_invoice_label' => 'نجوم Telegram ({stars})',
+            'stars_created' => '✅ تم إنشاء طلب الدفع عبر نجوم Telegram.\nعدد النجوم: <b>{stars}</b>\nالمبلغ: <b>{usd} USD</b>\nاضغط زر الدفع في رسالة الفاتورة لإكمال الشراء، وسيُضاف الرصيد تلقائياً.',
+            'stars_payment_btn' => '⭐ شحن عبر نجوم Telegram',
+            'stars_success' => '✅ تم شراء {stars} نجمة بنجاح!\nالمبلغ المضاف: <b>{usd} USD</b>\nتمت إضافة الرصيد إلى محفظتك تلقائياً.',
             'stars_error' => '⚠️ حدث خطأ أثناء معالجة الدفع. لم يتم إضافة أي رصيد.',
+            'stars_invalid_payment' => '⚠️ بيانات دفع Telegram Stars غير مطابقة. لم تتم إضافة أي رصيد؛ تواصل مع الإدارة.',
+            'stars_precheckout_error' => 'بيانات فاتورة النجوم غير مطابقة أو انتهت صلاحيتها. أعد إنشاء طلب الشحن من القائمة.',
         ],
 
         'en' => [
@@ -953,13 +958,18 @@ function loadAllLanguages(): array
             'help_text' => 'For support, contact the admin via the bot.',
 
             // ===== Telegram Stars =====
-            'stars_title' => '⭐ <b>Top up via Telegram Stars</b>\n\n100 Stars = 1 USD.\nEnter the number of Stars you want to purchase.',
-            'stars_enter_amount' => 'Enter number of Stars (example: 100 = $1).',
-            'stars_invalid' => 'Enter a valid Stars count (example: 100). Minimum 100 Stars.',
-            'stars_created' => '✅ Telegram Stars payment request created.\nStars: <b>{stars}</b>\nAmount: <b>{usd} USD</b>\nPress the payment button below to complete the purchase.',
-            'stars_payment_btn' => '⭐ Pay via Telegram Stars',
-            'stars_success' => '✅ Your wallet was topped up with {stars} Stars!\nAmount added: <b>{usd} USD</b>\nThe balance has been added to your wallet.',
+            'stars_title' => '⭐ <b>Top up via Telegram Stars</b>\n\n150 Stars = 1 USD.\nEnter the number of Stars you want to purchase (minimum 150 Stars).',
+            'stars_enter_amount' => 'Enter number of Stars (example: 150 = $1, 300 = $2).',
+            'stars_invalid' => 'Enter a valid Stars count. Minimum 150 Stars (150 Stars = 1 USD), maximum 150,000,000 Stars.',
+            'stars_invoice_title' => 'USD Wallet Top-up',
+            'stars_invoice_desc' => 'Purchase {stars} Telegram Stars for {usd} USD (150 Stars = 1 USD).',
+            'stars_invoice_label' => 'Telegram Stars ({stars})',
+            'stars_created' => '✅ Telegram Stars payment request created.\nStars: <b>{stars}</b>\nAmount: <b>{usd} USD</b>\nPress the payment button in the invoice message to complete the purchase; balance is credited automatically.',
+            'stars_payment_btn' => '⭐ Top up via Telegram Stars',
+            'stars_success' => '✅ Purchased {stars} Stars successfully!\nAmount added: <b>{usd} USD</b>\nBalance was credited to your wallet automatically.',
             'stars_error' => '⚠️ An error occurred while processing payment. No balance was added.',
+            'stars_invalid_payment' => '⚠️ Telegram Stars payment details did not match. No balance was added; contact support.',
+            'stars_precheckout_error' => 'Telegram Stars invoice details do not match or have expired. Create a new top-up request from the menu.',
         ],
     ];
 }

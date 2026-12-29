@@ -10,6 +10,19 @@
 require_once __DIR__ . '/binance_pay.php';
 require_once __DIR__ . '/tron_usdt.php';
 
+// Telegram Stars conversion: 150 Stars = 1 USD. Keep amounts in integer cents.
+const WALLET_STARS_PER_USD = 150;
+const WALLET_STARS_MAX = 150000000; // 150,000,000 Stars = 1,000,000 USD
+
+function wallet_stars_to_usd_cents(int $stars): int
+{
+    if ($stars < WALLET_STARS_PER_USD || $stars > WALLET_STARS_MAX) {
+        throw new InvalidArgumentException('عدد النجوم غير صالح: يجب أن يكون بين 150 و150,000,000 نجمة.');
+    }
+    // Floor so the wallet never credits more USD than the Stars paid for.
+    return intdiv($stars * 100, WALLET_STARS_PER_USD);
+}
+
 /**
  * Compatibility gate for legacy point-only callback routes.
  * Keep the existing Telegram keyboard layout intact, but prevent stale buttons
@@ -1446,7 +1459,7 @@ function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
         $rows[] = [['text' => '💳 CIB / SATIM', 'callback_data' => 'w|method|chargily_cib']];
     }
     $rows[] = [['text' => '🏦 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
-    $rows[] = [['text' => '⭐ الدفع عبر النجوم', 'callback_data' => 'w|stars']];
+    $rows[] = [['text' => '⭐ شحن عبر نجوم Telegram', 'callback_data' => 'w|stars']];
     $rows[] = [['text' => '🔙 القائمة الرئيسية', 'callback_data' => 'tobot']];
 
     bot('sendMessage', [
@@ -1620,7 +1633,7 @@ function wallet_stars_parse_payload(string $payload): ?array
     }
     $stars = (int) $matches[1];
     $userId = (int) $matches[2];
-    if ($stars < 100 || $userId <= 0) return null;
+    if ($stars < WALLET_STARS_PER_USD || $stars > WALLET_STARS_MAX || $userId <= 0) return null;
     return ['stars' => $stars, 'user_id' => $userId, 'nonce' => $matches[3]];
 }
 
@@ -1649,6 +1662,47 @@ function wallet_stars_validate_successful_payment($payment, int $payerUserId): ?
     }
     $invoice['charge_id'] = $chargeId;
     return $invoice;
+}
+
+/**
+ * Credit a verified Telegram Stars payment exactly once via the USD ledger.
+ * The Telegram payment charge ID makes retries idempotent.
+ */
+function wallet_credit_telegram_stars_payment(mysqli $db, $payment, int $payerUserId, int $ownerId = 0): array
+{
+    $verified = wallet_stars_validate_successful_payment($payment, $payerUserId);
+    if ($verified === null) {
+        throw new InvalidArgumentException('بيانات دفع Telegram Stars غير صالحة أو غير مطابقة.');
+    }
+    $stars = (int) $verified['stars'];
+    $targetUserId = (int) $verified['user_id'];
+    $chargeId = (string) $verified['charge_id'];
+    $amountCents = wallet_stars_to_usd_cents($stars);
+    $actorId = $ownerId > 0 ? $ownerId : $targetUserId;
+    $nonce = substr(hash('sha256', 'telegram-stars-charge:' . $chargeId), 0, 32);
+    $depositId = wallet_create_deposit(
+        $db,
+        $targetUserId,
+        $amountCents,
+        'telegram_stars',
+        $chargeId,
+        'telegram-stars:' . $chargeId,
+        'wallet-deposit:' . $targetUserId . ':' . $nonce,
+        $amountCents,
+        true,
+        true
+    );
+    // Telegram's successful_payment is authoritative; approve exactly once.
+    $credit = wallet_approve_deposit($db, $depositId, $actorId);
+    return [
+        'ok' => true,
+        'duplicate' => (bool) ($credit['duplicate'] ?? false),
+        'deposit_id' => $depositId,
+        'target_user_id' => $targetUserId,
+        'stars' => $stars,
+        'usd_cents' => $amountCents,
+        'balance_cents' => (int) ($credit['balance_cents'] ?? 0),
+    ];
 }
 
 function wallet_binance_is_configured(): bool
@@ -2287,11 +2341,11 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             return true;
         }
         $stars = (int) $digits;
-        if ($stars < 100) {
+        if ($stars < WALLET_STARS_PER_USD || $stars > WALLET_STARS_MAX) {
             bot('sendMessage', ['chat_id' => $chatId, 'text' => t('stars_invalid', [], $lang)]);
             return true;
         }
-        $usdCents = (int) round(($stars / 100) * 100); // 100 stars = 100 cents = $1
+        $usdCents = wallet_stars_to_usd_cents($stars); // 150 stars = 100 cents = $1
         $flow = $rshq['wallet_flow'][$userId] ?? [];
         $nonce = strtolower((string) ($flow['nonce'] ?? ''));
         if (!preg_match('/^[a-f0-9]{32}$/D', $nonce)) {
@@ -2308,16 +2362,23 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $invoicePayload = 'stars_payment|' . $stars . '|' . (int) $userId . '|' . $nonce;
         // Telegram verifies the XTR invoice before the wallet is credited.
         try {
+            $invoiceTitle = t('stars_invoice_title', [], $lang);
+            $invoiceDescription = t('stars_invoice_desc', ['stars' => $stars, 'usd' => $usdDisplay], $lang);
+            $invoiceLabel = t('stars_invoice_label', ['stars' => $stars], $lang);
             $result = bot('sendInvoice', [
                 'chat_id' => $chatId,
-                'title' => 'شحن محفظة الدولار',
-                'description' => 'شحن ' . $usdDisplay . ' USD عبر Telegram Stars',
+                'title' => $invoiceTitle,
+                'description' => $invoiceDescription,
                 'payload' => $invoicePayload,
                 'provider_token' => '',
                 'currency' => 'XTR',
-                'prices' => [['label' => 'شحن محفظة الدولار', 'amount' => $stars]],
+                'prices' => json_encode(
+                    [['label' => $invoiceLabel, 'amount' => $stars]],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                ),
             ]);
-            if (isset($result['ok']) && $result['ok'] === true) {
+            $invoiceAccepted = (is_object($result) && ($result->ok ?? false) === true) || $result === true;
+            if ($invoiceAccepted) {
                 bot('sendMessage', [
                     'chat_id' => $chatId,
                     'text' => t('stars_created', ['stars' => $stars, 'usd' => $usdDisplay], $lang),
