@@ -78,6 +78,43 @@ function fox_country_iso2(array $v): string {
     return preg_match('/^[A-Z]{2}$/', $code) ? $code : '';
 }
 function fox_country_display_name(array $v): string {
+    $language = $GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar');
+    if ($language === 'en') {
+        foreach (['country_name_en', 'name_en', 'english_name', 'en_name', 'name', 'country_name'] as $key) {
+            if (isset($v[$key]) && is_string($v[$key])) {
+                $candidate = trim($v[$key]);
+                if ($candidate !== '' && !preg_match('/^[a-z]{2}$/i', $candidate)
+                    && preg_match('/^[\\x00-\\x7F]+$/', $candidate)) {
+                    return $candidate;
+                }
+            }
+        }
+        $iso = fox_country_iso2($v);
+        if ($iso !== '' && class_exists('Locale')) {
+            $localized = Locale::getDisplayRegion('-' . $iso, 'en');
+            if (is_string($localized) && $localized !== '' && $localized !== $iso) return $localized;
+        }
+        static $en = [
+            'AE'=>'United Arab Emirates','AF'=>'Afghanistan','AR'=>'Argentina','AU'=>'Australia',
+            'BD'=>'Bangladesh','BE'=>'Belgium','BR'=>'Brazil','CA'=>'Canada','CH'=>'Switzerland',
+            'CL'=>'Chile','CN'=>'China','CO'=>'Colombia','DE'=>'Germany','DK'=>'Denmark',
+            'DZ'=>'Algeria','EG'=>'Egypt','ES'=>'Spain','FR'=>'France','GB'=>'United Kingdom',
+            'GH'=>'Ghana','GR'=>'Greece','HK'=>'Hong Kong','ID'=>'Indonesia','IN'=>'India',
+            'IQ'=>'Iraq','IR'=>'Iran','IT'=>'Italy','JO'=>'Jordan','JP'=>'Japan','KE'=>'Kenya',
+            'KR'=>'South Korea','KW'=>'Kuwait','LB'=>'Lebanon','LY'=>'Libya','MA'=>'Morocco',
+            'MX'=>'Mexico','MY'=>'Malaysia','NG'=>'Nigeria','NL'=>'Netherlands','NO'=>'Norway',
+            'NZ'=>'New Zealand','OM'=>'Oman','PK'=>'Pakistan','PH'=>'Philippines','PL'=>'Poland',
+            'PT'=>'Portugal','QA'=>'Qatar','RU'=>'Russia','SA'=>'Saudi Arabia','SE'=>'Sweden',
+            'SG'=>'Singapore','TH'=>'Thailand','TN'=>'Tunisia','TR'=>'Türkiye','TW'=>'Taiwan',
+            'UA'=>'Ukraine','US'=>'United States','VN'=>'Vietnam','YE'=>'Yemen','ZA'=>'South Africa'
+        ];
+        if ($iso !== '' && isset($en[$iso])) return $en[$iso];
+        $rawName = trim(fox_name($v));
+        if ($rawName !== '' && preg_match('/^[\\x00-\\x7F]+$/', $rawName)
+            && !preg_match('/^[a-z]{2}$/i', $rawName)) return $rawName;
+        return $iso !== '' ? 'Country (' . $iso . ')' : 'Unknown country';
+    }
+
     static $ar = [
         'AD'=>'أندورا',
         'AE'=>'الإمارات العربية المتحدة',
