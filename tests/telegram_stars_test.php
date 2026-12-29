@@ -65,9 +65,15 @@ try {
     $handled = wallet_message($db, $rshq, (object) ['text' => '150'], $userA, $userA);
     $check($handled === true, 'Stars amount message is handled');
     $calls = $GLOBALS['stars_test_bot_calls'];
-    $check(count($calls) === 2 && $calls[0][0] === 'sendInvoice' && $calls[1][0] === 'sendMessage',
-        'Stars amount sends invoice then confirmation');
+    $check(count($calls) === 1 && $calls[0][0] === 'sendInvoice',
+        'Stars amount sends a single invoice message without a separate confirmation');
     $invoice = $calls[0][1];
+    $invoiceKeyboard = json_decode((string) ($invoice['reply_markup'] ?? ''), true);
+    $check(is_array($invoiceKeyboard)
+        && ($invoiceKeyboard['inline_keyboard'][0][0]['pay'] ?? false) === true
+        && str_contains((string) ($invoiceKeyboard['inline_keyboard'][0][0]['text'] ?? ''), '150')
+        && ($invoiceKeyboard['inline_keyboard'][1][0]['callback_data'] ?? '') === 'w|cancel',
+        'Stars invoice contains Pay first and Cancel directly beneath it in the same message');
     $check(($invoice['currency'] ?? '') === 'XTR' && ($invoice['provider_token'] ?? null) === '',
         'Stars invoice is XTR with an empty provider token');
     $check(($invoice['title'] ?? '') === 'شحن محفظة الدولار', 'Arabic Stars invoice title is localized');
@@ -83,7 +89,7 @@ try {
     $flow = $rshq['wallet_flow'][$userA] ?? null;
     $check(is_array($flow) && $flow['step'] === 'stars_invoice' && $flow['stars'] === 150 && $flow['actual_cents'] === 100,
         'Stars flow records stars_invoice and $1.00 conversion');
-    $check(str_contains((string) ($calls[1][1]['text'] ?? ''), '150'), 'Stars confirmation mentions 150 Stars');
+    $check(!isset($calls[1]), 'Stars flow does not send a second payment-created message');
 
     // Reject below-minimum and above-maximum amounts without sending an invoice.
     foreach (['149', '150000001'] as $badAmount) {
