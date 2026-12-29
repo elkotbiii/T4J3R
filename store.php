@@ -2281,7 +2281,6 @@ function store_show_orders(mysqli $db, array $rshq, $chat_id, $message_id, int $
         $lines[] = $line;
     }
     $lines[] = '';
-    $lines[] = '🔄 تُحدَّث حالات الطلبات تلقائيًا من المزود عند فتح هذه الصفحة.';
     $rows = [];
     $nav = [];
     if ($page > 0) {
