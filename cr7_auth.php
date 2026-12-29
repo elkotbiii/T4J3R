@@ -48,7 +48,14 @@ function cr7_auth_normalize_phone(string $phone): ?string
 {
     $phone=preg_replace('/[^\d+]/','',trim($phone));
     if(strpos($phone,'00')===0)$phone='+'.substr($phone,2);
-    if(strpos($phone,'+')!==0 && preg_match('/^0\d{8,10}$/',$phone))$phone='+213'.ltrim($phone,'0');
+    if(strpos($phone,'+')!==0) {
+        if(preg_match('/^0\d{8,10}$/',$phone)) {
+            $phone='+213'.ltrim($phone,'0');
+        } elseif(preg_match('/^213\d{9}$/',$phone)) {
+            // Some Telegram clients provide the Algerian country code without '+'.
+            $phone='+'.$phone;
+        }
+    }
     return preg_match('/^\+[1-9]\d{7,14}$/',$phone)?$phone:null;
 }
 function cr7_auth_mask_email(string $email): string
@@ -238,7 +245,19 @@ function cr7_auth_handle_message(mysqli $db,$message,int $chat,int $id,array $pe
         ],JSON_UNESCAPED_SLASHES));
         bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;
       }
-      $phone=cr7_auth_normalize_phone((string)($contact->phone_number??''));if($phone===null){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;}
+      $phone=cr7_auth_normalize_phone((string)($contact->phone_number??''));
+      if($phone===null){
+        // Log only shape/validation metadata; never log the phone number itself.
+        error_log('CR7 auth contact rejected: '.json_encode([
+          'step'=>$step,
+          'sender_id'=>$id,
+          'message_has_contact'=>is_object($contact),
+          'contact_user_id'=>$contactUserId,
+          'contact_phone_present'=>$contactPhonePresent,
+          'phone_format_valid'=>false,
+        ],JSON_UNESCAPED_SLASHES));
+        bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;
+      }
       if($step==='register_phone'){
         if(cr7_auth_phone_exists($db,$phone)){cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_used'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_welcome($chat);return;}
         $first=(string)$pending['first_name'];$last=(string)$pending['last_name'];$email=(string)$pending['email'];
