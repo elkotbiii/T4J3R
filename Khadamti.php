@@ -4803,6 +4803,16 @@ $message = str_replace("{user_id}", $from_id, $message);
 $message = str_replace("{first_name}", $name, $message);
 $message = str_replace("{username}", $user, $message);
 
+// Migrate a previously saved CR7 welcome template to the quoted account block.
+if (strpos($message, '<blockquote>👤 <b>معلومات الحساب</b>') === false) {
+    $message = preg_replace(
+        '/(👤 <b>معلومات الحساب<\/b>)(.*?)(?=\\n\\nاختر من القائمة)/s',
+        '<blockquote>$1$2</blockquote>',
+        $message,
+        1
+    );
+}
+
 $message = preg_replace('/\*\*(.*?)\*\*/s', '<b>$1</b>', $message);
 $message = preg_replace('/!!(.*?)!!/s', '<b>$1</b>', $message);
 
