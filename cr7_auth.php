@@ -245,7 +245,19 @@ function cr7_auth_handle_message(mysqli $db,$message,int $chat,int $id,array $pe
         ],JSON_UNESCAPED_SLASHES));
         bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;
       }
-      $phone=cr7_auth_normalize_phone((string)($contact->phone_number??''));if($phone===null){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;}
+      $phone=cr7_auth_normalize_phone((string)($contact->phone_number??''));
+      if($phone===null){
+        // Log only shape/validation metadata; never log the phone number itself.
+        error_log('CR7 auth contact rejected: '.json_encode([
+          'step'=>$step,
+          'sender_id'=>$id,
+          'message_has_contact'=>is_object($contact),
+          'contact_user_id'=>$contactUserId,
+          'contact_phone_present'=>$contactPhonePresent,
+          'phone_format_valid'=>false,
+        ],JSON_UNESCAPED_SLASHES));
+        bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;
+      }
       if($step==='register_phone'){
         if(cr7_auth_phone_exists($db,$phone)){cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_used'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_welcome($chat);return;}
         $first=(string)$pending['first_name'];$last=(string)$pending['last_name'];$email=(string)$pending['email'];
