@@ -434,7 +434,7 @@ function loadAllLanguages(): array
             'lang_selected' => '✅ تم اختيار اللغة: {language}',
 
             // ===== القائمة الرئيسية =====
-            'main_title' => '🤖 مرحباً بك في بوت Kilwa Talabatuna\n\nاختر من الخيارات أدناه:',
+            'main_title' => '🤖 مرحباً بك في CR7 STORE\n\nاختر من القائمة بالأسفل:',
             'btn_wallet' => '💰 محفظة الدولار',
             'btn_services' => '🛒 الخدمات',
             'btn_orders' => '📦 طلباتي',
@@ -507,7 +507,7 @@ function loadAllLanguages(): array
             // ===== لوحة الإدارة (تبقى بالعربية دائمًا) =====
             'admin_title' => '⚙️ <b>Admin Panel</b>\n\nManage the USD wallet and orders.',
             'admin_btn_toggle_methods' => '🔄 إدارة وسائل الدفع',
-            'admin_btn_review_deposits' => '📋 Review Deposit Requests',
+            'admin_btn_review_deposits' => '📋 مراجعة طلبات الشحن',
             'admin_btn_back' => '🔙 Back',
 
             // ===== شريط المساعدة =====
@@ -601,10 +601,10 @@ function loadAllLanguages(): array
             'admin_notify_new_deposit' => '🔔 New deposit request #{id}\nUser: {user}\nAmount: {amount}\nMethod: {method}\nReference: {ref}',
 
             // ===== لوحة الإدارة (تبقى بالعربية دائمًا) =====
-            'admin_title' => '⚙️ <b>لوحة الإدارة</b>\n\nإدارة محفظة الدولار والطلبات.',
+            'admin_title' => '⚙️ <b>Admin Panel</b>\n\nManage the USD wallet and orders.',
             'admin_btn_toggle_methods' => '🔄 Manage Payment Methods',
             'admin_btn_review_deposits' => '📋 Review Deposit Requests',
-            'admin_btn_back' => '🔙 العودة',
+            'admin_btn_back' => '🔙 Back',
 
             // ===== شريط المساعدة =====
             'help_text' => 'For support, contact the admin via the bot.',
