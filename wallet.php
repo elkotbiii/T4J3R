@@ -1502,6 +1502,7 @@ function wallet_show_admin(mysqli $db, int $chatId): void
     $methods = wallet_payment_methods($db, false);
     $rows = [];
     foreach ($methods as $method) {
+        if ((string) $method['method_key'] === 'telegram_stars') continue;
         $state = ((int) $method['enabled'] === 1 && $method['account_info'] !== '') ? '🟢 مفعّلة' : '⚪ معطّلة';
         $rows[] = [[
             'text' => $state . ' · ' . $method['label'],
