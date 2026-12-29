@@ -375,11 +375,13 @@ if(isset($update->callback_query)){
 // ===== نظام اللغات المتعددة =====
 // تُحدد اللغة بعد قراءة هوية صاحب callback_query أيضاً.
 $userLang = getUserLanguage($rshq, (int) $from_id);
+$GLOBALS['ACTIVE_USER_LANG'] = $userLang;
 define('USER_LANG', $userLang);
 define('USER_LANG_RTL', isset($SUPPORTED_LANGUAGES[$userLang]['rtl']) && $SUPPORTED_LANGUAGES[$userLang]['rtl'] === true);
 if (!function_exists('__')) {
     function __($key, array $params = []) {
-        return t($key, $params, USER_LANG);
+        $activeLanguage = $GLOBALS['ACTIVE_USER_LANG'] ?? USER_LANG;
+        return t($key, $params, $activeLanguage);
     }
 }
 
@@ -547,6 +549,7 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
     }
     if ($langAction === 'set' && isset($SUPPORTED_LANGUAGES[$targetLang])) {
         setUserLanguage($rshq, (int) $from_id, $targetLang);
+        $GLOBALS['ACTIVE_USER_LANG'] = $targetLang;
         SETJSON($rshq);
         // After setting language, send /start to show main menu
         $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
@@ -4789,7 +4792,7 @@ function parse_start_message($message, $coin, $currency_name, $share, $tlby, $fr
 $walletBalanceText = function_exists('wallet_balance') && isset($GLOBALS['db'])
     ? wallet_format_usd(wallet_balance($GLOBALS['db'], (int) $from_id))
     : '$0.00';
-if (defined('USER_LANG') && USER_LANG === 'en') {
+if (($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar')) === 'en') {
     $message = "🛒 <b>Welcome to CR7 STORE</b>\n\n"
         . "<blockquote>Your gateway to digital products — instant delivery, 24/7</blockquote>\n\n"
         . "<blockquote>👤 <b>Account Information</b>\n"
