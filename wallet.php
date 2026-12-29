@@ -2376,16 +2376,21 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                     [['label' => $invoiceLabel, 'amount' => $stars]],
                     JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
                 ),
+                // Telegram requires the Pay button first; the cancel action can
+                // safely sit directly beneath it on the same invoice message.
+                'reply_markup' => json_encode(['inline_keyboard' => [
+                    [[
+                        'text' => t('stars_pay_button', ['stars' => $stars], $lang),
+                        'pay' => true,
+                    ]],
+                    [[
+                        'text' => t('btn_cancel', [], $lang),
+                        'callback_data' => 'w|cancel',
+                    ]],
+                ]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
             $invoiceAccepted = (is_object($result) && ($result->ok ?? false) === true) || $result === true;
-            if ($invoiceAccepted) {
-                bot('sendMessage', [
-                    'chat_id' => $chatId,
-                    'text' => t('stars_created', ['stars' => $stars, 'usd' => $usdDisplay], $lang),
-                    'parse_mode' => 'HTML',
-                    'reply_markup' => json_encode(['inline_keyboard' => [[['text' => t('btn_cancel', [], $lang), 'callback_data' => 'w|cancel']]]]),
-                ]);
-            } else {
+            if (!$invoiceAccepted) {
                 bot('sendMessage', ['chat_id' => $chatId, 'text' => t('stars_error', [], $lang)]);
             }
         } catch (Throwable $e) {
