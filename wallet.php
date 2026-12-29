@@ -304,7 +304,8 @@ function wallet_bootstrap(mysqli $db): void
         ['binance_pay', 'Binance Pay', wallet_env_value('BINANCE_PAY_ID'), wallet_env_value('BINANCE_PAY_INSTRUCTIONS')],
         ['bybit', 'Bybit', wallet_env_value('BYBIT_PAY_ID'), wallet_env_value('BYBIT_PAY_INSTRUCTIONS')],
         ['usdt_trc20', 'USDT TRC20', wallet_env_value('USDT_TRC20_ADDRESS'), wallet_env_value('USDT_TRC20_INSTRUCTIONS')],
-        ['chargily_cib', '💳 CIB / SATIM', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.']
+        ['chargily_cib', '💳 CIB / SATIM', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.', wallet_env_value('CHARGLILY_CIB_INSTRUCTIONS') ?: 'الدفع الإلكتروني باستخدام بطاقة CIB / SATIM عبر رابط الدفع الآمن.'],
+        ['telegram_stars', 'Telegram Stars', 'telegram-stars', 'Telegram Stars verified payment']
     ];
     $seed = $db->prepare("INSERT IGNORE INTO wallet_payment_methods (method_key,label,account_info,instructions,enabled) VALUES (?,?,?,?,?)");
     $refresh = $db->prepare("UPDATE wallet_payment_methods
@@ -1382,8 +1383,7 @@ function wallet_show_home(mysqli $db, int $chatId, int $userId): void
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => t('btn_deposit', [], $lang), 'callback_data' => 'w|deposit']],
-            [['text' => t('stars_payment_btn', [], $lang), 'callback_data' => 'w|stars']],
-            [['text' => t('btn_history', [], $lang), 'callback_data' => 'w|history']],
+            [['text' => '🔙 القائمة الرئيسية', 'callback_data' => 'tobot']],
         ]]),
     ]);
 }
@@ -1426,21 +1426,33 @@ function wallet_show_ccp_support(int $chatId): void
     ]);
 }
 
-function wallet_show_methods(mysqli $db, int $chatId): void
+function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
 {
     $lang = defined('USER_LANG') ? USER_LANG : 'ar';
     $methods = wallet_payment_methods($db, true);
-    $rows = [];
+    $enabled = [];
     foreach ($methods as $method) {
-        $key = (string) $method['method_key'];
-        if ($key !== 'chargily_cib') continue;
+        $enabled[(string) $method['method_key']] = true;
+    }
+
+    $rows = [];
+    if (!empty($enabled['bybit'])) {
+        $rows[] = [['text' => 'Bybit', 'callback_data' => 'w|method|bybit']];
+    }
+    if (!empty($enabled['binance_pay'])) {
+        $rows[] = [['text' => 'Binance Pay', 'callback_data' => 'w|method|binance_pay']];
+    }
+    if (!empty($enabled['chargily_cib']) && chargily_is_configured()) {
         $rows[] = [['text' => '💳 CIB / SATIM', 'callback_data' => 'w|method|chargily_cib']];
     }
     $rows[] = [['text' => '🏦 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
-    $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'w|home']];
+    $rows[] = [['text' => '⭐ الدفع عبر النجوم', 'callback_data' => 'w|stars']];
+    $rows[] = [['text' => '🔙 القائمة الرئيسية', 'callback_data' => 'tobot']];
+
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => t('choose_payment', [], $lang),
+        'text' => "💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>\$" . wallet_format_usd(wallet_balance($db, $userId)) . "</b>\nحدود الشحن: <b>\$0.1 — \$100</b>\n\nاختر طريقة ⬇️",
+        'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => $rows]),
     ]);
 }
@@ -1475,7 +1487,7 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
             ]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
-        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:')) {
+        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
             bot('sendPhoto', [
                 'chat_id' => $adminId,
                 'photo' => $proofId,
@@ -1490,6 +1502,7 @@ function wallet_show_admin(mysqli $db, int $chatId): void
     $methods = wallet_payment_methods($db, false);
     $rows = [];
     foreach ($methods as $method) {
+        if ((string) $method['method_key'] === 'telegram_stars') continue;
         $state = ((int) $method['enabled'] === 1 && $method['account_info'] !== '') ? '🟢 مفعّلة' : '⚪ معطّلة';
         $rows[] = [[
             'text' => $state . ' · ' . $method['label'],
@@ -1590,10 +1603,52 @@ function wallet_show_admin(mysqli $db, int $chatId): void
             ]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
-        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:')) {
+        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
             bot('sendPhoto', ['chat_id' => $chatId, 'photo' => $proofId, 'caption' => 'إثبات طلب #' . (int) $deposit['id']]);
         }
     }
+}
+
+/**
+ * Parse the signed-shape payload used by one Telegram Stars invoice.
+ * The random nonce makes every invoice unique while remaining bound to its payer.
+ */
+function wallet_stars_parse_payload(string $payload): ?array
+{
+    if (!preg_match('/^stars_payment\\|([1-9][0-9]{0,8})\\|([1-9][0-9]{0,19})\\|([a-f0-9]{32})$/D', $payload, $matches)) {
+        return null;
+    }
+    $stars = (int) $matches[1];
+    $userId = (int) $matches[2];
+    if ($stars < 100 || $userId <= 0) return null;
+    return ['stars' => $stars, 'user_id' => $userId, 'nonce' => $matches[3]];
+}
+
+function wallet_stars_validate_precheckout($query): bool
+{
+    if (!is_object($query)) return false;
+    $invoice = wallet_stars_parse_payload((string) ($query->invoice_payload ?? ''));
+    return $invoice !== null
+        && strtoupper((string) ($query->currency ?? '')) === 'XTR'
+        && (int) ($query->total_amount ?? 0) === (int) $invoice['stars']
+        && (int) ($query->from->id ?? 0) === (int) $invoice['user_id'];
+}
+
+function wallet_stars_validate_successful_payment($payment, int $payerUserId): ?array
+{
+    if (!is_object($payment) || $payerUserId <= 0) return null;
+    $invoice = wallet_stars_parse_payload((string) ($payment->invoice_payload ?? ''));
+    $chargeId = trim((string) ($payment->telegram_payment_charge_id ?? ''));
+    if ($invoice === null
+        || strtoupper((string) ($payment->currency ?? '')) !== 'XTR'
+        || (int) ($payment->total_amount ?? 0) !== (int) $invoice['stars']
+        || (int) $invoice['user_id'] !== $payerUserId
+        || $chargeId === ''
+        || strlen($chargeId) > 160) {
+        return null;
+    }
+    $invoice['charge_id'] = $chargeId;
+    return $invoice;
 }
 
 function wallet_binance_is_configured(): bool
@@ -1772,7 +1827,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         return;
     }
     if ($action === 'deposit') {
-        wallet_show_methods($db, $chatId);
+        wallet_show_methods($db, $chatId, $userId);
         return;
     }
     if ($action === 'stars') {
@@ -2160,7 +2215,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         unset($rshq['wallet_flow'][$userId]);
         SETJSON($rshq);
         bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم الرجوع. اختر وسيلة الدفع من المحفظة مجددًا.', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
-        wallet_show_methods($db, $chatId);
+        wallet_show_methods($db, $chatId, $userId);
         return true;
     }
     if ($step === 'chargily_customer_phone') {
@@ -2238,6 +2293,11 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         }
         $usdCents = (int) round(($stars / 100) * 100); // 100 stars = 100 cents = $1
         $flow = $rshq['wallet_flow'][$userId] ?? [];
+        $nonce = strtolower((string) ($flow['nonce'] ?? ''));
+        if (!preg_match('/^[a-f0-9]{32}$/D', $nonce)) {
+            $nonce = bin2hex(random_bytes(16));
+        }
+        $flow['nonce'] = $nonce;
         $flow['stars'] = $stars;
         $flow['actual_cents'] = $usdCents;
         $flow['requested_cents'] = $usdCents;
@@ -2245,16 +2305,17 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         $usdDisplay = sprintf('%.2f', $usdCents / 100);
-        // إنشاء فاتورة نجوم Telegram
+        $invoicePayload = 'stars_payment|' . $stars . '|' . (int) $userId . '|' . $nonce;
+        // Telegram verifies the XTR invoice before the wallet is credited.
         try {
             $result = bot('sendInvoice', [
                 'chat_id' => $chatId,
                 'title' => 'شحن محفظة الدولار',
-                'description' => 'شراء ' . $stars . ' نجمة Telegram',
-                'payload' => 'stars_payment|' . $stars . '|' . (int) $userId,
-                'provider_token' => '', // فارغ لنظام Stars
-                'currency' => 'XTR', // عملة نجوم Telegram
-                'prices' => [['label' => 'نجوم Telegram', 'amount' => $stars]],
+                'description' => 'شحن ' . $usdDisplay . ' USD عبر Telegram Stars',
+                'payload' => $invoicePayload,
+                'provider_token' => '',
+                'currency' => 'XTR',
+                'prices' => [['label' => 'شحن محفظة الدولار', 'amount' => $stars]],
             ]);
             if (isset($result['ok']) && $result['ok'] === true) {
                 bot('sendMessage', [
