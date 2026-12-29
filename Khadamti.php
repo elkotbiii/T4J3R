@@ -4810,25 +4810,32 @@ bot('editmessagetext',[
 
 function cr7_localized_main_keyboard(string $channel, int $orderCount): array
 {
+    // Keep this keyboard identical to the regular /start menu so switching
+    // languages never hides FOX or the language-settings entry.
     return [
-        [['text' => __('btn_market'), 'callback_data' => 'user_market', 'style' => 'success', 'icon_custom_emoji_id' => '5895407084131848348']],
-        [['text' => __('btn_subscriptions'), 'callback_data' => 'canboso_shop', 'style' => 'success']],
         [['text' => __('btn_services'), 'callback_data' => 'service', 'style' => 'success', 'icon_custom_emoji_id' => '5278436402156031854']],
+        [['text' => __('btn_subscriptions'), 'callback_data' => 'canboso_shop', 'style' => 'success']],
+        [
+            ['text' => __('btn_market'), 'callback_data' => 'user_market', 'style' => 'success', 'icon_custom_emoji_id' => '5895407084131848348'],
+            ['text' => __('btn_fox'), 'callback_data' => 'fox|home', 'style' => 'success']
+        ],
         [
             ['text' => __('btn_account'), 'callback_data' => 'acc', 'style' => 'primary', 'icon_custom_emoji_id' => '5231200819986047254'],
-            ['text' => __('btn_referral'), 'callback_data' => 'referral', 'style' => 'primary']
+            ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']
         ],
         [
-            ['text' => __('btn_settings'), 'callback_data' => 'settings', 'style' => 'primary'],
-            ['text' => __('btn_deposit_usd'), 'callback_data' => 'w|deposit', 'style' => 'success']
+            ['text' => __('btn_referral'), 'callback_data' => 'referral', 'style' => 'primary'],
+            ['text' => __('btn_recharge_code'), 'callback_data' => 'hdia', 'style' => 'success']
         ],
-        [['text' => __('btn_recharge_code'), 'callback_data' => 'hdia', 'style' => 'success']],
         [
             ['text' => __('btn_track_order'), 'callback_data' => 'infotlb', 'style' => 'primary', 'icon_custom_emoji_id' => '5231012545799666522'],
             ['text' => __('btn_orders'), 'callback_data' => 'myrders', 'style' => 'primary', 'icon_custom_emoji_id' => '5197269100878907942']
         ],
         [['text' => __('btn_proofs'), 'url' => 'https://t.me/' . $channel, 'style' => 'primary', 'icon_custom_emoji_id' => '5854722989240619332']],
-        [['text' => __('btn_terms'), 'callback_data' => 'termss', 'style' => 'danger', 'icon_custom_emoji_id' => '5334544901428229844']],
+        [
+            ['text' => __('btn_deposit_usd'), 'callback_data' => 'w|deposit', 'style' => 'success', 'icon_custom_emoji_id' => '5359437015752401733'],
+            ['text' => __('btn_terms'), 'callback_data' => 'termss', 'style' => 'danger', 'icon_custom_emoji_id' => '5334544901428229844']
+        ],
         [['text' => __('btn_order_count', ['count' => $orderCount]), 'callback_data' => 'نن', 'style' => 'success', 'icon_custom_emoji_id' => '6296577138615125756']]
     ];
 }
