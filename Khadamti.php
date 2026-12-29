@@ -5063,7 +5063,6 @@ $reply_markup = json_encode(['inline_keyboard' => $reply_markup]);
 bot('sendMessage',[
 'chat_id' => $chat_id,
 'text' => $start_msg,
-'reply_to_message_id' => $message->message_id,
 'parse_mode'=>"HTML",
 'reply_markup' => $reply_markup,
 ]);
