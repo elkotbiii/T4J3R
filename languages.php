@@ -60,6 +60,7 @@ function loadAllLanguages(): array
         'ar' => [
             // ===== لوحة اختيار اللغة =====
             'lang_title' => '🌎 إعدادات اللغة:',
+            'lang_back' => '⬅️ رجوع',
             'lang_selected' => '✅ تم اختيار اللغة: {language}',
 
             // ===== القائمة الرئيسية =====
@@ -144,6 +145,7 @@ function loadAllLanguages(): array
         'en' => [
             // ===== لوحة اختيار اللغة =====
             'lang_title' => '🌎 Language Settings:',
+            'lang_back' => '⬅️ Back',
             'lang_selected' => '✅ Language selected: {language}',
 
             // ===== القائمة الرئيسية =====
