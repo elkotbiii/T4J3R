@@ -1644,7 +1644,7 @@ function wallet_stars_validate_successful_payment($payment, int $payerUserId): ?
         || (int) ($payment->total_amount ?? 0) !== (int) $invoice['stars']
         || (int) $invoice['user_id'] !== $payerUserId
         || $chargeId === ''
-        || mb_strlen($chargeId) > 160) {
+        || strlen($chargeId) > 160) {
         return null;
     }
     $invoice['charge_id'] = $chargeId;
