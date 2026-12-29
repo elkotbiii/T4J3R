@@ -1,0 +1,39 @@
+name: CR7 auth PHP checks
+
+on:
+  pull_request:
+    paths:
+      - 'Khadamti.php'
+      - 'config.php'
+      - 'languages.php'
+      - 'cr7_auth.php'
+      - 'tests/cr7_auth_test.php'
+      - '.github/workflows/cr7-auth.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'Khadamti.php'
+      - 'config.php'
+      - 'languages.php'
+      - 'cr7_auth.php'
+      - 'tests/cr7_auth_test.php'
+      - '.github/workflows/cr7-auth.yml'
+
+jobs:
+  php-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, mbstring, curl, openssl
+      - name: PHP syntax checks
+        run: |
+          php -l Khadamti.php
+          php -l config.php
+          php -l languages.php
+          php -l cr7_auth.php
+          php -l tests/cr7_auth_test.php
+      - name: CR7 auth helper tests
+        run: php tests/cr7_auth_test.php
