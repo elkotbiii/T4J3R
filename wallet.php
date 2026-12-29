@@ -1383,7 +1383,7 @@ function wallet_show_home(mysqli $db, int $chatId, int $userId): void
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => t('btn_deposit', [], $lang), 'callback_data' => 'w|deposit']],
-            [['text' => t('btn_home', [], $lang), 'callback_data' => 'tobot']],
+            [['text' => '🔙 القائمة الرئيسية', 'callback_data' => 'tobot']],
         ]]),
     ]);
 }
@@ -1447,7 +1447,7 @@ function wallet_show_methods(mysqli $db, int $chatId): void
     }
     $rows[] = [['text' => '🏦 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
     $rows[] = [['text' => '⭐ الدفع عبر النجوم', 'callback_data' => 'w|stars']];
-    $rows[] = [['text' => t('btn_home', [], $lang), 'callback_data' => 'tobot']];
+    $rows[] = [['text' => '🔙 القائمة الرئيسية', 'callback_data' => 'tobot']];
 
     bot('sendMessage', [
         'chat_id' => $chatId,
