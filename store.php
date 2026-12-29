@@ -2058,7 +2058,7 @@ function store_show_search_results(mysqli $db, array $rshq, $chat_id, $message_i
     foreach ($rowsData as $svc) {
         $label = store_display_name((string) $svc['name']);
         $rows[] = [[
-            'text' => mb_substr($label, 0, 48, 'UTF-8'),
+            'text' => ($provider === 's7sh' ? mb_substr($label, 0, 48, 'UTF-8') : '✨ ' . mb_substr($label, 0, 48, 'UTF-8')) ,
             'callback_data' => $provider === 's7sh'
                 ? 'st|s|' . (int) $svc['id'] . '|0'
                 : 'st|cs|' . (int) $svc['id'] . '|0|' . $provider,
