@@ -538,7 +538,7 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
                 'callback_data' => 'lang|set|' . $code,
             ]];
         }
-        $rows[] = [['text' => __('lang_back'), 'callback_data' => 'main|menu']];
+        $rows[] = [['text' => __('lang_back'), 'callback_data' => 'main|menu', 'style' => 'danger']];
         bot('sendMessage', [
             'chat_id' => $chat_id,
             'text' => __('lang_title'),
