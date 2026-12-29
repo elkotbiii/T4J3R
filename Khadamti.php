@@ -114,10 +114,17 @@ function bot_normalize_message_text($text): string
 }
 
 function bot($method, $datas=[]){
+    $outgoingLanguage = $GLOBALS['ACTIVE_USER_LANG'] ?? DEFAULT_LANGUAGE;
+    $targetChatId = (int) ($datas['chat_id'] ?? 0);
+    $currentSenderId = (int) ($GLOBALS['from_id'] ?? 0);
+    if ($targetChatId > 0 && $currentSenderId > 0 && $targetChatId !== $currentSenderId
+        && isset($GLOBALS['rshq']) && is_array($GLOBALS['rshq'])) {
+        $outgoingLanguage = getUserLanguage($GLOBALS['rshq'], $targetChatId);
+    }
     foreach (['text', 'caption'] as $textField) {
         if (isset($datas[$textField]) && is_string($datas[$textField])) {
             $datas[$textField] = bot_normalize_message_text($datas[$textField]);
-            $datas[$textField] = localizeBotText($datas[$textField]);
+            $datas[$textField] = localizeBotText($datas[$textField], $outgoingLanguage);
         }
     }
     if (isset($datas['reply_markup'])) {
@@ -131,7 +138,7 @@ function bot($method, $datas=[]){
                 if (!is_array($row)) continue;
                 foreach ($row as &$button) {
                     if (is_array($button) && isset($button['text']) && is_string($button['text'])) {
-                        $button['text'] = localizeBotText($button['text']);
+                        $button['text'] = localizeBotText($button['text'], $outgoingLanguage);
                     }
                 }
                 unset($button);
