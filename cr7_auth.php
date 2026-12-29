@@ -146,6 +146,20 @@ function cr7_auth_send_code(mysqli $db,int $chat,int $id,string $email): bool
       [['text'=>__('auth_resend'),'callback_data'=>'cr7auth|resend']],[['text'=>__('auth_cancel'),'callback_data'=>'cr7auth|cancel']]
     ]])]);return true;
 }
+/**
+ * Telegram's Contact.user_id is optional in the Bot API. When supplied,
+ * it must match the sender; when omitted, keep the contact usable on clients
+ * that omit this optional field, while still requiring a non-empty phone.
+ */
+function cr7_auth_contact_is_own($contact, int $senderId): bool
+{
+    if (!is_object($contact) || trim((string) ($contact->phone_number ?? '')) === '') return false;
+    if (property_exists($contact, 'user_id') && $contact->user_id !== null && (int) $contact->user_id > 0) {
+        return (int) $contact->user_id === $senderId;
+    }
+    return true;
+}
+
 function cr7_auth_phone_keyboard(): string
 {
     return json_encode(['keyboard'=>[[['text'=>__('auth_share_phone'),'request_contact'=>true]],[['text'=>__('auth_cancel')]]],'resize_keyboard'=>true,'one_time_keyboard'=>true],JSON_UNESCAPED_UNICODE);
@@ -208,7 +222,7 @@ function cr7_auth_handle_message(mysqli $db,$message,int $chat,int $id,array $pe
     }
     if($step==='register_phone'||$step==='login_phone'){
       $contact=$message->contact??null;
-      if(!$contact||(int)($contact->user_id??0)!==$id){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;}
+      if(!cr7_auth_contact_is_own($contact,$id)){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;}
       $phone=cr7_auth_normalize_phone((string)($contact->phone_number??''));if($phone===null){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_share_required'),'reply_markup'=>cr7_auth_phone_keyboard()]);return;}
       if($step==='register_phone'){
         if(cr7_auth_phone_exists($db,$phone)){cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_phone_used'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_welcome($chat);return;}

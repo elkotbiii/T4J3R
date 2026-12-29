@@ -7,4 +7,8 @@ auth_expect(cr7_auth_normalize_phone('0779145485')==='+213779145485','Algerian l
 auth_expect(cr7_auth_normalize_phone('bad-phone')===null,'invalid phone');
 auth_expect(cr7_auth_mask_email('abdaladime@gmail.com')==='ab***@gmail.com','email mask');
 auth_expect(cr7_auth_mask_email('x@example.com')==='x***@example.com','short email mask');
+auth_expect(cr7_auth_contact_is_own((object)['phone_number'=>'+213779145485','user_id'=>123],123),'own Telegram contact');
+auth_expect(!cr7_auth_contact_is_own((object)['phone_number'=>'+213779145485','user_id'=>456],123),'reject another Telegram user contact');
+auth_expect(cr7_auth_contact_is_own((object)['phone_number'=>'+213779145485'],123),'accept contact when optional Telegram user_id is omitted');
+auth_expect(!cr7_auth_contact_is_own((object)['user_id'=>123],123),'reject contact without phone number');
 echo "CR7 auth helper tests passed\n";
