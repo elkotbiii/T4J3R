@@ -1426,7 +1426,7 @@ function wallet_show_ccp_support(int $chatId): void
     ]);
 }
 
-function wallet_show_methods(mysqli $db, int $chatId): void
+function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
 {
     $lang = defined('USER_LANG') ? USER_LANG : 'ar';
     $methods = wallet_payment_methods($db, true);
@@ -1451,7 +1451,7 @@ function wallet_show_methods(mysqli $db, int $chatId): void
 
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => "💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>\$" . wallet_format_usd(wallet_balance($db, (int) ($GLOBALS['wallet_current_user_id'] ?? 0))) . "</b>\nحدود الشحن: <b>\$0.1 — \$100</b>\n\nاختر طريقة ⬇️",
+        'text' => "💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>\$" . wallet_format_usd(wallet_balance($db, $userId)) . "</b>\nحدود الشحن: <b>\$0.1 — \$100</b>\n\nاختر طريقة ⬇️",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => $rows]),
     ]);
@@ -1827,7 +1827,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         return;
     }
     if ($action === 'deposit') {
-        wallet_show_methods($db, $chatId);
+        wallet_show_methods($db, $chatId, $userId);
         return;
     }
     if ($action === 'stars') {
@@ -2215,7 +2215,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         unset($rshq['wallet_flow'][$userId]);
         SETJSON($rshq);
         bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم الرجوع. اختر وسيلة الدفع من المحفظة مجددًا.', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
-        wallet_show_methods($db, $chatId);
+        wallet_show_methods($db, $chatId, $userId);
         return true;
     }
     if ($step === 'chargily_customer_phone') {
