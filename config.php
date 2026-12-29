@@ -24,6 +24,15 @@ if (!function_exists('cfg_env')) {
     }
 }
 
+// CR7 STORE email verification. Configure all credentials in Railway Variables only.
+if (!defined('CR7_SMTP_HOST')) define('CR7_SMTP_HOST', cfg_env(['CR7_SMTP_HOST'], ''));
+if (!defined('CR7_SMTP_PORT')) define('CR7_SMTP_PORT', (int) cfg_env(['CR7_SMTP_PORT'], '587'));
+if (!defined('CR7_SMTP_SECURE')) define('CR7_SMTP_SECURE', cfg_env(['CR7_SMTP_SECURE'], 'tls'));
+if (!defined('CR7_SMTP_USER')) define('CR7_SMTP_USER', cfg_env(['CR7_SMTP_USER'], ''));
+if (!defined('CR7_SMTP_PASS')) define('CR7_SMTP_PASS', cfg_env(['CR7_SMTP_PASS'], ''));
+if (!defined('CR7_SMTP_FROM_EMAIL')) define('CR7_SMTP_FROM_EMAIL', cfg_env(['CR7_SMTP_FROM_EMAIL'], CR7_SMTP_USER));
+if (!defined('CR7_SMTP_FROM_NAME')) define('CR7_SMTP_FROM_NAME', cfg_env(['CR7_SMTP_FROM_NAME'], 'CR7 Store'));
+
 // Telegram
 if (!defined('BOT_TOKEN')) {
     define('BOT_TOKEN', cfg_env(['BOT_TOKEN', 'TELEGRAM_BOT_TOKEN'], 'توكنك'));
