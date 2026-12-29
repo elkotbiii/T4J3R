@@ -1442,7 +1442,7 @@ function wallet_show_methods(mysqli $db, int $chatId): void
     if (!empty($enabled['binance_pay'])) {
         $rows[] = [['text' => 'Binance Pay', 'callback_data' => 'w|method|binance_pay']];
     }
-    if (!empty($enabled['chargily_cib'])) {
+    if (!empty($enabled['chargily_cib']) && chargily_is_configured()) {
         $rows[] = [['text' => '💳 CIB / SATIM', 'callback_data' => 'w|method|chargily_cib']];
     }
     $rows[] = [['text' => '🏦 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
