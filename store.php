@@ -1810,7 +1810,7 @@ function store_show_provider_services(mysqli $db, array $rshq, $chat_id, $messag
     if ($page > 0) $nav[] = ['text' => '⬅️ السابق', 'callback_data' => $categoryId > 0
         ? 'st|cbc|' . $provider . '|' . $categoryId . '|' . ($page - 1) : 'st|cball|' . $provider . '|' . ($page - 1), 'style' => 'primary'];
     if ($page + 1 < $pages) $nav[] = ['text' => 'التالي ➡️', 'callback_data' => $categoryId > 0
-        ? 'st|cbc|' . $provider . '|' . $categoryId . '|' . ($page + 1) : 'st|cball|' . $provider . '|' . ($page + 1), 'style' => 'success'];
+        ? 'st|cbc|' . $provider . '|' . $categoryId . '|' . ($page + 1) : 'st|cball|' . $provider . '|' . ($page + 1), 'style' => 'primary'];
     if ($nav) $rows[] = $nav;
     $rows[] = [['text' => '🔙 أقسام الاشتراكات', 'callback_data' => 'st|cbhome', 'style' => 'danger']];
     $body = "💎 <b>" . store_esc($title) . "</b>\n━━━━━━━━━━━━━━━━━━\nالمنتجات: <b>{$total}</b> · الصفحة " . ($page + 1) . " من {$pages}";
@@ -1887,7 +1887,7 @@ function store_show_all_services(mysqli $db, array $rshq, $chat_id, $message_id,
     $rows = [];
     foreach ($services as $svc) {
         $rows[] = [[
-            'text' => store_service_status_label($svc) . ' ' . store_display_name((string) $svc['name']),
+            'text' => store_display_name((string) $svc['name']),
             'callback_data' => 'st|s|' . $svc['id'] . '|0',
             'style' => store_service_status_style($svc),
         ]];
@@ -1897,7 +1897,7 @@ function store_show_all_services(mysqli $db, array $rshq, $chat_id, $message_id,
         $nav[] = ['text' => '⬅️ السابق', 'callback_data' => 'st|all|' . ($page - 1), 'style' => 'primary'];
     }
     if ($page + 1 < $pages) {
-        $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|all|' . ($page + 1), 'style' => 'success'];
+        $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|all|' . ($page + 1), 'style' => 'primary'];
     }
     if ($nav) {
         $rows[] = $nav;
@@ -1953,7 +1953,7 @@ function store_show_services(mysqli $db, array $rshq, $chat_id, $message_id, int
     $rows = [];
     foreach ($services as $svc) {
         $rows[] = [[
-            'text' => store_service_status_label($svc) . ' ' . store_display_name((string) $svc['name']),
+            'text' => store_display_name((string) $svc['name']),
             'callback_data' => 'st|s|' . $svc['id'] . '|0',
             'style' => store_service_status_style($svc),
         ]];
@@ -1963,7 +1963,7 @@ function store_show_services(mysqli $db, array $rshq, $chat_id, $message_id, int
         $nav[] = ['text' => '⬅️ السابق', 'callback_data' => 'st|c|' . $catId . '|' . ($page - 1), 'style' => 'primary'];
     }
     if ($page + 1 < $pages) {
-        $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|c|' . $catId . '|' . ($page + 1), 'style' => 'success'];
+        $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|c|' . $catId . '|' . ($page + 1), 'style' => 'primary'];
     }
     if ($nav) {
         $rows[] = $nav;
@@ -2058,7 +2058,7 @@ function store_show_search_results(mysqli $db, array $rshq, $chat_id, $message_i
     foreach ($rowsData as $svc) {
         $label = store_display_name((string) $svc['name']);
         $rows[] = [[
-            'text' => ($provider === 's7sh' ? store_service_status_label($svc) : '✨') . ' ' . mb_substr($label, 0, 48, 'UTF-8'),
+            'text' => mb_substr($label, 0, 48, 'UTF-8'),
             'callback_data' => $provider === 's7sh'
                 ? 'st|s|' . (int) $svc['id'] . '|0'
                 : 'st|cs|' . (int) $svc['id'] . '|0|' . $provider,
@@ -2067,7 +2067,7 @@ function store_show_search_results(mysqli $db, array $rshq, $chat_id, $message_i
     }
     $nav = [];
     if ($page > 0) $nav[] = ['text' => '⬅️ السابق', 'callback_data' => 'st|results|' . ($page - 1) . '|' . $provider, 'style' => 'danger'];
-    if ($page + 1 < $pages) $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|results|' . ($page + 1) . '|' . $provider, 'style' => 'success'];
+    if ($page + 1 < $pages) $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|results|' . ($page + 1) . '|' . $provider, 'style' => 'primary'];
     if ($nav) $rows[] = $nav;
     $rows[] = [['text' => '🔎 بحث جديد', 'callback_data' => in_array($provider, ['canboso', 'smm'], true)
         ? 'st|findp|' . $provider . '|0' : 'st|find|' . $categoryId]];
@@ -2144,7 +2144,7 @@ function store_show_service(mysqli $db, array $rshq, $chat_id, $message_id, int 
         $nav[] = ['text' => '⬅️ السابق', 'callback_data' => 'st|s|' . $serviceId . '|' . ($page - 1), 'style' => 'danger'];
     }
     if ($page + 1 < $pages) {
-        $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|s|' . $serviceId . '|' . ($page + 1), 'style' => 'success'];
+        $nav[] = ['text' => 'التالي ➡️', 'callback_data' => 'st|s|' . $serviceId . '|' . ($page + 1), 'style' => 'primary'];
     }
     if ($nav) {
         $rows[] = $nav;
