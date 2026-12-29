@@ -489,12 +489,22 @@ if ($message !== null && $from_id && (
 }
 if (isset($update->pre_checkout_query)) {
     $query = $update->pre_checkout_query;
+    $invoiceData = function_exists('wallet_stars_parse_payload')
+        ? wallet_stars_parse_payload((string) ($query->invoice_payload ?? ''))
+        : null;
+    $activeStarsFlow = is_array($invoiceData)
+        ? ($rshq['wallet_flow'][(int) $invoiceData['user_id']] ?? null)
+        : null;
     $validStarsCheckout = function_exists('wallet_stars_validate_precheckout')
-        && wallet_stars_validate_precheckout($query);
+        && wallet_stars_validate_precheckout($query)
+        && is_array($activeStarsFlow)
+        && ($activeStarsFlow['step'] ?? '') === 'stars_invoice'
+        && (int) ($activeStarsFlow['stars'] ?? 0) === (int) $invoiceData['stars']
+        && hash_equals((string) ($activeStarsFlow['nonce'] ?? ''), (string) $invoiceData['nonce']);
     bot('answerPreCheckoutQuery', [
         'pre_checkout_query_id' => $query->id ?? '',
         'ok' => $validStarsCheckout,
-        ...(!$validStarsCheckout ? ['error_message' => 'بيانات فاتورة النجوم غير مطابقة. أعد إنشاء طلب الشحن من القائمة.'] : []),
+        ...(!$validStarsCheckout ? ['error_message' => 'بيانات فاتورة النجوم غير مطابقة أو انتهت صلاحيتها. أعد إنشاء طلب الشحن من القائمة.'] : []),
     ]);
     exit;
 }
@@ -4968,7 +4978,7 @@ if (($joo['main_buttons_status'] ?? "✅") == "✅") {
 $reply_markup[] = [['text'=>"الخدمات ",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
 $reply_markup[] = [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]];
 $reply_markup[] = [['text'=>"🛒 قسم ماركت البوت",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>"🦊 أرقام FOX",'callback_data'=>"fox|home","style"=>"success"]];
-$reply_markup[] = [['text'=>"اداره الحساب️",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
+$reply_markup[] = [['text'=>"👤 إدارة الحساب",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
 $reply_markup[] = [['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"], ['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]];
 $reply_markup[] = [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
 $reply_markup[] = [['text'=>"قناه الاثبتات",'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]];
@@ -5316,6 +5326,8 @@ if (isset($update->message->successful_payment)) {
         );
         // Telegram's successful_payment is authoritative; approve exactly once.
         $credit = wallet_approve_deposit($db, $depositId, (int) ($joo ?? $targetUserId));
+        unset($rshq['wallet_flow'][$targetUserId]);
+        SETJSON($rshq);
         $usdDisplay = sprintf('%.2f', $amountCents / 100);
         bot('sendMessage', [
             'chat_id' => $chat_id,
