@@ -640,6 +640,15 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
         bot('answerCallbackQuery', ['callback_query_id' => $langId, 'text' => __('lang_selected', ['language' => $SUPPORTED_LANGUAGES[$targetLang]['native']])]);
         if (cr7_auth_is_logged_in($db, (int) $from_id)) cr7_auth_send_main_menu((int) $chat_id);
         else cr7_auth_send_welcome((int) $chat_id);
+
+        // Deep-link referrals are applied after language selection so the first
+        // /start response remains only the language picker.
+        $pendingInvite = (int) ($rshq['pending_invite_after_language'][$from_id] ?? 0);
+        if ($pendingInvite > 0) {
+            unset($rshq['pending_invite_after_language'][$from_id]);
+            SETJSON($rshq);
+            handleInvite($from_id, $pendingInvite, $chat_id, $name, $user, $rshq, $joo, $db);
+        }
         exit;
     }
     if ($langAction === 'back') {
@@ -665,6 +674,7 @@ if ($message !== null && $from_id) {
     $incomingText = trim((string) ($text ?? ''));
     if (strpos($incomingText, '/start') === 0) {
         cr7_auth_clear_pending($db, (int) $from_id);
+        cr7_auth_clear_codes($db, (int) $from_id);
     } else {
         $pendingAuth = cr7_auth_get_pending($db, (int) $from_id);
         if ($pendingAuth) {
@@ -5049,13 +5059,18 @@ if($isInviteLink || $isNormalStart) {
 $rshq['wallet_flow'][$from_id] = null;
 SETJSON($rshq);
 $inviter_id = $isInviteLink ? $invite_code : ($isNormalStart && isset($rshq['HACK'][$from_id]) ? $rshq['HACK'][$from_id] : null);
-// Register a valid referral before language selection; the first /start may
-// exit into the language picker, so attribution must not be lost on that path.
+$existingLang = $rshq['user_languages'][$from_id] ?? null;
+// Preserve referral attribution without sending any extra message before the
+// first-time language picker has been completed.
 if ($inviter_id && (int) $inviter_id !== (int) $from_id && !isset($rshq['invited_users'][$from_id])) {
-    handleInvite($from_id, $inviter_id, $chat_id, $name, $user, $rshq, $joo, $db);
+    if (!$existingLang) {
+        $rshq['pending_invite_after_language'][$from_id] = (int) $inviter_id;
+        SETJSON($rshq);
+    } else {
+        handleInvite($from_id, $inviter_id, $chat_id, $name, $user, $rshq, $joo, $db);
+    }
 }
 $start_msg = parse_start_message($start_message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user);
-$existingLang = $rshq['user_languages'][$from_id] ?? null;
 
 // If user hasn't selected language yet, show language selection
 if (!$existingLang) {
