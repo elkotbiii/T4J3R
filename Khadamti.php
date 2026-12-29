@@ -4481,7 +4481,7 @@ $Rjoo = [
 [['text'=>"📦 كل المنتجات",'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"]],
 [['text'=>"💎 الاشتراكات الرقمية",'callback_data'=>"canboso_shop","style"=>"success"]],
 [['text'=>"الخدمات",'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]],
-[['text'=>"👤 حسابي",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"],['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"]],
+[['text'=>"👤 إدارة الحساب",'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"],['text'=>"🎁 الإحالة",'callback_data'=>"referral","style"=>"primary"]],
 [['text'=>"⚙️ الإعدادات",'callback_data'=>"settings","style"=>"primary"],['text'=>"➕ شحن بالدولار",'callback_data'=>"w|deposit","style"=>"success"]],
 [['text'=>"🎟 كود الشحن",'callback_data'=>"hdia","style"=>"success"]],
 [['text'=>"متابعه طلب",'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>"جميع طلباتي",'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]],
