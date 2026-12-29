@@ -1,0 +1,70 @@
+<?php
+require_once __DIR__ . '/../wallet.php';
+require_once __DIR__ . '/../wallet_codes_referrals.php';
+
+$host = getenv('WALLET_TEST_DB_HOST') ?: '127.0.0.1';
+$user = getenv('WALLET_TEST_DB_USER') ?: 'root';
+$pass = getenv('WALLET_TEST_DB_PASSWORD') ?: '';
+$name = getenv('WALLET_TEST_DB_NAME') ?: 'kilwa_wallet_test';
+$port = (int) (getenv('WALLET_TEST_DB_PORT') ?: 3306);
+if ($name !== 'kilwa_wallet_test' || !in_array($host, ['127.0.0.1', 'localhost'], true)) {
+    throw new RuntimeException('Recharge/referral tests require the disposable local CI database.');
+}
+$db = new mysqli($host, $user, $pass, $name, $port);
+$db->set_charset('utf8mb4');
+wallet_bootstrap($db);
+wallet_codes_referrals_bootstrap($db);
+
+$adminId = 930000;
+$buyerId = 930001;
+$referrerId = 930002;
+$orderId = 93000001;
+$code = '';
+try {
+    $code = wallet_recharge_code_create($db, 550, $adminId);
+    $redeemed = wallet_recharge_code_redeem($db, $buyerId, $code);
+    if ((int) $redeemed['amount_cents'] !== 550 || wallet_balance($db, $buyerId) !== 550) {
+        throw new RuntimeException('One-time recharge code did not credit the exact USD cents.');
+    }
+    $secondUseRejected = false;
+    try {
+        wallet_recharge_code_redeem($db, $referrerId, $code);
+    } catch (DomainException $e) {
+        $secondUseRejected = true;
+    }
+    if (!$secondUseRejected || wallet_balance($db, $referrerId) !== 0) {
+        throw new RuntimeException('A redeemed recharge code was accepted more than once.');
+    }
+
+    $referralCode = wallet_referral_code($db, $referrerId);
+    if (wallet_referral_resolve_code($db, $referralCode) !== $referrerId) {
+        throw new RuntimeException('Referral deep-link code did not resolve to its owner.');
+    }
+    if (!wallet_referral_set_attribution($db, $buyerId, $referrerId)
+        || wallet_referral_set_attribution($db, $buyerId, $adminId)) {
+        throw new RuntimeException('Referral attribution was not limited to the first inviter.');
+    }
+    $commission = wallet_referral_award_for_order($db, $buyerId, $orderId, 1000);
+    $duplicate = wallet_referral_award_for_order($db, $buyerId, $orderId, 1000);
+    $stats = wallet_referral_stats($db, $referrerId);
+    if (empty($commission['credited']) || empty($duplicate['duplicate'])
+        || (int) $commission['commission_cents'] !== 30
+        || wallet_balance($db, $referrerId) !== 30
+        || (int) $stats['invited'] !== 1 || (int) $stats['earned_cents'] !== 30) {
+        throw new RuntimeException('Referral commission was not credited exactly once at 3%.');
+    }
+    echo "PASS: one-time USD recharge code and idempotent 3% referral commission.\n";
+} finally {
+    $db->rollback();
+    $stmt = $db->prepare('DELETE FROM wallet_recharge_codes WHERE created_by=?');
+    $stmt->bind_param('i', $adminId); $stmt->execute(); $stmt->close();
+    $stmt = $db->prepare('DELETE FROM wallet_referral_commissions WHERE order_id=?');
+    $stmt->bind_param('i', $orderId); $stmt->execute(); $stmt->close();
+    $stmt = $db->prepare('DELETE FROM wallet_referrals WHERE user_id=?');
+    $stmt->bind_param('i', $buyerId); $stmt->execute(); $stmt->close();
+    $stmt = $db->prepare('DELETE FROM wallet_referral_profiles WHERE user_id=?');
+    $stmt->bind_param('i', $referrerId); $stmt->execute(); $stmt->close();
+    $db->query("DELETE FROM wallet_ledger WHERE user_id IN (930000,930001,930002)");
+    $db->query("DELETE FROM wallet_accounts WHERE user_id IN (930000,930001,930002)");
+    $db->close();
+}

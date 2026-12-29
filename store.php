@@ -2599,6 +2599,20 @@ function store_notify_completion(mysqli $db, int $orderId): void
     if (!$order) {
         return;
     }
+    // Referral commissions are awarded only after a provider-confirmed completed
+    // order. The wallet ledger and unique order key make repeated syncs idempotent.
+    if ((string) ($order['status'] ?? '') === 'completed' && (int) ($order['amount_usd_cents'] ?? 0) > 0) {
+        try {
+            wallet_referral_award_for_order(
+                $db,
+                (int) $order['user_id'],
+                $orderId,
+                (int) $order['amount_usd_cents']
+            );
+        } catch (Throwable $e) {
+            error_log('Referral commission award failed for store order #' . $orderId . ': ' . $e->getMessage());
+        }
+    }
     // Keep legacy sent rows (no timestamp) protected from duplicate delivery,
     // but allow the five-minute lease below to reclaim a crashed sender.
     if ((int) $order['proof_sent'] === 1) {
