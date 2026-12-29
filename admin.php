@@ -1524,10 +1524,16 @@ if(preg_match("/start (.+)/", $text ?? '', $matches)){
 
 $notify_status = getSetting($kznn, "notify_status", "✅");
 if($notify_status == "✅" && $text && $text != "/start" && $message && $type == "private" && !isAdmin($kznn, $from_id)){
-    $stmt = $kznn->prepare("SELECT joined_at FROM users WHERE id = :id");
-    $stmt->bindValue(':id', $from_id, SQLITE3_INTEGER);
-    $result = $stmt->execute();
-    $user_data = $result->fetchArray();
+    $stmt = $kznn->prepare("SELECT joined_at FROM users WHERE id = ?");
+    if ($stmt) {
+        $stmt->bind_param("s", $from_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $user_data = $result ? $result->fetch_assoc() : null;
+        $stmt->close();
+    } else {
+        $user_data = null;
+    }
     if($user_data && (time() - $user_data['joined_at']) < 5){
         bot('sendMessage',[
             'chat_id' => $owner_id,
