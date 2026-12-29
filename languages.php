@@ -64,6 +64,10 @@ function localizeBotText(string $text, ?string $language = null): string
     }
 
     static $translations = [
+        "📦 كل المنتجات" => "📦 All Products",
+        "🌐 تغيير اللغة" => "🌐 Change Language",
+        "مشاركة رقم الهاتف" => "Share Phone Number",
+        "إلغاء التسجيل" => "Cancel Registration",
         "قسم الاحصائيات 📊" => "Statistics 📊",
         "قسم الحظر" => "Blocked Users",
         "قسم الادمنيه" => "Administrators",
