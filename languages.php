@@ -505,10 +505,10 @@ function loadAllLanguages(): array
             'admin_notify_new_deposit' => '🔔 طلب شحن جديد #{id}\nالمستخدم: {user}\nالمبلغ: {amount}\nالوسيلة: {method}\nالمرجع: {ref}',
 
             // ===== لوحة الإدارة (تبقى بالعربية دائمًا) =====
-            'admin_title' => '⚙️ <b>Admin Panel</b>\n\nManage the USD wallet and orders.',
+            'admin_title' => '⚙️ <b>لوحة الإدارة</b>\n\nإدارة محفظة الدولار والطلبات.',
             'admin_btn_toggle_methods' => '🔄 إدارة وسائل الدفع',
             'admin_btn_review_deposits' => '📋 مراجعة طلبات الشحن',
-            'admin_btn_back' => '🔙 Back',
+            'admin_btn_back' => '🔙 العودة',
 
             // ===== شريط المساعدة =====
             'help_text' => 'للحصول على المساعدة، تواصل مع الإدارة عبر البوت.',
