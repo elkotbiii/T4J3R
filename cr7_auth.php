@@ -178,11 +178,49 @@ function cr7_auth_send_welcome(int $chat): void
       [['text'=>__('auth_help'),'callback_data'=>'cr7auth|help','style'=>'secondary']]
     ]],JSON_UNESCAPED_UNICODE)]);
 }
-function cr7_auth_send_main_menu(int $chat): void
+function cr7_auth_send_main_menu(int $chat, ?int $userId = null): void
 {
-    $channel=ltrim((string)($GLOBALS['chnl']??''),'@');$count=(int)($GLOBALS['bot_tlb']??0);
-    $keyboard=function_exists('cr7_localized_main_keyboard')?cr7_localized_main_keyboard($channel,$count):[[['text'=>__('btn_market'),'callback_data'=>'user_market']]];
-    bot('sendMessage',['chat_id'=>$chat,'text'=>__('main_title'),'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$keyboard],JSON_UNESCAPED_UNICODE)]);
+    $userId = $userId ?? (int) ($GLOBALS['from_id'] ?? $chat);
+    $channel = ltrim((string) ($GLOBALS['chnl'] ?? ''), '@');
+    $count = (int) ($GLOBALS['bot_tlb'] ?? 0);
+    $keyboard = function_exists('cr7_localized_main_keyboard')
+        ? cr7_localized_main_keyboard($channel, $count)
+        : [[['text' => __('btn_market'), 'callback_data' => 'user_market']]];
+
+    // Reuse the store's established, localized welcome template after auth.
+    // The parser also fetches the live USD wallet balance from the active DB.
+    $db = $GLOBALS['db'] ?? null;
+    $accountName = '';
+    if ($db instanceof mysqli) {
+        $stmt = $db->prepare('SELECT first_name FROM cr7_accounts WHERE telegram_id = ? LIMIT 1');
+        if ($stmt) {
+            $stmt->bind_param('i', $userId);
+            if ($stmt->execute()) {
+                $account = $stmt->get_result()->fetch_assoc();
+                $accountName = trim((string) ($account['first_name'] ?? ''));
+            }
+            $stmt->close();
+        }
+    }
+
+    $name = trim((string) ($GLOBALS['name'] ?? ''));
+    if ($name === '') $name = $accountName;
+    if ($name === '') $name = __('main_title');
+    $username = trim((string) ($GLOBALS['user'] ?? ''));
+    $state = $GLOBALS['rshq'] ?? [];
+    $share = (int) ($state['mshark'][$userId] ?? 0);
+    $orders = (int) ($state['tlby'][$userId] ?? 0);
+    $template = (string) ($state['start_message'] ?? "🛒 <b>أهلاً بك في CR7 STORE</b>\n\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\n\n<blockquote>👤 <b>معلومات الحساب</b>\n🔤 المعرّف: <code>{user_id}</code>\n👤 الاسم: {first_name}\n📩 اليوزر: {username}\n💰 الرصيد: <b>{balance}</b></blockquote>\n\nاختر من القائمة بالأسفل ⬇️");
+    $message = function_exists('parse_start_message')
+        ? parse_start_message($template, 0, 'USD', $share, $orders, $userId, $name, $username)
+        : __('main_title');
+
+    bot('sendMessage', [
+        'chat_id' => $chat,
+        'text' => $message,
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => $keyboard], JSON_UNESCAPED_UNICODE),
+    ]);
 }
 function cr7_auth_send_help(int $chat): void
 {
@@ -207,7 +245,7 @@ function cr7_auth_finish_login(mysqli $db,int $chat,int $id,array $account): voi
     $s->bind_param('ii',$id,$accountId);$ok=$s->execute();$s->close();
     if(!$ok){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_account_conflict')]);return;}
     cr7_auth_clear_pending($db,$id);cr7_auth_clear_codes($db,$id);
-    bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_login_success'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_main_menu($chat);
+    bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_login_success'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_main_menu($chat, $id);
 }
 function cr7_auth_handle_message(mysqli $db,$message,int $chat,int $id,array $pending): void
 {
@@ -265,7 +303,7 @@ function cr7_auth_handle_message(mysqli $db,$message,int $chat,int $id,array $pe
         if(!$s){bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_email_unavailable')]);return;}
         $s->bind_param('issss',$id,$first,$last,$email,$phone);$ok=$s->execute();$errno=$s->errno;$s->close();
         if(!$ok){bot('sendMessage',['chat_id'=>$chat,'text'=>$errno===1062?__('auth_email_used'):__('auth_email_unavailable')]);return;}
-        cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_registered'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_main_menu($chat);return;
+        cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_registered'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_main_menu($chat, $id);return;
       }
       $account=cr7_auth_account_by_phone($db,$phone);
       if(!$account){cr7_auth_clear_pending($db,$id);bot('sendMessage',['chat_id'=>$chat,'text'=>__('auth_not_registered'),'reply_markup'=>json_encode(['remove_keyboard'=>true])]);cr7_auth_send_welcome($chat);return;}
