@@ -210,7 +210,7 @@ function cr7_auth_send_main_menu(int $chat, ?int $userId = null): void
     $state = $GLOBALS['rshq'] ?? [];
     $share = (int) ($state['mshark'][$userId] ?? 0);
     $orders = (int) ($state['tlby'][$userId] ?? 0);
-    $template = (string) ($state['start_message'] ?? "🛒 <b>أهلاً بك في CR7 STORE</b>\\n\\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\\n\\n<blockquote>👤 <b>معلومات الحساب</b>\\n🔤 المعرّف: <code>{user_id}</code>\\n👤 الاسم: {first_name}\\n📩 اليوزر: {username}\\n💰 الرصيد: <b>{balance}</b></blockquote>\\n\\nاختر من القائمة بالأسفل ⬇️");
+    $template = (string) ($state['start_message'] ?? "🛒 <b>أهلاً بك في CR7 STORE</b>\n\n<blockquote>بوابتك إلى المنتجات الرقمية — تسليم فوري على مدار الساعة</blockquote>\n\n<blockquote>👤 <b>معلومات الحساب</b>\n🔤 المعرّف: <code>{user_id}</code>\n👤 الاسم: {first_name}\n📩 اليوزر: {username}\n💰 الرصيد: <b>{balance}</b></blockquote>\n\nاختر من القائمة بالأسفل ⬇️");
     $message = function_exists('parse_start_message')
         ? parse_start_message($template, 0, 'USD', $share, $orders, $userId, $name, $username)
         : __('main_title');
