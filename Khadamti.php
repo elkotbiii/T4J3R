@@ -442,6 +442,9 @@ $rshq['HACK'][$from_id] = $invite_num;
 SETJSON($rshq);
 }*/
 $chnl = $rshq["sCh"];
+// Prepare localized main-menu values before the language callback handler runs.
+$chnl_clean = str_replace('@', '', (string) $chnl);
+$bot_tlb = (int) ($rshq['bot_tlb'] ?? 0);
 $Api_Tok = $rshq["sToken"];
 $dqiq = date('i');
 $s = date('s');
