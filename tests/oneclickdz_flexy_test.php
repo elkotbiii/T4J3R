@@ -33,6 +33,17 @@ $activeBillers = oneclickdz_active_bill_partners(['ADE' => ['status' => 'ACTIVE'
 $check($activeBillers === ['ADE', 'SONELGAZ'], 'only billers explicitly active at supplier are exposed');
 $check(oneclickdz_bill_partner_fields('ADE') === ['electronic_payment_key'], 'ADE account schema');
 $check(oneclickdz_bill_partner_fields('SONELGAZ') === ['invoice_number', 'amount_without_stamp', 'ebb_key'], 'SONELGAZ account schema');
+$check(oneclickdz_bill_qr_supported('SONELGAZ') && oneclickdz_bill_qr_supported('SEAAL') && oneclickdz_bill_qr_supported('ADE'), 'QR enabled only for the three supported invoice providers');
+$check(!oneclickdz_bill_qr_supported('SEOR') && !oneclickdz_bill_qr_supported('SEACO') && !oneclickdz_bill_qr_supported('AADL') && !oneclickdz_bill_qr_supported('Algérie Télécom'), 'QR disabled for manual-only providers');
+$check(array_column(oneclickdz_bill_input_schema('SEOR'), 'key') === ['contrat', 'facture'], 'SEOR manual form fields');
+$check(array_column(oneclickdz_bill_input_schema('SEACO'), 'key') === ['client', 'facture'], 'SEACO manual form fields');
+$check(array_column(oneclickdz_bill_input_schema('AADL'), 'key') === ['codeloc'], 'AADL manual form field');
+$check(array_column(oneclickdz_bill_input_schema('Algérie Télécom'), 'key') === ['phone_number'], 'Algerie Telecom manual-only phone field');
+$check(oneclickdz_ade_epk_normalize('17040 2E103 152HK 0331P 1GI6Q') === '170402E103152HK0331P1GI6Q', 'ADE EPK five groups normalized');
+$check(oneclickdz_ade_epk_normalize('170402E103152HK0331P1GI6Q') !== null, 'ADE EPK compact value accepted');
+$check(oneclickdz_ade_epk_normalize('17040 2E103') === null, 'short ADE EPK rejected');
+$check(oneclickdz_bill_account_is_valid('ADE', ['electronic_payment_key' => '17040 2E103 152HK 0331P 1GI6Q']), 'valid ADE EPK accepted');
+$check(!oneclickdz_bill_account_is_valid('ADE', ['electronic_payment_key' => '12345']), 'invalid ADE EPK rejected');
 $check(oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' => '023456789']), 'Algérie Télécom 9-digit landline accepted');
 $check(!oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' => '0779145485']), 'mobile number rejected for landline biller');
 $check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '100.50', 'ebb_key' => 'abc']), 'SONELGAZ required fields and amount validated');
