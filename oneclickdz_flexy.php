@@ -569,6 +569,9 @@ function oneclickdz_bill_payment_settle(mysqli $db, int $userId, string $transac
             $db->commit();
             return ['status' => $current, 'duplicate' => true];
         }
+        if (!in_array($current, ['PAYMENT_SUBMITTING', 'PROCESSING', 'UNKNOWN'], true)) {
+            throw new RuntimeException('لا يوجد حجز محفظة مؤكد لهذه العملية؛ تم إيقاف التسوية.');
+        }
         if (in_array($providerStatus, ['FAILED', 'REFUNDED'], true)) {
             $amount = (int) $row['wallet_usd_cents'];
             $refundKey = 'ocdz-bill-refund:' . strtolower($transactionId) . ':' . substr(hash('sha256', $billId), 0, 20);
