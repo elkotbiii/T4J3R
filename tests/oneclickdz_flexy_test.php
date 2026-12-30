@@ -29,5 +29,7 @@ $apiSuccess = oneclickdz_normalize_api_response(['success' => true, 'data' => ['
 $check($apiSuccess['ok'] === true && $apiSuccess['data']['apiKey']['type'] === 'SANDBOX', 'successful v3 envelope is unwrapped');
 $apiFailure = oneclickdz_normalize_api_response(['success' => false, 'error' => ['code' => 'ERR_PHONE', 'message' => 'Invalid phone'], 'requestId' => 'req_fail'], 200);
 $check($apiFailure['ok'] === false && $apiFailure['error_code'] === 'ERR_PHONE' && $apiFailure['request_id'] === 'req_fail', 'v3 logical errors are not treated as success');
+$activeBillers = oneclickdz_active_bill_partners(['ADE' => ['status' => 'ACTIVE'], 'AADL' => ['status' => 'UNAVAILABLE'], 'SONELGAZ' => ['status' => 'ACTIVE']]);
+$check($activeBillers === ['ADE', 'SONELGAZ'], 'only billers explicitly active at supplier are exposed');
 
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
