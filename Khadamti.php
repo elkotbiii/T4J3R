@@ -770,6 +770,165 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         ]);
         exit;
     }
+    if (str_starts_with($action, 'bill_poll|')) {
+        $transactionId = substr($action, strlen('bill_poll|'));
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'bill_discovery_wait'
+            || !hash_equals((string) ($flow['transaction_id'] ?? ''), $transactionId)) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة الاستعلام. أعد المحاولة.', 'show_alert' => true]);
+            exit;
+        }
+        $discovery = null;
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $discovery = oneclickdz_bill_transaction($transactionId);
+            if (empty($discovery['ok'])) break;
+            $state = strtoupper((string) ($discovery['data']['status'] ?? ''));
+            if ($state !== 'PENDING' && $state !== 'PROCESSING') break;
+            if ($attempt < 2) usleep(1500000);
+        }
+        if (empty($discovery['ok'])) {
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => '⚠️ تعذر جلب نتيجة الاستعلام الآن. لم يتم خصم أي مبلغ. حاول تحديث النتيجة بعد قليل.',
+                'reply_markup' => json_encode(['inline_keyboard' => [
+                    [['text' => '🔄 تحديث نتيجة الاستعلام', 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
+                    [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
+                ]]),
+            ]);
+            exit;
+        }
+        $state = strtoupper((string) ($discovery['data']['status'] ?? ''));
+        if (in_array($state, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) {
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => '⏳ لا يزال المزوّد يعالج الاستعلام. لم يتم خصم أي مبلغ. اضغط تحديث بعد قليل.',
+                'reply_markup' => json_encode(['inline_keyboard' => [
+                    [['text' => '🔄 تحديث نتيجة الاستعلام', 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
+                    [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
+                ]]),
+            ]);
+            exit;
+        }
+        if ($state === 'FAILED') {
+            $errorCode = strtoupper((string) ($discovery['data']['error']['code'] ?? ''));
+            $errorText = $errorCode === 'INVALID_ACCOUNT'
+                ? '❌ لم يتم العثور على الفاتورة بهذه البيانات. تحقق من المعلومات الموجودة في الفاتورة.'
+                : ($errorCode === 'BILL_ALREADY_PAID'
+                    ? '✅ لا توجد فاتورة مستحقة؛ يبدو أن الفاتورة مدفوعة مسبقًا.'
+                    : '⚠️ تعذر إكمال الاستعلام لدى الجهة حاليًا. حاول لاحقًا.');
+            $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+            SETJSON($rshq);
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $errorText,
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+            ]);
+            exit;
+        }
+        if ($state !== 'READY') {
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => '⚠️ حالة الاستعلام غير مكتملة. لم يتم خصم أي مبلغ. حاول التحديث لاحقًا.',
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔄 تحديث', 'callback_data' => 'flexy|bill_poll|' . $transactionId]]]),
+            ]);
+            exit;
+        }
+        $bills = is_array($discovery['data']['bills'] ?? null) ? $discovery['data']['bills'] : [];
+        if (!$bills) {
+            $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+            SETJSON($rshq);
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => '✅ لا توجد فواتير مستحقة على هذا الحساب حاليًا.',
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+            ]);
+            exit;
+        }
+        $validBills = [];
+        $billRows = [];
+        foreach ($bills as $bill) {
+            if (!is_array($bill)) continue;
+            try { $quote = oneclickdz_bill_quote($bill); }
+            catch (Throwable $e) { continue; }
+            $validBills[] = $bill;
+            $index = count($validBills) - 1;
+            $label = $quote['label'] !== '' ? $quote['label'] : 'فاتورة';
+            $billRows[] = [[
+                'text' => '🧾 ' . mb_substr($label, 0, 24, 'UTF-8') . ' — ' . oneclickdz_format_dzd_centimes($quote['amount_centimes']),
+                'callback_data' => 'flexy|bill_select|' . $index,
+            ]];
+        }
+        if (!$validBills) {
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => '⚠️ أرسل المزوّد بيانات فواتير غير مكتملة. لم يتم خصم أي مبلغ.',
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+            ]);
+            exit;
+        }
+        $flow['step'] = 'bill_choose';
+        $flow['bills'] = $validBills;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $billRows[] = [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => '✅ تم العثور على الفواتير المستحقة. اختر الفاتورة التي تريد دفعها:',
+            'reply_markup' => json_encode(['inline_keyboard' => $billRows]),
+        ]);
+        exit;
+    }
+    if (str_starts_with($action, 'bill_select|')) {
+        $index = filter_var(substr($action, strlen('bill_select|')), FILTER_VALIDATE_INT);
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'bill_choose' || $index === false || !isset($flow['bills'][$index])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة الفاتورة. أعد الاستعلام.', 'show_alert' => true]);
+            exit;
+        }
+        try { $quote = oneclickdz_bill_quote($flow['bills'][$index]); }
+        catch (Throwable $e) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر تسعير الفاتورة. أعد الاستعلام.', 'show_alert' => true]);
+            exit;
+        }
+        $flow['step'] = 'bill_quote';
+        $flow['selected_index'] = (int) $index;
+        $flow['quote'] = $quote;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $quoteText = "🧾 <b>تفاصيل الفاتورة</b>\\n"
+            . "━━━━━━━━━━━━━━\\n"
+            . "📄 الفاتورة: <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n";
+        if ($quote['period'] !== '') $quoteText .= "📅 الفترة: " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n";
+        $quoteText .= "💵 مبلغ الفاتورة: <b>" . oneclickdz_format_dzd_centimes($quote['amount_centimes']) . "</b>\\n"
+            . "🧾 رسوم الخدمة: <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\\n"
+            . "━━━━━━━━━━━━━━\\n"
+            . "💳 الإجمالي: <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\\n"
+            . "👛 الخصم من محفظتك: <b>" . wallet_format_usd($quote['wallet_usd_cents']) . "</b>\\n\\n"
+            . "هل تؤكد المبلغ وتتابع عملية الدفع؟";
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $quoteText, 'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '✅ تأكيد ومتابعة الدفع', 'callback_data' => 'flexy|bill_confirm']],
+                [['text' => '⬅️ اختيار فاتورة أخرى', 'callback_data' => 'flexy|bill_poll|' . (string) ($flow['transaction_id'] ?? '')]],
+                [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
+            ]]),
+        ]);
+        exit;
+    }
+    if ($action === 'bill_confirm') {
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'bill_quote' || !is_array($flow['quote'] ?? null)) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت صلاحية عرض السعر. أعد الاستعلام.', 'show_alert' => true]);
+            exit;
+        }
+        if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تم حساب السعر، لكن الدفع غير مفعّل في بيئة الاختبار بعد. لم يتم خصم أي مبلغ.', 'show_alert' => true]);
+            exit;
+        }
+        // Payment submission is deliberately kept behind the explicit Sandbox order switch.
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تأكيد السعر محفوظ. سيتم تفعيل الدفع بعد اختبار دورة المزوّد في Sandbox.', 'show_alert' => true]);
+        exit;
+    }
     $billPartnerActions = [
         'bill_sonelgaz' => 'SONELGAZ',
         'bill_seaal' => 'SEAAL',
@@ -1016,12 +1175,38 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ المعلومات المدخلة غير مكتملة أو غير صحيحة. أعد الاستعلام عن الفاتورة.']);
         exit;
     }
-    // Discovery is intentionally deferred to the next verified integration slice:
-    // the provider transaction must be polled to READY before any amount or fee is shown.
+    $discoveryRef = oneclickdz_new_reference('CR7DISC');
+    $discovery = oneclickdz_bill_discover($partner, $account, $discoveryRef);
+    if (empty($discovery['ok'])) {
+        error_log('OneClickDZ bill discovery rejected: ' . (string) ($discovery['error_code'] ?? 'UNKNOWN'));
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('sendMessage', [
+            'chat_id' => $chat_id,
+            'text' => '⚠️ تعذر إرسال استعلام الفاتورة إلى الجهة حاليًا. لم يتم خصم أي مبلغ. تحقق من البيانات وحاول لاحقًا.',
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+        ]);
+        exit;
+    }
+    $transactionId = (string) ($discovery['data']['transactionId'] ?? '');
+    if (!preg_match('/^[a-f0-9]{24}$/i', $transactionId)) {
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ لم يصل معرّف صالح للاستعلام من المزوّد. لم يتم خصم أي مبلغ.']);
+        exit;
+    }
+    $rshq['oneclickdz_flow'][$from_id] = [
+        'step' => 'bill_discovery_wait', 'partner' => $partner,
+        'transaction_id' => $transactionId, 'discovery_ref' => $discoveryRef,
+    ];
+    SETJSON($rshq);
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => "✅ تم استلام بيانات " . $partner . ".\\n\\n⚠️ لم يتم خصم أي مبلغ. استعلام الفاتورة والدفع سيُفعّلان بعد ربط دورة OneClickDZ الكاملة والتحقق من رسوم الاستجابة.",
-        'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+        'text' => '🔎 تم إرسال الاستعلام إلى ' . $partner . '. جارٍ التحقق من الفواتير المستحقة. لم يتم خصم أي مبلغ.',
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => '🔄 عرض نتيجة الاستعلام', 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
+            [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
+        ]]),
     ]);
     exit;
 }
