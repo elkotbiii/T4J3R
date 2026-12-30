@@ -190,6 +190,37 @@ function bot($method, $datas=[]){
     return $decoded;
 }
 
+function oneclickdz_bill_send_receipt(mysqli $db, int $userId, int $chatId, string $transactionId, string $billId): bool
+{
+    if (!class_exists('CURLFile')) return false;
+    $record = oneclickdz_bill_payment_get_record($db, $userId, $transactionId, $billId);
+    if (!$record || strtoupper((string) $record['status']) !== 'SUCCESS') return false;
+    if (!empty($record['receipt_sent_at'])) return true;
+    $receipt = oneclickdz_bill_payment_receipt($transactionId);
+    if (empty($receipt['ok'])) return false;
+    $path = tempnam(sys_get_temp_dir(), 'cr7bill_');
+    if ($path === false) return false;
+    try {
+        if (file_put_contents($path, $receipt['bytes'], LOCK_EX) !== strlen($receipt['bytes'])) return false;
+        $file = new CURLFile($path, $receipt['mime'], $receipt['filename']);
+        $method = $receipt['mime'] === 'application/pdf' ? 'sendDocument' : 'sendPhoto';
+        $field = $method === 'sendDocument' ? 'document' : 'photo';
+        $sent = bot($method, [
+            'chat_id' => $chatId,
+            $field => $file,
+            'caption' => __('flexy_bill_receipt_caption'),
+        ]);
+        if (!is_object($sent) || empty($sent->ok)) return false;
+        oneclickdz_bill_payment_mark_receipt_sent($db, $userId, $transactionId, $billId);
+        return true;
+    } catch (Throwable $e) {
+        error_log('OneClickDZ receipt delivery failed: ' . get_class($e));
+        return false;
+    } finally {
+        if (is_file($path)) @unlink($path);
+    }
+}
+
 $bot_info = bot("getme");
 $usrbot = $bot_info->result->username ?? "UnknownBot";
 $bot_id = $bot_info->result->id ?? 123456789;
