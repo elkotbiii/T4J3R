@@ -1108,6 +1108,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (empty($begin['started'])) {
             $existingStatus = strtoupper((string) ($begin['status'] ?? 'UNKNOWN'));
             if ($existingStatus === 'SUCCESS') {
+                $flow['step'] = 'bill_payment_success';
+                $rshq['oneclickdz_flow'][$from_id] = $flow;
+                SETJSON($rshq);
                 $receiptSent = oneclickdz_bill_send_receipt($db, (int) $from_id, (int) $chat_id, (string) $flow['transaction_id'], $billId);
                 $messageText = __('flexy_bill_payment_success');
                 $rows = $receiptSent ? [] : [[['text' => __('flexy_bill_receipt_button'), 'callback_data' => 'flexy|bill_receipt|' . $flow['transaction_id']]]];
