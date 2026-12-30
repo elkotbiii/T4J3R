@@ -224,8 +224,7 @@ function oneclickdz_bill_send_receipt(mysqli $db, int $userId, int $chatId, stri
 function oneclickdz_bill_apply_provider_state(mysqli $db, int $userId, int $chatId, string $transactionId, string $billId, string $providerState): array
 {
     $providerState = strtoupper($providerState);
-    if ($providerState === 'READY') $providerState = 'FAILED';
-    elseif ($providerState === 'PENDING') $providerState = 'UNKNOWN';
+    if ($providerState === 'PENDING') $providerState = 'UNKNOWN';
     $settled = oneclickdz_bill_payment_settle($db, $userId, $transactionId, $billId, $providerState);
     $status = strtoupper((string) ($settled['status'] ?? 'UNKNOWN'));
     $receiptSent = false;
@@ -1018,6 +1017,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             exit;
         }
         $providerState = strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'));
+        if ($providerState === 'READY') $providerState = 'FAILED';
         if (in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) {
             for ($attempt = 0; $attempt < 2; $attempt++) {
                 usleep(1500000);
