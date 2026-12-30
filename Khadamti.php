@@ -1513,8 +1513,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (is_array($cards) && in_array($providerStatus, ['FULFILLED', 'PARTIALLY_FILLED'], true)) {
             foreach ($cards as $card) {
                 $value = is_array($card) ? (string) ($card['value'] ?? '') : '';
-                $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
-                if ($value === '' || $serial === '' || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
+                $serial = is_array($card) ? oneclickdz_gift_card_dedupe_key($card) : null;
+                if ($value === '' || $serial === null || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
                 $sent = bot('sendMessage', ['chat_id' => $chat_id,
                     'text' => __('flexy_gift_code_message', ['product' => htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 'code' => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')]),
                     'parse_mode' => 'HTML']);
@@ -1560,8 +1560,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (is_array($cards) && in_array($providerStatus, ['FULFILLED', 'PARTIALLY_FILLED'], true)) {
             foreach ($cards as $card) {
                 $value = is_array($card) ? (string) ($card['value'] ?? '') : '';
-                $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
-                if ($value === '' || $serial === '' || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
+                $serial = is_array($card) ? oneclickdz_gift_card_dedupe_key($card) : null;
+                if ($value === '' || $serial === null || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
                 $sent = bot('sendMessage', ['chat_id' => $chat_id,
                     'text' => __('flexy_gift_code_message', ['product' => htmlspecialchars((string) $giftOrder['product_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 'code' => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')]),
                     'parse_mode' => 'HTML']);
