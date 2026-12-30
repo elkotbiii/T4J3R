@@ -732,10 +732,28 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $rshq['mode'][(int) $from_id] = null;
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action];
         SETJSON($rshq);
+        $billStatusText = null;
+        if ($action === 'bills') {
+            if (oneclickdz_api_key() === '') {
+                $billStatusText = __('flexy_bills_pending');
+            } else {
+                $billStatus = oneclickdz_api_request('GET', '/bills/partners');
+                if (!empty($billStatus['ok'])) {
+                    $activeBillers = oneclickdz_active_bill_partners($billStatus['data']);
+                    if (empty($activeBillers)) {
+                        $billStatusText = __('flexy_bills_closed');
+                    } else {
+                        $billStatusText = "🧾 الجهات المتاحة حاليًا لدى المزوّد:\\n" . implode("\\n", $activeBillers);
+                    }
+                } else {
+                    $billStatusText = "⚠️ تعذر التحقق من حالة دفع الفواتير حاليًا. يرجى المحاولة لاحقًا.";
+                }
+            }
+        }
         $messageText = match ($action) {
             'internet' => __('flexy_internet_prompt'),
             'gifts' => __('flexy_gifts_pending'),
-            'bills' => __('flexy_bills_pending'),
+            'bills' => $billStatusText,
         };
         $rows = $action === 'internet'
             ? [
