@@ -1259,7 +1259,158 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         ]);
         exit;
     }
-    if (in_array($action, ['internet', 'gifts', 'bills'], true)) {
+
+    if ($action === 'gifts') {
+        if (oneclickdz_api_key() === '') {
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => __('flexy_gifts_pending'),
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]])]);
+            exit;
+        }
+        $catalog = oneclickdz_gift_catalog();
+        $categories = !empty($catalog['ok']) ? oneclickdz_gift_catalog_categories($catalog['data']) : [];
+        if (!$categories) {
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => __('flexy_gift_catalog_unavailable'),
+                'reply_markup' => json_encode(['inline_keyboard' => [
+                    [['text' => __('flexy_history_gift'), 'callback_data' => 'flexy|history_gift']],
+                    [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
+                ]])]);
+            exit;
+        }
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'gift_categories', 'categories' => $categories];
+        SETJSON($rshq);
+        $rows = [];
+        foreach (array_slice($categories, 0, 40, true) as $index => $category) {
+            $count = count($category['products']);
+            $rows[] = [['text' => mb_substr((string) $category['title'], 0, 55, 'UTF-8') . ' (' . $count . ')',
+                'callback_data' => 'flexy|gift_category|' . (int) $index]];
+        }
+        $rows[] = [['text' => __('flexy_history_gift'), 'callback_data' => 'flexy|history_gift']];
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => __('flexy_gift_choose_category'), 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    $giftActionParts = explode('|', $action);
+    if (($giftActionParts[0] ?? '') === 'gift_category') {
+        $index = $giftActionParts[1] ?? '';
+        $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+        if (!ctype_digit((string) $index) || !isset($flow['categories'][(int) $index])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        $category = $flow['categories'][(int) $index];
+        $products = [];
+        foreach ($category['products'] as $product) {
+            if (!is_array($product) || empty($product['id']) || empty($product['title'])) continue;
+            if (array_key_exists('enabled', $product) && !in_array($product['enabled'], [true, 1, '1', 'true', 'TRUE'], true)) continue;
+            $products[] = $product;
+        }
+        $flow['step'] = 'gift_products';
+        $flow['category_title'] = (string) $category['title'];
+        $flow['products'] = $products;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $rows = [];
+        foreach (array_slice($products, 0, 50, true) as $productIndex => $product) {
+            $label = (string) $product['title'];
+            if (!empty($product['region'])) $label .= ' · ' . (string) $product['region'];
+            $rows[] = [['text' => mb_substr($label, 0, 60, 'UTF-8'), 'callback_data' => 'flexy|gift_product|' . (int) $productIndex]];
+        }
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => '🎁 ' . htmlspecialchars((string) $category['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n\n" . __('flexy_gift_choose_product'),
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (($giftActionParts[0] ?? '') === 'gift_product') {
+        $index = $giftActionParts[1] ?? '';
+        $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+        if (!ctype_digit((string) $index) || !isset($flow['products'][(int) $index])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        $product = $flow['products'][(int) $index];
+        $details = oneclickdz_gift_check_product((string) $product['id']);
+        $types = !empty($details['ok']) ? oneclickdz_gift_product_types($details['data']) : [];
+        if (!$types) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_unavailable'), 'show_alert' => true]);
+            exit;
+        }
+        $flow['step'] = 'gift_types';
+        $flow['selected_product'] = $product;
+        $flow['types'] = $types;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $rows = [];
+        foreach (array_slice($types, 0, 30, true) as $typeIndex => $giftType) {
+            $price = oneclickdz_gift_customer_price_from_db($db, $giftType['price']);
+            $label = (string) ($giftType['name'] ?? $giftType['id']);
+            $rows[] = [['text' => mb_substr($label, 0, 35, 'UTF-8') . ' · ' . wallet_format_usd($price)
+                . ' · ' . __('flexy_gift_stock') . ': ' . (int) $giftType['quantity'],
+                'callback_data' => 'flexy|gift_type|' . (int) $typeIndex]];
+        }
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gift_category|0', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => '🎁 ' . htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n\n" . __('flexy_gift_choose_type'),
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (($giftActionParts[0] ?? '') === 'gift_type') {
+        $index = $giftActionParts[1] ?? '';
+        $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+        if (!ctype_digit((string) $index) || !isset($flow['types'][(int) $index])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        $flow['selected_type'] = $flow['types'][(int) $index];
+        $flow['step'] = 'gift_quantity';
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $stock = min(10, (int) $flow['selected_type']['quantity']);
+        $rows = [];
+        foreach ([1, 2, 3, 5, 10] as $quantity) {
+            if ($quantity <= $stock) $rows[] = [['text' => (string) $quantity, 'callback_data' => 'flexy|gift_qty|' . $quantity]];
+        }
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gift_product|0', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => __('flexy_gift_choose_quantity'), 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (($giftActionParts[0] ?? '') === 'gift_qty') {
+        $quantity = $giftActionParts[1] ?? '';
+        $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+        $type = $flow['selected_type'] ?? [];
+        if (!ctype_digit((string) $quantity) || (int) $quantity < 1 || (int) $quantity > 10
+            || (int) $quantity > (int) ($type['quantity'] ?? 0)) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_quantity_invalid'), 'show_alert' => true]);
+            exit;
+        }
+        $unitPrice = oneclickdz_gift_customer_price_from_db($db, $type['price']);
+        $flow['quantity'] = (int) $quantity;
+        $flow['unit_price_usd_cents'] = $unitPrice;
+        $flow['step'] = 'gift_confirm';
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $productTitle = (string) ($flow['selected_product']['title'] ?? '');
+        $typeName = (string) ($type['name'] ?? '');
+        $total = $unitPrice * (int) $quantity;
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "🎁 <b>" . htmlspecialchars($productTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
+                . "الخيار: <b>" . htmlspecialchars($typeName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
+                . "الكمية: <b>" . (int) $quantity . "</b>\n"
+                . "السعر النهائي: <b>" . wallet_format_usd($total) . "</b>\n"
+                . "رصيدك الحالي: <b>" . wallet_format_usd(wallet_balance($db, (int) $from_id)) . "</b>\n\n"
+                . "هل تريد تأكيد الطلب؟",
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '✅ تأكيد الشراء', 'callback_data' => 'flexy|gift_confirm']],
+                [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']],
+            ]])]);
+        exit;
+    }
+
+    if (in_array($action, ['internet', 'bills'], true)) {
         $rshq['mode'][(int) $from_id] = null;
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action];
         SETJSON($rshq);
