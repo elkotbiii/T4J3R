@@ -292,6 +292,29 @@ function oneclickdz_gift_place_order(string $productId, string $typeId, int $qua
         oneclickdz_gift_place_order_payload($productId, $typeId, $quantity));
 }
 
+/** Read the authenticated merchant balance in DZD centimes. */
+function oneclickdz_account_balance_centimes(): array
+{
+    $result = oneclickdz_api_request('GET', '/account/balance');
+    if (empty($result['ok'])) return $result;
+    $data = $result['data'] ?? [];
+    $currency = strtoupper((string) ($data['currency'] ?? ''));
+    $balance = $data['balance'] ?? null;
+    if ($currency !== 'DZD' || (!is_string($balance) && !is_int($balance) && !is_float($balance))
+        || !preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', (string) $balance)) {
+        return ['ok' => false, 'configured' => true, 'error_code' => 'INVALID_BALANCE_RESPONSE', 'error' => 'Invalid merchant balance response'];
+    }
+    $value = (string) $balance;
+    [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '0');
+    $wholeValue = (int) $whole;
+    $fractionValue = (int) str_pad($fraction, 2, '0');
+    if ($wholeValue > intdiv(PHP_INT_MAX - $fractionValue, 100)) {
+        return ['ok' => false, 'configured' => true, 'error_code' => 'INVALID_BALANCE_RESPONSE', 'error' => 'Merchant balance is out of range'];
+    }
+    return ['ok' => true, 'balance_dzd_centimes' => ($wholeValue * 100) + $fractionValue,
+        'request_id' => $result['request_id'] ?? null];
+}
+
 function oneclickdz_gift_check_order(string $orderId): array
 {
     if (!preg_match('/^[a-zA-Z0-9_-]{1,120}$/', $orderId)) {
