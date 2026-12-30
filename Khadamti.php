@@ -1308,7 +1308,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $index = $giftActionParts[1] ?? '';
         $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
         if (!ctype_digit((string) $index) || !isset($flow['categories'][(int) $index])) {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => __('flexy_gift_session_expired')]);
             exit;
         }
         $category = $flow['categories'][(int) $index];
@@ -1347,7 +1347,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $details = oneclickdz_gift_check_product((string) $product['id']);
         $types = !empty($details['ok']) ? oneclickdz_gift_product_types($details['data']) : [];
         if (!$types) {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_unavailable'), 'show_alert' => true]);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => __('flexy_gift_unavailable')]);
             exit;
         }
         $flow['step'] = 'gift_types';
@@ -1424,6 +1424,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
 
 
     if ($action === 'gift_confirm') {
+        // Acknowledge immediately: all provider lookups below may take several seconds.
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => '⏳ جارٍ التحقق من توفر البطاقة ورصيد المزوّد. لم يتم خصم رصيدك بعد.']);
         $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
         if (($flow['step'] ?? '') !== 'gift_confirm' || empty($flow['selected_product']) || empty($flow['selected_type'])) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
@@ -1431,7 +1435,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         }
         if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1'
             || oneclickdz_api_environment() !== 'SANDBOX') {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_orders_disabled'), 'show_alert' => true]);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => __('flexy_gift_orders_disabled')]);
             exit;
         }
         $product = $flow['selected_product'];
@@ -1454,7 +1458,6 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $flow['unit_price_usd_cents'] = $currentUnitPrice;
             $rshq['oneclickdz_flow'][$from_id] = $flow;
             SETJSON($rshq);
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_price_changed'), 'show_alert' => true]);
             $newPricePreview = __('flexy_gift_new_price_preview', [
                 'product' => htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                 'type' => htmlspecialchars((string) ($currentType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
@@ -1468,19 +1471,17 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 ]])]);
             exit;
         }
-        // Acknowledge the tap before network calls so Telegram never appears stuck.
-        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'جارٍ التحقق من الطلب…']);
         // Verify supplier funds before reserving or debiting the customer's wallet.
         $supplierBalance = oneclickdz_account_balance_centimes();
         if (empty($supplierBalance['ok'])) {
             error_log('OneClickDZ gift balance check failed: ' . (string) ($supplierBalance['error_code'] ?? 'BALANCE_CHECK_FAILED')
                 . (!empty($supplierBalance['request_id']) ? ' request=' . $supplierBalance['request_id'] : ''));
-            bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'تعذر التحقق من رصيد المزوّد. لم يتم خصم رصيدك، حاول لاحقاً.']);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => 'تعذر التحقق من رصيد المزوّد حالياً. لم يتم خصم رصيدك، حاول لاحقاً.']);
             exit;
         }
         $requiredSupplierCentimes = oneclickdz_bill_amount_centimes((string) $currentType['price']) * $quantity;
         if ((int) $supplierBalance['balance_dzd_centimes'] < $requiredSupplierCentimes) {
-            bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'رصيد المزوّد غير كافٍ حالياً. لم يتم خصم رصيدك.']);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => 'رصيد المزوّد غير كافٍ حالياً. لم يتم خصم رصيدك.']);
             exit;
         }
         $reference = oneclickdz_new_reference('CR7GIFT');
