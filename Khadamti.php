@@ -1302,9 +1302,6 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                     $rows[] = [['text' => $buttonLabel, 'callback_data' => 'flexy|' . $callbackAction]];
                 }
             }
-            if (!empty($rows)) {
-                $rows[] = [['text' => __('flexy_bill_inquiry'), 'callback_data' => 'flexy|bill_inquiry']];
-            }
             $rows[] = [['text' => __('flexy_history_bill'), 'callback_data' => 'flexy|history_bill']];
             $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']];
         } else {
