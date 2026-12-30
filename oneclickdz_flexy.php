@@ -261,6 +261,100 @@ function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
     return true;
 }
 
+/** Convert a provider DZD amount to integer centimes without binary-float arithmetic. */
+function oneclickdz_bill_amount_centimes($amount): int
+{
+    if (!is_numeric($amount) || (float) $amount < 0) {
+        throw new InvalidArgumentException('مبلغ الفاتورة أو الرسوم غير صالح.');
+    }
+    $decimal = number_format((float) $amount, 2, '.', '');
+    return oneclickdz_parse_dzd_centimes($decimal);
+}
+
+function oneclickdz_bill_margin_centimes(): int
+{
+    $raw = defined('ONECLICKDZ_BILL_MARGIN_DZD') ? (string) ONECLICKDZ_BILL_MARGIN_DZD : '50';
+    return oneclickdz_parse_dzd_centimes($raw);
+}
+
+/** Convert flat customer input to the exact nested API account shape. */
+function oneclickdz_bill_account_payload(string $partner, array $account): array
+{
+    if (!oneclickdz_bill_account_is_valid($partner, $account)) {
+        throw new InvalidArgumentException('بيانات حساب الفاتورة غير صالحة.');
+    }
+    return match ($partner) {
+        'ADE' => ['electronic_payment_key' => oneclickdz_ade_epk_normalize((string) $account['electronic_payment_key'])],
+        'Algérie Télécom' => ['phone_number' => (string) $account['phone_number']],
+        'SONELGAZ' => ['sonelgaz' => [
+            'invoice_number' => (string) $account['invoice_number'],
+            'amount_without_stamp' => (string) $account['amount_without_stamp'],
+            'ebb_key' => (string) $account['ebb_key'],
+        ]],
+        'SEAAL' => ['seaal' => ['code_client' => (string) $account['code_client'], 'code_contrat' => (string) $account['code_contrat']]],
+        'AADL' => ['aadl' => ['codeloc' => (string) $account['codeloc']]],
+        'SEOR' => ['seor' => ['contrat' => preg_replace('/\\s+/', '', (string) $account['contrat']), 'facture' => preg_replace('/\\s+/', '', (string) $account['facture'])]],
+        'SEACO' => ['seaco' => ['client' => preg_replace('/\\s+/', '', (string) $account['client']), 'facture' => preg_replace('/\\s+/', '', (string) $account['facture'])]],
+        default => throw new InvalidArgumentException('شركة الفاتورة غير مدعومة.'),
+    };
+}
+
+function oneclickdz_bill_discover(string $partner, array $account, string $reference): array
+{
+    if (!preg_match('/^[A-Z0-9-]{8,100}$/', $reference)) throw new InvalidArgumentException('مرجع الاستعلام غير صالح.');
+    return oneclickdz_api_request('POST', '/bills/discover', [
+        'partner' => $partner,
+        'account' => oneclickdz_bill_account_payload($partner, $account),
+        'ref' => $reference,
+    ]);
+}
+
+function oneclickdz_bill_transaction(string $transactionId): array
+{
+    if (!preg_match('/^[a-f0-9]{24}$/i', $transactionId)) throw new InvalidArgumentException('معرّف معاملة الفاتورة غير صالح.');
+    return oneclickdz_api_request('GET', '/bills/transactions/' . strtolower($transactionId));
+}
+
+function oneclickdz_bill_pay(string $transactionId, string $billId, string $reference): array
+{
+    if (!preg_match('/^[a-f0-9]{24}$/i', $transactionId)
+        || $billId === '' || strlen($billId) > 100
+        || !preg_match('/^[A-Z0-9-]{8,100}$/', $reference)) {
+        throw new InvalidArgumentException('بيانات تأكيد الفاتورة غير صالحة.');
+    }
+    return oneclickdz_api_request('POST', '/bills/pay', [
+        'transactionId' => strtolower($transactionId),
+        'billId' => $billId,
+        'ref' => $reference,
+    ]);
+}
+
+/** Return a safe, integer-centime quote from one supplier bill. */
+function oneclickdz_bill_quote(array $bill): array
+{
+    $billId = (string) ($bill['billId'] ?? '');
+    if ($billId === '' || strlen($billId) > 100 || !is_numeric($bill['amount'] ?? null) || !is_numeric($bill['fee'] ?? null)) {
+        throw new InvalidArgumentException('لم يرسل المزوّد تفاصيل فاتورة صالحة.');
+    }
+    $amount = oneclickdz_bill_amount_centimes($bill['amount']);
+    $providerFee = oneclickdz_bill_amount_centimes($bill['fee']);
+    if ($amount <= 0) throw new InvalidArgumentException('قيمة الفاتورة يجب أن تكون أكبر من صفر.');
+    $margin = oneclickdz_bill_margin_centimes();
+    $serviceFee = $providerFee + $margin;
+    $total = $amount + $serviceFee;
+    return [
+        'bill_id' => $billId,
+        'label' => mb_substr(trim((string) ($bill['label'] ?? 'الفاتورة')), 0, 100, 'UTF-8'),
+        'period' => mb_substr(trim((string) ($bill['period'] ?? '')), 0, 40, 'UTF-8'),
+        'amount_centimes' => $amount,
+        'provider_fee_centimes' => $providerFee,
+        'store_margin_centimes' => $margin,
+        'service_fee_centimes' => $serviceFee,
+        'total_centimes' => $total,
+        'wallet_usd_cents' => oneclickdz_dzd_centimes_to_usd_cents($total),
+    ];
+}
+
 function oneclickdz_new_reference(string $prefix = 'CR7'): string
 {
     if (!preg_match('/^[A-Z0-9]{2,8}$/', $prefix)) throw new InvalidArgumentException('بادئة المرجع غير صالحة.');
@@ -404,7 +498,7 @@ function oneclickdz_api_request(string $method, string $path, ?array $payload = 
             return ['ok' => false, 'configured' => true, 'error' => 'API key environment does not match the configured environment'];
         }
     }
-    if ($method === 'POST' && (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1')) {
+    if ($method === 'POST' && $path !== '/bills/discover' && (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1')) {
         return ['ok' => false, 'configured' => true, 'orders_enabled' => false, 'error' => 'Supplier orders are disabled'];
     }
     if (!function_exists('curl_init')) {
