@@ -62,6 +62,14 @@ $check($billQuote['provider_fee_centimes'] === 15302 && $billQuote['store_margin
 $check($billQuote['service_fee_centimes'] === 20302 && $billQuote['total_centimes'] === 1933110, 'customer service fee combines provider fee and store margin');
 $check($billQuote['wallet_usd_cents'] === 7733, 'DZD total converted to USD wallet cents using ceiling');
 $check(!str_contains(json_encode($billQuote), 'رسوم CR7 STORE'), 'quote contains no customer-visible store-fee label');
+$check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '100001', 'code_contrat' => '446563']), 'valid SEAAL codes accepted');
+$check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '1', 'code_contrat' => '446563']), 'short SEAAL client code rejected');
+$check(oneclickdz_bill_account_is_valid('AADL', ['codeloc' => '1112223334']), 'valid AADL housing code accepted');
+$check(!oneclickdz_bill_account_is_valid('AADL', ['codeloc' => '12345']), 'short AADL housing code rejected');
+$check(oneclickdz_bill_account_is_valid('SEOR', ['contrat' => '284 932', 'facture' => '00102026S000000001']), 'valid SEOR identifiers accepted');
+$check(!oneclickdz_bill_account_is_valid('SEOR', ['contrat' => '284 932', 'facture' => '123']), 'invalid SEOR invoice rejected');
+$check(oneclickdz_bill_account_is_valid('SEACO', ['client' => '1000001', 'facture' => '9000000000001']), 'valid SEACO identifiers accepted');
+$check(!oneclickdz_bill_account_is_valid('SEACO', ['client' => '10001', 'facture' => '9000000000001']), 'invalid SEACO client code rejected');
 $refOne = oneclickdz_new_reference();
 $refTwo = oneclickdz_new_reference();
 $check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[a-f0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
