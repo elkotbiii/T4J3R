@@ -922,7 +922,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         SETJSON($rshq);
         $quoteText = "🧾 <b>تفاصيل الفاتورة</b>\n"
             . "━━━━━━━━━━━━━━\n"
-            . "📄 " . __('flexy_bill_field_facture') . ": <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
+            . "📄 " . __('flexy_bill_invoice_label') . ": <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
         if ($quote['period'] !== '') $quoteText .= "📅 " . __('flexy_bill_period') . ": " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
         $quoteText .= __('flexy_bill_amount') . ": <b>" . oneclickdz_format_dzd_centimes($quote['amount_centimes']) . "</b>\n"
             . __('flexy_bill_service_fee') . ": <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\n"
