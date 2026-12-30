@@ -320,6 +320,66 @@ if (!function_exists('Slin')) {
 
 $ex = explode("|", $data ?? '');
 
+function giftPricingPanelText($db): string {
+    $mode = getSetting($db, 'gift_cards_markup_mode', 'none');
+    $value = (int) getSetting($db, 'gift_cards_markup_value', '0');
+    if ($mode === 'fixed') $current = 'هامش ثابت: ' . $value . ' دج لكل بطاقة';
+    elseif ($mode === 'percent') $current = 'هامش نسبي: ' . $value . '%';
+    else $current = 'السعر الحالي: سعر المزود دون أي هامش ربح';
+    return "🎁 <b>تسعير بطاقات الهدايا</b>\n\n{$current}\n\nاختر طريقة التسعير. يمكنك إلغاء الهامش في أي وقت.";
+}
+function giftPricingPanel($db, $chatId, $messageId = null): void {
+    $keyboard = ['inline_keyboard' => [
+        [['text' => '✅ دون هامش ربح', 'callback_data' => 'giftprice|none']],
+        [['text' => '➕ هامش ثابت بالدينار', 'callback_data' => 'giftprice|fixed']],
+        [['text' => '📊 هامش بالنسبة المئوية', 'callback_data' => 'giftprice|percent']],
+        [['text' => '⬅️ رجوع', 'callback_data' => 'setting']],
+    ]];
+    $payload = ['chat_id' => $chatId, 'text' => giftPricingPanelText($db), 'parse_mode' => 'HTML', 'reply_markup' => json_encode($keyboard)];
+    if ($messageId) { $payload['message_id'] = $messageId; bot('EditMessageText', $payload); }
+    else bot('sendMessage', $payload);
+}
+if ($data === 'giftpricing' && isAdmin($kznn, $from_id)) {
+    giftPricingPanel($kznn, $chat_id, $message_id);
+    exit;
+}
+if (($ex[0] ?? '') === 'giftprice' && isAdmin($kznn, $from_id)) {
+    $mode = $ex[1] ?? '';
+    if ($mode === 'none') {
+        setSetting($kznn, 'gift_cards_markup_mode', 'none');
+        setSetting($kznn, 'gift_cards_markup_value', '0');
+        bot('answerCallbackQuery', ['callback_query_id' => $callback_query->id ?? '', 'text' => 'تم إلغاء هامش الربح.']);
+        giftPricingPanel($kznn, $chat_id, $message_id);
+        exit;
+    }
+    if (in_array($mode, ['fixed', 'percent'], true)) {
+        setSetting($kznn, 'gift_cards_markup_input_mode', $mode . ':' . $from_id);
+        $prompt = $mode === 'fixed'
+            ? "أرسل قيمة الهامش الثابت بالدينار لكل بطاقة (مثال: 50). أرسل 0 لإلغاء الهامش."
+            : "أرسل نسبة الهامش المئوية من 1 إلى 50 (مثال: 5).";
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => $prompt, 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'giftpricing']]]])]);
+        exit;
+    }
+}
+$giftMarkupInput = (string) getSetting($kznn, 'gift_cards_markup_input_mode', '');
+if ($text !== '' && preg_match('/^(fixed|percent):' . preg_quote((string) $from_id, '/') . '$/', $giftMarkupInput, $giftMatch) && isAdmin($kznn, $from_id)) {
+    $mode = $giftMatch[1];
+    $max = $mode === 'fixed' ? 100000 : 50;
+    if (!preg_match('/^\\d{1,6}$/', trim((string) $text)) || (int) $text > $max || ($mode === 'percent' && (int) $text < 1)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => $mode === 'fixed'
+            ? 'أرسل رقمًا صحيحًا من 0 إلى 100000 دج.'
+            : 'أرسل نسبة صحيحة من 1 إلى 50.']);
+        exit;
+    }
+    $value = (int) trim((string) $text);
+    setSetting($kznn, 'gift_cards_markup_mode', $mode === 'fixed' && $value === 0 ? 'none' : $mode);
+    setSetting($kznn, 'gift_cards_markup_value', (string) $value);
+    setSetting($kznn, 'gift_cards_markup_input_mode', '');
+    bot('sendMessage', ['chat_id' => $chat_id, 'text' => '✅ تم حفظ إعداد تسعير بطاقات الهدايا.']);
+    giftPricingPanel($kznn, $chat_id);
+    exit;
+}
+
 if($text == "/start"){
     if(isAdmin($kznn, $from_id)){
         $bot_status = getSetting($kznn, "bot_status", "✅");
@@ -339,6 +399,7 @@ if($text == "/start"){
                 [['text' => "قسم الحظر", 'callback_data' => "blockks"],['text' => "قسم الادمنيه", 'callback_data' => "admins"]],
                 [['text' => "الاشتراك الاجباري", 'callback_data' => "ijbare"], ['text' => "الاذاعه", 'callback_data' => "broadcast"]],
                 [['text' => "النسخ الاحتياطيه", 'callback_data' => "Nsxa"],['text' => "نقل الملكيه", 'callback_data' => "thoilmlk"]],
+                [['text' => "🎁 تسعير بطاقات الهدايا", 'callback_data' => "giftpricing"]],
                 [['text' => "• اعدادات البوت •", 'callback_data' => "rshqG"]],
             ]
         ];
@@ -481,6 +542,7 @@ if($data == "setting" && isAdmin($kznn, $from_id)){
                 [['text' => "قسم الحظر", 'callback_data' => "blockks"],['text' => "قسم الادمنيه", 'callback_data' => "admins"]],
                 [['text' => "الاشتراك الاجباري", 'callback_data' => "ijbare"], ['text' => "الاذاعه", 'callback_data' => "broadcast"]],
                 [['text' => "النسخ الاحتياطيه", 'callback_data' => "Nsxa"],['text' => "نقل الملكيه", 'callback_data' => "thoilmlk"]],
+                [['text' => "🎁 تسعير بطاقات الهدايا", 'callback_data' => "giftpricing"]],
                 [['text' => "• اعدادات البوت •", 'callback_data' => "rshqG"]],
         ]
     ];
@@ -516,6 +578,7 @@ if($ex[0] == "in" && isAdmin($kznn, $from_id)){
                 [['text' => "قسم الحظر", 'callback_data' => "blockks"],['text' => "قسم الادمنيه", 'callback_data' => "admins"]],
                 [['text' => "الاشتراك الاجباري", 'callback_data' => "ijbare"], ['text' => "الاذاعه", 'callback_data' => "broadcast"]],
                 [['text' => "النسخ الاحتياطيه", 'callback_data' => "Nsxa"],['text' => "نقل الملكيه", 'callback_data' => "thoilmlk"]],
+                [['text' => "🎁 تسعير بطاقات الهدايا", 'callback_data' => "giftpricing"]],
                 [['text' => "• اعدادات البوت •", 'callback_data' => "rshqG"]],
         ]
     ];
