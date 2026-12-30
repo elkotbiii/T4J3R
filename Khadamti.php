@@ -1500,8 +1500,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (!in_array($providerStatus, ['HANDLING', 'FULFILLED', 'PARTIALLY_FILLED', 'REFUNDED'], true)) $providerStatus = 'HANDLING';
         $fulfilledQuantity = (int) ($checkOrder['data']['fulfilled_quantity'] ?? ($providerStatus === 'FULFILLED' ? $quantity : 0));
         $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, $providerStatus, $fulfilledQuantity);
+        $providerStatus = (string) $settled['status'];
         $cards = $checkOrder['data']['cards'] ?? [];
-        if (is_array($cards)) {
+        if (is_array($cards) && in_array($providerStatus, ['FULFILLED', 'PARTIALLY_FILLED'], true)) {
             foreach ($cards as $card) {
                 $value = is_array($card) ? (string) ($card['value'] ?? '') : '';
                 $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
@@ -1546,8 +1547,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (!in_array($providerStatus, ['HANDLING', 'FULFILLED', 'PARTIALLY_FILLED', 'REFUNDED'], true)) $providerStatus = 'HANDLING';
         $fulfilledQuantity = (int) ($checkOrder['data']['fulfilled_quantity'] ?? ($providerStatus === 'FULFILLED' ? (int) $giftOrder['quantity'] : 0));
         $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, $providerStatus, $fulfilledQuantity);
+        $providerStatus = (string) $settled['status'];
         $cards = $checkOrder['data']['cards'] ?? [];
-        if (is_array($cards)) {
+        if (is_array($cards) && in_array($providerStatus, ['FULFILLED', 'PARTIALLY_FILLED'], true)) {
             foreach ($cards as $card) {
                 $value = is_array($card) ? (string) ($card['value'] ?? '') : '';
                 $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
