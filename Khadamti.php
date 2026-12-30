@@ -786,12 +786,12 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $partners = oneclickdz_bill_partners_from_response($billStatus['data']);
                 $activeBillers = oneclickdz_active_bill_partners($partners);
                 $known = [
+                    'ADE' => '💧 الجزائرية للمياه ADE',
+                    'AADL' => '🏠 AADL',
                     'SONELGAZ' => '⚡ سونلغاز',
                     'SEAAL' => '💧 SEAAL',
-                    'ADE' => '💧 الجزائرية للمياه ADE',
                     'SEOR' => '💧 SEOR',
                     'SEACO' => '💧 SEACO',
-                    'AADL' => '🏠 AADL',
                     'Algérie Télécom' => '📞 اتصالات الجزائر',
                 ];
                 $available = array_values(array_filter(array_keys($known), static fn($name) => in_array($name, $activeBillers, true)));
@@ -1261,28 +1261,22 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $rshq['mode'][(int) $from_id] = null;
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action];
         SETJSON($rshq);
-        $billStatusText = null;
-        if ($action === 'bills') {
-            if (oneclickdz_api_key() === '') {
-                $billStatusText = __('flexy_bills_pending');
+        $activeBillers = [];
+        $billStatusError = false;
+        if ($action === 'bills' && oneclickdz_api_key() !== '') {
+            $billStatus = oneclickdz_api_request('GET', '/bills/partners');
+            if (!empty($billStatus['ok'])) {
+                $activeBillers = oneclickdz_active_bill_partners(oneclickdz_bill_partners_from_response($billStatus['data']));
             } else {
-                $billStatus = oneclickdz_api_request('GET', '/bills/partners');
-                if (!empty($billStatus['ok'])) {
-                    $activeBillers = oneclickdz_active_bill_partners($billStatus['data']);
-                    if (empty($activeBillers)) {
-                        $billStatusText = __('flexy_bills_closed');
-                    } else {
-                        $billStatusText = "🧾 الجهات المتاحة حاليًا لدى المزوّد:\\n" . implode("\\n", $activeBillers);
-                    }
-                } else {
-                    $billStatusText = "⚠️ تعذر التحقق من حالة دفع الفواتير حاليًا. يرجى المحاولة لاحقًا.";
-                }
+                $billStatusError = true;
             }
         }
         $messageText = match ($action) {
             'internet' => __('flexy_internet_prompt'),
             'gifts' => __('flexy_gifts_pending'),
-            'bills' => $billStatusText,
+            'bills' => oneclickdz_api_key() === '' ? __('flexy_bills_pending')
+                : ($billStatusError ? "⚠️ تعذر التحقق من حالة دفع الفواتير حاليًا. يرجى المحاولة لاحقًا."
+                    : (empty($activeBillers) ? __('flexy_bills_closed') : "🧾 اختر الجهة التي تريد دفع فاتورتها:")),
         };
         if ($action === 'internet') {
             $rows = [
@@ -1293,11 +1287,26 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
             ];
         } elseif ($action === 'bills') {
-            $rows = [
-                [['text' => __('flexy_bill_inquiry'), 'callback_data' => 'flexy|bill_inquiry']],
-                [['text' => __('flexy_history_bill'), 'callback_data' => 'flexy|history_bill']],
-                [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
+            $billButtons = [
+                'ADE' => ['💧 الجزائرية للمياه ADE', 'bill_ade'],
+                'AADL' => ['🏠 AADL', 'bill_aadl'],
+                'SONELGAZ' => ['⚡ سونلغاز', 'bill_sonelgaz'],
+                'SEAAL' => ['💧 SEAAL', 'bill_seaal'],
+                'SEOR' => ['💧 SEOR', 'bill_seor'],
+                'SEACO' => ['💧 SEACO', 'bill_seaco'],
+                'Algérie Télécom' => ['📞 اتصالات الجزائر', 'bill_algerietelecom'],
             ];
+            $rows = [];
+            foreach ($billButtons as $providerName => [$buttonLabel, $callbackAction]) {
+                if (in_array($providerName, $activeBillers, true)) {
+                    $rows[] = [['text' => $buttonLabel, 'callback_data' => 'flexy|' . $callbackAction]];
+                }
+            }
+            if (!empty($rows)) {
+                $rows[] = [['text' => __('flexy_bill_inquiry'), 'callback_data' => 'flexy|bill_inquiry']];
+            }
+            $rows[] = [['text' => __('flexy_history_bill'), 'callback_data' => 'flexy|history_bill']];
+            $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']];
         } else {
             $rows = [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]];
         }
