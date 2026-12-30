@@ -50,6 +50,18 @@ $check(!oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' =
 $check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '100.50', 'ebb_key' => 'abc']), 'SONELGAZ required fields and amount validated');
 $check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '0.00', 'ebb_key' => 'abc']), 'zero SONELGAZ amount rejected');
 $check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '123']), 'missing SEAAL contract rejected');
+$sonelgazPayload = oneclickdz_bill_account_payload('SONELGAZ', ['invoice_number' => '313260119713', 'amount_without_stamp' => '28491.72', 'ebb_key' => '169']);
+$check(isset($sonelgazPayload['sonelgaz']['invoice_number']) && !isset($sonelgazPayload['invoice_number']), 'SONELGAZ account uses documented nested schema');
+$seaalPayload = oneclickdz_bill_account_payload('SEAAL', ['code_client' => '100001', 'code_contrat' => '446563']);
+$check($seaalPayload === ['seaal' => ['code_client' => '100001', 'code_contrat' => '446563']], 'SEAAL account uses documented nested schema');
+$adePayload = oneclickdz_bill_account_payload('ADE', ['electronic_payment_key' => '17040 2E103 152HK 0331P 1GI6Q']);
+$check($adePayload['electronic_payment_key'] === '170402E103152HK0331P1GI6Q', 'ADE account EPK normalized for API');
+$billQuote = oneclickdz_bill_quote(['billId' => 'BILL-001', 'amount' => '19128.08', 'fee' => '153.02', 'label' => 'فاتورة اختبار']);
+$check($billQuote['amount_centimes'] === 1912808, 'bill amount parsed into integer centimes');
+$check($billQuote['provider_fee_centimes'] === 15302 && $billQuote['store_margin_centimes'] === 5000, 'provider fee and internal margin remain separate');
+$check($billQuote['service_fee_centimes'] === 20302 && $billQuote['total_centimes'] === 1933110, 'customer service fee combines provider fee and store margin');
+$check($billQuote['wallet_usd_cents'] === 7733, 'DZD total converted to USD wallet cents using ceiling');
+$check(!str_contains(json_encode($billQuote), 'رسوم CR7 STORE'), 'quote contains no customer-visible store-fee label');
 $refOne = oneclickdz_new_reference();
 $refTwo = oneclickdz_new_reference();
 $check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[a-f0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
