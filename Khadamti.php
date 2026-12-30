@@ -1460,7 +1460,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                     (string) $selectedType['id'], (string) ($product['title'] ?? 'Gift card'),
                     (string) ($selectedType['name'] ?? ''), $supplierUnitDzdCentimes, $unitPrice, $quantity);
             } catch (Throwable $e) {
-                error_log('OneClickDZ gift simulation reservation failed: ' . get_class($e));
+                error_log('OneClickDZ gift simulation reservation failed: ' . get_class($e) . ': ' . substr($e->getMessage(), 0, 180));
                 bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
                     'text' => __('flexy_gift_wallet_failed')]);
                 exit;
