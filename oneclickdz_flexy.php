@@ -69,7 +69,7 @@ function oneclickdz_apply_markup_cents(int $baseCents, string $mode = 'none', in
         return $baseCents + $value;
     }
     if ($mode === 'percent') {
-        if ($value > 500 || $baseCents > intdiv(PHP_INT_MAX - 9999, max(1, $value))) {
+        if ($value > 5000 || $baseCents > intdiv(PHP_INT_MAX - 9999, max(1, $value))) {
             throw new InvalidArgumentException('نسبة هامش الربح أو السعر غير صالحة.');
         }
         return $baseCents + intdiv(($baseCents * $value) + 9999, 10000);
@@ -238,6 +238,41 @@ function oneclickdz_gift_customer_price_usd_cents($supplierPriceDzd, string $mar
     $supplierCentimes = oneclickdz_bill_amount_centimes($supplierPriceDzd);
     $baseUsdCents = oneclickdz_dzd_centimes_to_usd_cents($supplierCentimes);
     return oneclickdz_apply_markup_cents($baseUsdCents, $markupMode, $markupValue);
+}
+
+/** Convert administrator gift-card settings (fixed DZD or whole percent) to wallet cents. */
+function oneclickdz_gift_markup_parameters(string $mode, int $value): array
+{
+    if ($value < 0) throw new InvalidArgumentException('قيمة هامش بطاقات الهدايا غير صالحة.');
+    if ($mode === 'none') return ['mode' => 'none', 'value' => 0];
+    if ($mode === 'fixed') {
+        if ($value > 100000) throw new InvalidArgumentException('الهامش الثابت أكبر من الحد المسموح.');
+        return ['mode' => 'fixed', 'value' => $value === 0 ? 0 : oneclickdz_dzd_to_usd_cents($value)];
+    }
+    if ($mode === 'percent') {
+        if ($value < 1 || $value > 50) throw new InvalidArgumentException('النسبة يجب أن تكون بين 1 و50 بالمئة.');
+        return ['mode' => 'percent', 'value' => $value * 100];
+    }
+    throw new InvalidArgumentException('نمط تسعير بطاقات الهدايا غير معروف.');
+}
+
+/** Read current gift-card markup settings from the existing settings table. */
+function oneclickdz_gift_customer_price_from_db(mysqli $db, $supplierPriceDzd): int
+{
+    $stmt = $db->prepare("SELECT `key`, `value` FROM settings WHERE `key` IN ('gift_cards_markup_mode', 'gift_cards_markup_value')");
+    if (!$stmt || !$stmt->execute()) {
+        if ($stmt) $stmt->close();
+        throw new RuntimeException('تعذر قراءة إعدادات تسعير بطاقات الهدايا.');
+    }
+    $settings = [];
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) $settings[(string) $row['key']] = (string) $row['value'];
+    $stmt->close();
+    $mode = $settings['gift_cards_markup_mode'] ?? 'none';
+    $value = isset($settings['gift_cards_markup_value']) && ctype_digit($settings['gift_cards_markup_value'])
+        ? (int) $settings['gift_cards_markup_value'] : 0;
+    $parameters = oneclickdz_gift_markup_parameters($mode, $value);
+    return oneclickdz_gift_customer_price_usd_cents($supplierPriceDzd, $parameters['mode'], $parameters['value']);
 }
 
 /** Validate the exact v3 gift-card order payload before any supplier call. */
