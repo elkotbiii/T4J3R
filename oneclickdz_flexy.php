@@ -192,6 +192,13 @@ function oneclickdz_bill_partner_fields(string $partner): array
     };
 }
 
+/** Accept the documented partner map whether the API wraps it in data.partners or returns it directly. */
+function oneclickdz_bill_partners_from_response(array $data): array
+{
+    $partners = $data['partners'] ?? $data;
+    return is_array($partners) ? $partners : [];
+}
+
 /** QR capability is deliberately limited to the providers shown with QR in the supplied app flow. */
 function oneclickdz_bill_qr_supported(string $partner): bool
 {
