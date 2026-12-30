@@ -116,6 +116,19 @@ function oneclickdz_api_environment(): ?string
     return in_array($type, ['SANDBOX', 'PRODUCTION'], true) ? $type : null;
 }
 
+/** Keep only billers explicitly marked ACTIVE by the supplier. */
+function oneclickdz_active_bill_partners(array $partners): array
+{
+    $active = [];
+    foreach ($partners as $name => $details) {
+        if (!is_string($name) || !is_array($details)) continue;
+        if (strtoupper((string) ($details['status'] ?? '')) === 'ACTIVE') {
+            $active[] = $name;
+        }
+    }
+    return $active;
+}
+
 /**
  * Make a bounded API request. Missing credentials fail closed and never trigger
  * a network request. The caller must interpret supplier states explicitly.
