@@ -391,6 +391,83 @@ function oneclickdz_orders_bootstrap(mysqli $db): void
         KEY oneclickdz_user_service_created (user_id, service, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
     if (!$db->query($sql)) throw new RuntimeException('تعذر تجهيز سجل عمليات فليكسي.');
+    $billSql = "CREATE TABLE IF NOT EXISTS oneclickdz_bill_quotes (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        partner VARCHAR(40) NOT NULL,
+        transaction_id CHAR(24) NOT NULL,
+        discovery_ref VARCHAR(100) NOT NULL,
+        bill_id VARCHAR(100) NOT NULL,
+        amount_dzd_centimes BIGINT UNSIGNED NOT NULL,
+        provider_fee_centimes BIGINT UNSIGNED NOT NULL,
+        store_margin_centimes BIGINT UNSIGNED NOT NULL,
+        service_fee_centimes BIGINT UNSIGNED NOT NULL,
+        total_dzd_centimes BIGINT UNSIGNED NOT NULL,
+        wallet_usd_cents BIGINT UNSIGNED NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'QUOTED',
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        confirmed_at TIMESTAMP NULL DEFAULT NULL,
+        UNIQUE KEY oneclickdz_bill_quote_unique (transaction_id, bill_id),
+        KEY oneclickdz_bill_quote_user (user_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    if (!$db->query($billSql)) throw new RuntimeException('تعذر تجهيز سجل تسعير الفواتير.');
+}
+
+/** Persist the internal fee split only after the customer confirms the quote. */
+function oneclickdz_bill_quote_record(mysqli $db, int $userId, string $partner, string $transactionId, string $discoveryRef, array $quote): void
+{
+    if ($userId <= 0 || !in_array($partner, ['ADE', 'SONELGAZ', 'SEAAL', 'AADL', 'SEOR', 'SEACO', 'Algérie Télécom'], true)
+        || !preg_match('/^[a-f0-9]{24}$/i', $transactionId)
+        || !preg_match('/^[A-Z0-9-]{8,100}$/', $discoveryRef)) {
+        throw new InvalidArgumentException('بيانات سجل تسعير الفاتورة غير صالحة.');
+    }
+    foreach (['bill_id', 'amount_centimes', 'provider_fee_centimes', 'store_margin_centimes', 'service_fee_centimes', 'total_centimes', 'wallet_usd_cents'] as $key) {
+        if (!array_key_exists($key, $quote) || !is_int($quote[$key]) && !is_string($quote[$key])) {
+            throw new InvalidArgumentException('تفاصيل التسعير غير مكتملة.');
+        }
+    }
+    $stmt = $db->prepare("INSERT INTO oneclickdz_bill_quotes
+        (user_id, partner, transaction_id, discovery_ref, bill_id, amount_dzd_centimes,
+         provider_fee_centimes, store_margin_centimes, service_fee_centimes, total_dzd_centimes, wallet_usd_cents, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED')
+        ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)");
+    if (!$stmt) throw new RuntimeException('تعذر تسجيل عرض سعر الفاتورة.');
+    $amount = (string) $quote['amount_centimes'];
+    $providerFee = (string) $quote['provider_fee_centimes'];
+    $margin = (string) $quote['store_margin_centimes'];
+    $serviceFee = (string) $quote['service_fee_centimes'];
+    $total = (string) $quote['total_centimes'];
+    $walletUsd = (string) $quote['wallet_usd_cents'];
+    $stmt->bind_param('issssssssss', $userId, $partner, $transactionId, $discoveryRef, $quote['bill_id'], $amount, $providerFee, $margin, $serviceFee, $total, $walletUsd);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('تعذر حفظ سجل تسعير الفاتورة.');
+    }
+    $stmt->close();
+
+    $verify = $db->prepare("SELECT user_id, partner, amount_dzd_centimes, provider_fee_centimes, store_margin_centimes,
+        service_fee_centimes, total_dzd_centimes, wallet_usd_cents
+        FROM oneclickdz_bill_quotes WHERE transaction_id=? AND bill_id=? LIMIT 1");
+    if (!$verify) throw new RuntimeException('تعذر التحقق من سجل التسعير.');
+    $verify->bind_param('ss', $transactionId, $quote['bill_id']);
+    if (!$verify->execute()) { $verify->close(); throw new RuntimeException('تعذر التحقق من سجل التسعير.'); }
+    $saved = $verify->get_result()->fetch_assoc();
+    $verify->close();
+    $expected = [
+        'user_id' => $userId, 'partner' => $partner, 'amount_dzd_centimes' => (int) $quote['amount_centimes'],
+        'provider_fee_centimes' => (int) $quote['provider_fee_centimes'], 'store_margin_centimes' => (int) $quote['store_margin_centimes'],
+        'service_fee_centimes' => (int) $quote['service_fee_centimes'], 'total_dzd_centimes' => (int) $quote['total_centimes'],
+        'wallet_usd_cents' => (int) $quote['wallet_usd_cents'],
+    ];
+    foreach ($expected as $key => $value) {
+        if (!isset($saved[$key]) || (string) $saved[$key] !== (string) $value) {
+            throw new RuntimeException('تعارض سجل تسعير فاتورة مكرر.');
+        }
+    }
+    if (!$db->query("UPDATE oneclickdz_bill_quotes SET status='CONFIRMED', confirmed_at=COALESCE(confirmed_at, CURRENT_TIMESTAMP)
+        WHERE transaction_id='" . $db->real_escape_string($transactionId) . "' AND bill_id='" . $db->real_escape_string((string) $quote['bill_id']) . "'")) {
+        throw new RuntimeException('تعذر تأكيد سجل تسعير الفاتورة.');
+    }
 }
 
 function oneclickdz_order_record(
