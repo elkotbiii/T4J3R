@@ -122,6 +122,9 @@ $giftTypes = oneclickdz_gift_product_types(['types' => [
     ['id' => 'bad type', 'name' => 'Bad', 'price' => 500, 'quantity' => 3],
 ]]);
 $check(count($giftTypes) === 1 && $giftTypes[0]['id'] === 'type_25', 'gift type parser excludes invalid ids and unavailable stock');
+$check(oneclickdz_gift_card_dedupe_key(['value' => 'CODE-123', 'serial' => 'SERIAL-123']) === 'SERIAL-123', 'gift card delivery uses provider serial as deduplication key');
+$check(oneclickdz_gift_card_dedupe_key(['value' => 'CODE-123']) === 'value-hash:' . hash('sha256', 'CODE-123'), 'gift card delivery can deduplicate safely without a serial field');
+$check(oneclickdz_gift_card_dedupe_key(['serial' => '']) === null, 'gift card without code and serial is not delivered');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'none', 0) === 3120, 'gift card markup can be explicitly disabled');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'fixed', 25) === 3145, 'gift card fixed markup is opt-in and expressed in USD cents');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'percent', 300) === 3214, 'gift card percentage markup is opt-in and expressed in basis points');
