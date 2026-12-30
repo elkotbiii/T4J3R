@@ -828,7 +828,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('EditMessageText', [
                 'chat_id' => $chat_id, 'message_id' => $message_id,
                 'text' => '⚠️ حالة الاستعلام غير مكتملة. لم يتم خصم أي مبلغ. حاول التحديث لاحقًا.',
-                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔄 تحديث', 'callback_data' => 'flexy|bill_poll|' . $transactionId]]]),
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔄 تحديث', 'callback_data' => 'flexy|bill_poll|' . $transactionId]]]]),
             ]);
             exit;
         }
