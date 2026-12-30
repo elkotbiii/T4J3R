@@ -1346,6 +1346,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         }
         $flow['step'] = 'internet_quote';
         $flow['selected_product'] = (int) $index;
+        $flow['reference'] = oneclickdz_new_reference('CR7NET');
         $flow['price_dzd'] = $priceDzd;
         $flow['price_usd_cents'] = $priceUsd;
         $rshq['oneclickdz_flow'][$from_id] = $flow;
@@ -1382,7 +1383,11 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'هذه الباقة لم تعد متاحة. حدّث قائمة الباقات.', 'show_alert' => true]);
             exit;
         }
-        $reference = oneclickdz_new_reference('CR7NET');
+        $reference = (string) ($flow['reference'] ?? '');
+        if (!preg_match('/^CR7NET-[A-Z0-9-]{8,100}$/', $reference)) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'مرجع طلب الشحن غير صالح. أعد اختيار الباقة.', 'show_alert' => true]);
+            exit;
+        }
         $amountDzdCentimes = (int) $flow['price_dzd'] * 100;
         $amountUsdCents = (int) $flow['price_usd_cents'];
         try {
