@@ -87,7 +87,7 @@ $check($invalidAdsl['ok'] === false && $invalidAdsl['error_code'] === 'ERR_PHONE
 $invalid4g = oneclickdz_internet_check_number('4G', '023456789');
 $check($invalid4g['ok'] === false && $invalid4g['error_code'] === 'ERR_PHONE', 'landline number rejected for 4G validation');
 $invalidTypeRejected = false;
-try { oneclickdz_internet_products('NAVIO'); } catch (InvalidArgumentException $e) { $invalidTypeRejected = true; }
+try { oneclickdz_internet_products('MOBILE'); } catch (InvalidArgumentException $e) { $invalidTypeRejected = true; }
 $check($invalidTypeRejected, 'internet products only accept ADSL or 4G');
 $check(oneclickdz_internet_customer_price(980) === 1030, 'internet customer price adds configured default fixed markup');
 $check(oneclickdz_internet_send_payload('ADSL', '033123456', 1500, 'CR7-TEST-123456') === [
