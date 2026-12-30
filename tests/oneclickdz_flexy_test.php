@@ -31,6 +31,7 @@ $apiFailure = oneclickdz_normalize_api_response(['success' => false, 'error' => 
 $check($apiFailure['ok'] === false && $apiFailure['error_code'] === 'ERR_PHONE' && $apiFailure['request_id'] === 'req_fail', 'v3 logical errors are not treated as success');
 $activeBillers = oneclickdz_active_bill_partners(['ADE' => ['status' => 'ACTIVE'], 'AADL' => ['status' => 'UNAVAILABLE'], 'SONELGAZ' => ['status' => 'ACTIVE']]);
 $check($activeBillers === ['ADE', 'SONELGAZ'], 'only billers explicitly active at supplier are exposed');
+$check(oneclickdz_active_bill_partners(oneclickdz_bill_partners_from_response(['partners' => ['ADE' => ['status' => 'ACTIVE']]])) === ['ADE'], 'nested supplier partner map is normalized');
 $check(oneclickdz_bill_partner_fields('ADE') === ['electronic_payment_key'], 'ADE account schema');
 $check(oneclickdz_bill_partner_fields('SONELGAZ') === ['invoice_number', 'amount_without_stamp', 'ebb_key'], 'SONELGAZ account schema');
 $check(oneclickdz_bill_qr_supported('SONELGAZ') && oneclickdz_bill_qr_supported('SEAAL') && oneclickdz_bill_qr_supported('ADE'), 'QR enabled only for the three supported invoice providers');
