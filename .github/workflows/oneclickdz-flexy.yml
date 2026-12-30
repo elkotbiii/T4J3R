@@ -9,6 +9,8 @@ on:
       - 'config.php'
       - 'languages.php'
       - 'oneclickdz_flexy.php'
+      - 'oneclickdz_gifts.php'
+      - 'admin.php'
       - 'tests/oneclickdz_flexy_test.php'
       - '.github/workflows/oneclickdz-flexy.yml'
   pull_request:
@@ -37,6 +39,8 @@ jobs:
           php -l config.php
           php -l languages.php
           php -l oneclickdz_flexy.php
+          php -l oneclickdz_gifts.php
+          php -l admin.php
           php -l tests/oneclickdz_flexy_test.php
       - name: OneClickDZ helper tests
         run: php tests/oneclickdz_flexy_test.php
