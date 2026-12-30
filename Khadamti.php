@@ -676,6 +676,11 @@ if ($message !== null && $from_id) {
     if (strpos($incomingText, '/start') === 0) {
         cr7_auth_clear_pending($db, (int) $from_id);
         cr7_auth_clear_codes($db, (int) $from_id);
+        if (str_starts_with((string) ($rshq['mode'][$from_id] ?? ''), 'oneclickdz_')) {
+            $rshq['mode'][$from_id] = null;
+            unset($rshq['oneclickdz_flow'][$from_id]);
+            SETJSON($rshq);
+        }
     } else {
         $pendingAuth = cr7_auth_get_pending($db, (int) $from_id);
         if ($pendingAuth) {
