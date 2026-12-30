@@ -227,6 +227,19 @@ function oneclickdz_gift_check_product(string $productId): array
     return oneclickdz_api_request('GET', '/gift-cards/checkProduct/' . rawurlencode($productId));
 }
 
+/**
+ * Customer gift-card price in USD cents.
+ * The default is supplier cost only; an admin-selected markup can be applied
+ * explicitly later using mode=none|fixed|percent and value in USD cents or
+ * basis points (100 = 1%) respectively.
+ */
+function oneclickdz_gift_customer_price_usd_cents($supplierPriceDzd, string $markupMode = 'none', int $markupValue = 0): int
+{
+    $supplierCentimes = oneclickdz_bill_amount_centimes($supplierPriceDzd);
+    $baseUsdCents = oneclickdz_dzd_centimes_to_usd_cents($supplierCentimes);
+    return oneclickdz_apply_markup_cents($baseUsdCents, $markupMode, $markupValue);
+}
+
 /** Validate the exact v3 gift-card order payload before any supplier call. */
 function oneclickdz_gift_place_order_payload(string $productId, string $typeId, int $quantity): array
 {
