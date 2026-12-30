@@ -123,6 +123,17 @@ function oneclickdz_gift_order_mark_unknown(mysqli $db, int $userId, string $ref
 }
 }
 
+if (!function_exists('oneclickdz_gift_order_mark_unknown')) {
+function oneclickdz_gift_order_mark_unknown(mysqli $db, int $userId, string $reference): void
+{
+    $stmt = $db->prepare("UPDATE oneclickdz_gift_orders SET status='UNKNOWN' WHERE user_id=? AND reference=?");
+    if (!$stmt) throw new RuntimeException('تعذر حفظ حالة طلب بطاقة الهدية.');
+    $stmt->bind_param('is', $userId, $reference);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حفظ حالة طلب بطاقة الهدية.'); }
+    $stmt->close();
+    oneclickdz_order_update_status($db, $userId, $reference, 'UNKNOWN');
+}
+}
 if (!function_exists('oneclickdz_gift_order_set_provider')) {
 function oneclickdz_gift_order_set_provider(mysqli $db, int $userId, string $reference, string $providerOrderId, string $status = 'HANDLING'): void
 {
