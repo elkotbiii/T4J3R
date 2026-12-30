@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../oneclickdz_flexy.php';
+require_once __DIR__ . '/../oneclickdz_gifts.php';
 
 $checks = 0;
 $check = static function (bool $condition, string $label) use (&$checks): void {
@@ -109,6 +110,18 @@ $invalidProductRejected = false;
 try { oneclickdz_gift_check_product('bad product id'); } catch (InvalidArgumentException $e) { $invalidProductRejected = true; }
 $check($invalidProductRejected, 'gift product identifier is validated before API access');
 $check(oneclickdz_gift_customer_price_usd_cents('7799') === 3120, 'gift card default customer price equals supplier price with zero markup');
+$giftCategories = oneclickdz_gift_catalog_categories(['categories' => [
+    ['title' => 'Twitch', 'products' => [['id' => 'tw_us', 'title' => 'Twitch US']]],
+    ['title' => '', 'products' => []],
+    ['title' => 'Broken', 'products' => 'invalid'],
+]]);
+$check(count($giftCategories) === 1 && $giftCategories[0]['title'] === 'Twitch', 'gift catalog parser keeps only valid categories');
+$giftTypes = oneclickdz_gift_product_types(['types' => [
+    ['id' => 'type_25', 'name' => '$25', 'price' => 7799, 'quantity' => 500],
+    ['id' => 'type_empty', 'name' => '$50', 'price' => 15598, 'quantity' => 0],
+    ['id' => 'bad type', 'name' => 'Bad', 'price' => 500, 'quantity' => 3],
+]]);
+$check(count($giftTypes) === 1 && $giftTypes[0]['id'] === 'type_25', 'gift type parser excludes invalid ids and unavailable stock');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'none', 0) === 3120, 'gift card markup can be explicitly disabled');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'fixed', 25) === 3145, 'gift card fixed markup is opt-in and expressed in USD cents');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'percent', 300) === 3214, 'gift card percentage markup is opt-in and expressed in basis points');
