@@ -747,7 +747,7 @@ function oneclickdz_order_record(
 
 function oneclickdz_order_update_status(mysqli $db, int $userId, string $reference, string $status, ?string $providerOrderId = null): bool
 {
-    if (!in_array($status, ['PENDING', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
+    if (!in_array($status, ['PENDING', 'HANDLING', 'QUEUED', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN', 'UNKNOWN_ERROR'], true)) {
         throw new InvalidArgumentException('حالة العملية غير صالحة.');
     }
     $stmt = $db->prepare("UPDATE oneclickdz_orders SET status=?, provider_order_id=COALESCE(?, provider_order_id)
@@ -757,6 +757,32 @@ function oneclickdz_order_update_status(mysqli $db, int $userId, string $referen
     $ok = $stmt->execute() && $stmt->affected_rows >= 0;
     $stmt->close();
     return $ok;
+}
+
+/** Apply a definitive internet provider state; UNKNOWN_ERROR is not refundable until REFUNDED. */
+function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus): string
+{
+    $status = strtoupper(trim($providerStatus));
+    if (!in_array($status, ['PENDING', 'HANDLING', 'QUEUED', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) {
+        $status = 'UNKNOWN';
+    }
+    $order = oneclickdz_order_find($db, $userId, $reference);
+    if (!$order || ($order['service'] ?? '') !== 'internet') {
+        throw new RuntimeException('عملية الإنترنت غير موجودة.');
+    }
+    $current = strtoupper((string) $order['status']);
+    if (in_array($current, ['FULFILLED', 'REFUNDED'], true)) return $current;
+    if ($status === 'REFUNDED') {
+        $amount = (int) ($order['amount_usd_cents'] ?? 0);
+        if ($amount > 0) {
+            wallet_change($db, $userId, $amount, 'refund',
+                'ocdz-internet-refund:' . substr(hash('sha256', $reference), 0, 48),
+                'oneclickdz_internet', $reference, 'Internet top-up provider refund');
+        }
+    }
+    oneclickdz_order_update_status($db, $userId, $reference, $status,
+        isset($order['provider_order_id']) ? (string) $order['provider_order_id'] : null);
+    return $status;
 }
 
 function oneclickdz_order_find(mysqli $db, int $userId, string $reference): ?array
