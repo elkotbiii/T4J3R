@@ -2122,6 +2122,34 @@ if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_admin_amoun
     exit;
 }
 
+// Current USD recharge-code administration must be handled before the legacy
+// points callback guard below; old keyboards may reuse the gift_settings token.
+if ($data === 'gift_settings') {
+    $isRechargeAdmin = isAdmin($kznn, (int) $from_id)
+        || (defined('OWNER_ID') && (int) OWNER_ID > 0 && (int) $from_id === (int) OWNER_ID);
+    if (!$isRechargeAdmin) {
+        bot('answerCallbackQuery', [
+            'callback_query_id' => $update->callback_query->id ?? '',
+            'text' => 'هذا القسم مخصص للإدارة فقط.',
+            'show_alert' => true,
+        ]);
+        exit;
+    }
+    $rshq['mode'][$from_id] = null;
+    SETJSON($rshq);
+    bot('EditMessageText', [
+        'chat_id' => $chat_id,
+        'message_id' => $message_id,
+        'text' => "🎟 <b>إدارة أكواد شحن محفظة الدولار</b>\\n\\nأنشئ كودًا بقيمة بالدولار، ويمكن للعميل استخدامه مرة واحدة لإضافة المبلغ إلى محفظته.",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => '🎟 إنشاء كود شحن', 'callback_data' => 'hdiamk', 'style' => 'success']],
+            [['text' => '⬅️ رجوع للإدارة', 'callback_data' => 'rshqG']],
+        ]]),
+    ]);
+    exit;
+}
+
 // Retired points-only features: reject stale callbacks and pending text states.
 $legacyPointCallback = $data !== null ? explode('|', (string) $data)[0] : '';
 if ($data !== null && legacy_point_callback_is_blocked((string) $data)) {
