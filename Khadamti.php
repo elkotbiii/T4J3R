@@ -730,10 +730,31 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         ]);
         exit;
     }
+    if ($action === 'bill_inquiry') {
+        if (oneclickdz_api_key() === '') {
+            $inquiryText = __('flexy_bills_pending');
+        } else {
+            $billStatus = oneclickdz_api_request('GET', '/bills/partners');
+            if (empty($billStatus['ok'])) {
+                $inquiryText = "⚠️ تعذر التحقق من حالة دفع الفواتير حاليًا. يرجى المحاولة لاحقًا.";
+            } else {
+                $activeBillers = oneclickdz_active_bill_partners($billStatus['data']);
+                $inquiryText = empty($activeBillers)
+                    ? __('flexy_bills_closed')
+                    : "🧾 الجهات المتاحة حاليًا لدى المزوّد:\\n" . implode("\\n", $activeBillers)
+                        . "\\n\\nخطوات الاستعلام عن الفاتورة قيد التجهيز.";
+            }
+        }
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $inquiryText,
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+        ]);
+        exit;
+    }
     $trackServices = [
         'track_mobile' => 'mobile',
         'track_internet' => 'internet',
-        'bill_inquiry' => 'bill',
     ];
     if (isset($trackServices[$action])) {
         $serviceKey = $trackServices[$action];
