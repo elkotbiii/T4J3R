@@ -762,6 +762,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $historyText .= "\\n\\n" . __('flexy_history_empty');
         } else {
             foreach ($historyRows as $historyRow) {
+                $historyAmount = $serviceKey === 'gift'
+                    ? wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0))
+                    : (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0)));
                 $historyStatus = $serviceKey === 'gift' ? match (strtoupper((string) $historyRow['status'])) {
                     'FULFILLED' => __('flexy_gift_status_fulfilled'),
                     'PARTIALLY_FILLED' => __('flexy_gift_status_partial'),
@@ -772,7 +775,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $historyText .= "\\n\\n━━━━━━━━━━━━━━\\n"
                     . "🔖 <code>" . htmlspecialchars((string) $historyRow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n"
                     . "📌 " . htmlspecialchars((string) ($historyRow['destination_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
-                    . "💵 " . (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0))) . "\\n"
+                    . "💵 " . htmlspecialchars($historyAmount, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
                     . "📊 " . htmlspecialchars($historyStatus, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
                     . "🗓 " . htmlspecialchars((string) $historyRow['created_at'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             }
