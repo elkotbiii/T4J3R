@@ -213,6 +213,110 @@ function oneclickdz_new_reference(string $prefix = 'CR7'): string
 }
 
 /**
+ * Customer-owned order ledger for tracking/history. It intentionally stores
+ * no gift-card codes, serials, API keys, or full bill credentials.
+ */
+function oneclickdz_orders_bootstrap(mysqli $db): void
+{
+    $sql = "CREATE TABLE IF NOT EXISTS oneclickdz_orders (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        user_id BIGINT UNSIGNED NOT NULL,
+        service VARCHAR(16) NOT NULL,
+        reference VARCHAR(80) NOT NULL,
+        provider_order_id VARCHAR(120) NULL,
+        status VARCHAR(24) NOT NULL,
+        amount_dzd_centimes BIGINT UNSIGNED NULL,
+        amount_usd_cents BIGINT UNSIGNED NULL,
+        destination_label VARCHAR(80) NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY oneclickdz_reference_unique (reference),
+        KEY oneclickdz_user_service_created (user_id, service, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    if (!$db->query($sql)) throw new RuntimeException('تعذر تجهيز سجل عمليات فليكسي.');
+}
+
+function oneclickdz_order_record(
+    mysqli $db,
+    int $userId,
+    string $service,
+    string $reference,
+    ?string $providerOrderId,
+    string $status,
+    ?int $amountDzdCentimes,
+    ?int $amountUsdCents,
+    ?string $destinationLabel
+): void {
+    if ($userId <= 0 || !in_array($service, ['mobile', 'internet', 'gift', 'bill'], true)
+        || !preg_match('/^[A-Z0-9-]{8,80}$/', $reference)
+        || !in_array($status, ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
+        throw new InvalidArgumentException('بيانات سجل العملية غير صالحة.');
+    }
+    $stmt = $db->prepare("INSERT INTO oneclickdz_orders
+        (user_id, service, reference, provider_order_id, status, amount_dzd_centimes, amount_usd_cents, destination_label)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+    if (!$stmt) throw new RuntimeException('تعذر تسجيل العملية.');
+    $stmt->bind_param('issssiis', $userId, $service, $reference, $providerOrderId, $status, $amountDzdCentimes, $amountUsdCents, $destinationLabel);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('تعذر تسجيل العملية أو أن المرجع مستخدم مسبقًا.');
+    }
+    $stmt->close();
+}
+
+function oneclickdz_order_update_status(mysqli $db, int $userId, string $reference, string $status, ?string $providerOrderId = null): bool
+{
+    if (!in_array($status, ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
+        throw new InvalidArgumentException('حالة العملية غير صالحة.');
+    }
+    $stmt = $db->prepare("UPDATE oneclickdz_orders SET status=?, provider_order_id=COALESCE(?, provider_order_id)
+        WHERE user_id=? AND reference=?");
+    if (!$stmt) throw new RuntimeException('تعذر تحديث حالة العملية.');
+    $stmt->bind_param('ssis', $status, $providerOrderId, $userId, $reference);
+    $ok = $stmt->execute() && $stmt->affected_rows >= 0;
+    $stmt->close();
+    return $ok;
+}
+
+function oneclickdz_order_find(mysqli $db, int $userId, string $reference): ?array
+{
+    $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_dzd_centimes,
+        amount_usd_cents, destination_label, created_at, updated_at
+        FROM oneclickdz_orders WHERE user_id=? AND reference=? LIMIT 1");
+    if (!$stmt) throw new RuntimeException('تعذر البحث عن العملية.');
+    $stmt->bind_param('is', $userId, $reference);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('تعذر البحث عن العملية.');
+    }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    return $row;
+}
+
+function oneclickdz_order_history(mysqli $db, int $userId, string $service, int $limit = 10): array
+{
+    if ($userId <= 0 || !in_array($service, ['mobile', 'internet', 'gift', 'bill'], true)) {
+        throw new InvalidArgumentException('طلب سجل العمليات غير صالح.');
+    }
+    $limit = max(1, min(20, $limit));
+    $stmt = $db->prepare("SELECT service, reference, status, amount_dzd_centimes, amount_usd_cents,
+        destination_label, created_at FROM oneclickdz_orders
+        WHERE user_id=? AND service=? ORDER BY id DESC LIMIT ?");
+    if (!$stmt) throw new RuntimeException('تعذر قراءة سجل العمليات.');
+    $stmt->bind_param('isi', $userId, $service, $limit);
+    if (!$stmt->execute()) {
+        $stmt->close();
+        throw new RuntimeException('تعذر قراءة سجل العمليات.');
+    }
+    $result = $stmt->get_result();
+    $rows = [];
+    while ($row = $result->fetch_assoc()) $rows[] = $row;
+    $stmt->close();
+    return $rows;
+}
+
+/**
  * Make a bounded API request. Missing credentials fail closed and never trigger
  * a network request. The caller must interpret supplier states explicitly.
  */
