@@ -227,6 +227,31 @@ function oneclickdz_gift_check_product(string $productId): array
     return oneclickdz_api_request('GET', '/gift-cards/checkProduct/' . rawurlencode($productId));
 }
 
+/** Validate the exact v3 gift-card order payload before any supplier call. */
+function oneclickdz_gift_place_order_payload(string $productId, string $typeId, int $quantity): array
+{
+    if (!preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $productId)
+        || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $typeId)
+        || $quantity < 1 || $quantity > 50) {
+        throw new InvalidArgumentException('بيانات طلب بطاقة الهدية غير صالحة.');
+    }
+    return ['productId' => $productId, 'typeId' => $typeId, 'quantity' => $quantity];
+}
+
+function oneclickdz_gift_place_order(string $productId, string $typeId, int $quantity): array
+{
+    return oneclickdz_api_request('POST', '/gift-cards/placeOrder',
+        oneclickdz_gift_place_order_payload($productId, $typeId, $quantity));
+}
+
+function oneclickdz_gift_check_order(string $orderId): array
+{
+    if (!preg_match('/^[a-zA-Z0-9_-]{1,120}$/', $orderId)) {
+        throw new InvalidArgumentException('معرّف طلب بطاقة الهدية غير صالح.');
+    }
+    return oneclickdz_api_request('GET', '/gift-cards/checkOrder/' . rawurlencode($orderId));
+}
+
 /** Exact account fields documented for each bill partner. */
 function oneclickdz_bill_partner_fields(string $partner): array
 {
