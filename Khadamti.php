@@ -697,6 +697,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
     }
     if ($action === 'home') {
+        $rshq['mode'][(int) $from_id] = null;
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'home'];
         SETJSON($rshq);
         bot('EditMessageText', [
@@ -740,9 +741,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             ? [
                 [['text' => __('flexy_internet_adsl'), 'callback_data' => 'flexy|internet_adsl']],
                 [['text' => __('flexy_internet_4g'), 'callback_data' => 'flexy|internet_4g']],
-                [['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']],
+                [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
             ]
-            : [[['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']]];
+            : [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $messageText, 'parse_mode' => 'HTML',
@@ -754,7 +755,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => __('flexy_internet_pending'),
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
         ]);
         exit;
     }
@@ -779,7 +780,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         [['text' => __('flexy_mobile_offers'), 'callback_data' => 'flexy|mobile_offers']],
     ];
     if ($operator === 'MOBILIS') $rows[] = [['text' => __('flexy_mobile_international'), 'callback_data' => 'flexy|mobile_international']];
-    $rows[] = [['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']];
+    $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']];
     bot('sendMessage', [
         'chat_id' => $chat_id,
         'text' => __('flexy_mobile_type_prompt', ['phone' => $phone, 'operator' => $operator]),
