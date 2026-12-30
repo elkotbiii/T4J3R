@@ -1468,20 +1468,21 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 ]])]);
             exit;
         }
+        // Acknowledge the tap before network calls so Telegram never appears stuck.
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'جارٍ التحقق من الطلب…']);
         // Verify supplier funds before reserving or debiting the customer's wallet.
         $supplierBalance = oneclickdz_account_balance_centimes();
         if (empty($supplierBalance['ok'])) {
             error_log('OneClickDZ gift balance check failed: ' . (string) ($supplierBalance['error_code'] ?? 'BALANCE_CHECK_FAILED')
                 . (!empty($supplierBalance['request_id']) ? ' request=' . $supplierBalance['request_id'] : ''));
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر التحقق من رصيد المزوّد. لم يتم خصم رصيدك، حاول لاحقاً.', 'show_alert' => true]);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'تعذر التحقق من رصيد المزوّد. لم يتم خصم رصيدك، حاول لاحقاً.']);
             exit;
         }
         $requiredSupplierCentimes = oneclickdz_bill_amount_centimes((string) $currentType['price']) * $quantity;
         if ((int) $supplierBalance['balance_dzd_centimes'] < $requiredSupplierCentimes) {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'رصيد المزوّد غير كافٍ حالياً. لم يتم خصم رصيدك.', 'show_alert' => true]);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'رصيد المزوّد غير كافٍ حالياً. لم يتم خصم رصيدك.']);
             exit;
         }
-        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'جارٍ إرسال طلبك…']);
         $reference = oneclickdz_new_reference('CR7GIFT');
         $flow['step'] = 'gift_submitting';
         $flow['reference'] = $reference;
