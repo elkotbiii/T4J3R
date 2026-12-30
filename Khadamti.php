@@ -1413,6 +1413,164 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         exit;
     }
 
+
+    if ($action === 'gift_confirm') {
+        $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'gift_confirm' || empty($flow['selected_product']) || empty($flow['selected_type'])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1'
+            || oneclickdz_api_environment() !== 'SANDBOX') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_orders_disabled'), 'show_alert' => true]);
+            exit;
+        }
+        $product = $flow['selected_product'];
+        $selectedType = $flow['selected_type'];
+        $quantity = (int) ($flow['quantity'] ?? 0);
+        $productCheck = oneclickdz_gift_check_product((string) ($product['id'] ?? ''));
+        $currentTypes = !empty($productCheck['ok']) ? oneclickdz_gift_product_types($productCheck['data']) : [];
+        $currentType = null;
+        foreach ($currentTypes as $candidate) {
+            if ((string) ($candidate['id'] ?? '') === (string) ($selectedType['id'] ?? '')) { $currentType = $candidate; break; }
+        }
+        if (!$currentType || (int) ($currentType['quantity'] ?? 0) < $quantity) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_unavailable'), 'show_alert' => true]);
+            exit;
+        }
+        $currentUnitPrice = oneclickdz_gift_customer_price_from_db($db, $currentType['price']);
+        if ((string) $currentType['price'] !== (string) $selectedType['price']
+            || $currentUnitPrice !== (int) ($flow['unit_price_usd_cents'] ?? 0)) {
+            $flow['selected_type'] = $currentType;
+            $flow['unit_price_usd_cents'] = $currentUnitPrice;
+            $rshq['oneclickdz_flow'][$from_id] = $flow;
+            SETJSON($rshq);
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_price_changed'), 'show_alert' => true]);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => "🎁 <b>" . htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
+                    . "الخيار: <b>" . htmlspecialchars((string) ($currentType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
+                    . "الكمية: <b>{$quantity}</b>\n"
+                    . "السعر الجديد: <b>" . wallet_format_usd($currentUnitPrice * $quantity) . "</b>\n\n" . __('flexy_gift_confirm_again'),
+                'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
+                    [['text' => '✅ تأكيد السعر الجديد', 'callback_data' => 'flexy|gift_confirm']],
+                    [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']],
+                ]])]);
+            exit;
+        }
+        $reference = oneclickdz_new_reference('CR7GIFT');
+        $flow['step'] = 'gift_submitting';
+        $flow['reference'] = $reference;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        try {
+            $supplierUnitDzdCentimes = oneclickdz_bill_amount_centimes((string) $currentType['price']);
+            oneclickdz_gift_order_begin($db, (int) $from_id, $reference, (string) $product['id'],
+                (string) $currentType['id'], (string) $product['title'], (string) ($currentType['name'] ?? ''),
+                $supplierUnitDzdCentimes, $currentUnitPrice, $quantity);
+        } catch (Throwable $e) {
+            $flow['step'] = 'gift_confirm';
+            $rshq['oneclickdz_flow'][$from_id] = $flow;
+            SETJSON($rshq);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_gift_wallet_failed')]);
+            exit;
+        }
+        $place = oneclickdz_gift_place_order((string) $product['id'], (string) $currentType['id'], $quantity);
+        if (empty($place['ok'])) {
+            $httpStatus = (int) ($place['http_status'] ?? 0);
+            if (!empty($place['error_code']) && $httpStatus >= 400 && $httpStatus < 500) {
+                oneclickdz_gift_order_settle($db, (int) $from_id, $reference, 'REFUNDED', 0);
+                $resultText = __('flexy_gift_provider_rejected');
+            } else {
+                oneclickdz_gift_order_mark_unknown($db, (int) $from_id, $reference);
+                $resultText = __('flexy_gift_pending_review');
+            }
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => $resultText . "\n" . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>',
+                'parse_mode' => 'HTML']);
+            exit;
+        }
+        $providerOrderId = (string) ($place['data']['orderId'] ?? '');
+        if ($providerOrderId === '') {
+            oneclickdz_gift_order_mark_unknown($db, (int) $from_id, $reference);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_gift_pending_review') . "\n" . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>', 'parse_mode' => 'HTML']);
+            exit;
+        }
+        oneclickdz_gift_order_set_provider($db, (int) $from_id, $reference, $providerOrderId, 'HANDLING');
+        $checkOrder = oneclickdz_gift_check_order($providerOrderId);
+        $providerStatus = !empty($checkOrder['ok']) ? strtoupper((string) ($checkOrder['data']['status'] ?? 'HANDLING')) : 'HANDLING';
+        if (!in_array($providerStatus, ['HANDLING', 'FULFILLED', 'PARTIALLY_FILLED', 'REFUNDED'], true)) $providerStatus = 'HANDLING';
+        $fulfilledQuantity = (int) ($checkOrder['data']['fulfilled_quantity'] ?? ($providerStatus === 'FULFILLED' ? $quantity : 0));
+        $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, $providerStatus, $fulfilledQuantity);
+        $cards = $checkOrder['data']['cards'] ?? [];
+        if (is_array($cards)) {
+            foreach ($cards as $card) {
+                $value = is_array($card) ? (string) ($card['value'] ?? '') : '';
+                $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
+                if ($value === '' || $serial === '' || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
+                $sent = bot('sendMessage', ['chat_id' => $chat_id,
+                    'text' => "🎁 <b>" . htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n🔐 <code>" . htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
+                    'parse_mode' => 'HTML']);
+                if (is_object($sent) && !empty($sent->ok)) oneclickdz_gift_card_mark_delivered($db, (int) $from_id, $reference, $serial);
+            }
+        }
+        $flow['step'] = 'gift_pending';
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $statusText = $providerStatus === 'FULFILLED' ? __('flexy_gift_fulfilled')
+            : ($providerStatus === 'PARTIALLY_FILLED' ? __('flexy_gift_partial') : ($providerStatus === 'REFUNDED' ? __('flexy_gift_refunded') : __('flexy_gift_handling')));
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => $statusText . "\n" . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
+            . ($settled['refund_usd_cents'] > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => __('flexy_gift_refresh'), 'callback_data' => 'flexy|gift_poll|' . $reference]],
+                [['text' => __('flexy_history_gift'), 'callback_data' => 'flexy|history_gift']],
+                [['text' => __('flexy_back'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']],
+            ]])]);
+        exit;
+    }
+    if (($giftActionParts[0] ?? '') === 'gift_poll') {
+        $reference = strtoupper((string) ($giftActionParts[1] ?? ''));
+        if (!preg_match('/^CR7GIFT-[A-Z0-9-]{8,80}$/', $reference)) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        $giftOrder = oneclickdz_gift_order_find($db, (int) $from_id, $reference);
+        if (!$giftOrder || empty($giftOrder['provider_order_id'])) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_gift_pending_review')]);
+            exit;
+        }
+        $checkOrder = oneclickdz_gift_check_order((string) $giftOrder['provider_order_id']);
+        if (empty($checkOrder['ok'])) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_gift_track_later')]);
+            exit;
+        }
+        $providerStatus = strtoupper((string) ($checkOrder['data']['status'] ?? 'HANDLING'));
+        if (!in_array($providerStatus, ['HANDLING', 'FULFILLED', 'PARTIALLY_FILLED', 'REFUNDED'], true)) $providerStatus = 'HANDLING';
+        $fulfilledQuantity = (int) ($checkOrder['data']['fulfilled_quantity'] ?? ($providerStatus === 'FULFILLED' ? (int) $giftOrder['quantity'] : 0));
+        $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, $providerStatus, $fulfilledQuantity);
+        $cards = $checkOrder['data']['cards'] ?? [];
+        if (is_array($cards)) {
+            foreach ($cards as $card) {
+                $value = is_array($card) ? (string) ($card['value'] ?? '') : '';
+                $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
+                if ($value === '' || $serial === '' || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
+                $sent = bot('sendMessage', ['chat_id' => $chat_id,
+                    'text' => "🎁 <b>" . htmlspecialchars((string) $giftOrder['product_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n🔐 <code>" . htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
+                    'parse_mode' => 'HTML']);
+                if (is_object($sent) && !empty($sent->ok)) oneclickdz_gift_card_mark_delivered($db, (int) $from_id, $reference, $serial);
+            }
+        }
+        $statusText = $providerStatus === 'FULFILLED' ? __('flexy_gift_fulfilled')
+            : ($providerStatus === 'PARTIALLY_FILLED' ? __('flexy_gift_partial') : ($providerStatus === 'REFUNDED' ? __('flexy_gift_refunded') : __('flexy_gift_handling')));
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $statusText . "\n" . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
+                . ($settled['refund_usd_cents'] > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => __('flexy_gift_refresh'), 'callback_data' => 'flexy|gift_poll|' . $reference]],
+                [['text' => __('flexy_history_gift'), 'callback_data' => 'flexy|history_gift']],
+                [['text' => __('flexy_back'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']],
+            ]])]);
+        exit;
+    }
+
     if (in_array($action, ['internet', 'bills'], true)) {
         $rshq['mode'][(int) $from_id] = null;
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action];
