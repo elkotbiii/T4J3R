@@ -103,6 +103,7 @@ if (!defined('USDT_TRC20_INSTRUCTIONS')) define('USDT_TRC20_INSTRUCTIONS', cfg_e
 
 // OneClickDZ Algerian Flexy services. Keep the supplier key private in Railway Variables.
 if (!defined('ONECLICKDZ_API_KEY')) define('ONECLICKDZ_API_KEY', cfg_env(['ONECLICKDZ_API_KEY'], ''));
+if (!defined('ONECLICKDZ_ORDERS_ENABLED')) define('ONECLICKDZ_ORDERS_ENABLED', cfg_env(['ONECLICKDZ_ORDERS_ENABLED'], '0'));
 
 // Canboso Telegram Buyer API. Keep the buyer key in Railway Variables only.
 // Live purchases remain disabled unless CANBOSO_LIVE=1 is explicitly configured.
