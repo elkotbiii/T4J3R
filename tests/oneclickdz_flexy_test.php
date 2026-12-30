@@ -108,6 +108,10 @@ $check($invalidInternetRef, 'internet send requires a safe unique reference');
 $invalidProductRejected = false;
 try { oneclickdz_gift_check_product('bad product id'); } catch (InvalidArgumentException $e) { $invalidProductRejected = true; }
 $check($invalidProductRejected, 'gift product identifier is validated before API access');
+$check(oneclickdz_gift_customer_price_usd_cents('7799') === 3120, 'gift card default customer price equals supplier price with zero markup');
+$check(oneclickdz_gift_customer_price_usd_cents('7799', 'none', 0) === 3120, 'gift card markup can be explicitly disabled');
+$check(oneclickdz_gift_customer_price_usd_cents('7799', 'fixed', 25) === 3145, 'gift card fixed markup is opt-in and expressed in USD cents');
+$check(oneclickdz_gift_customer_price_usd_cents('7799', 'percent', 300) === 3214, 'gift card percentage markup is opt-in and expressed in basis points');
 $giftPayload = oneclickdz_gift_place_order_payload('product_123', 'type_456', 2);
 $check($giftPayload === ['productId' => 'product_123', 'typeId' => 'type_456', 'quantity' => 2], 'gift order uses documented v3 payload');
 $invalidGiftQuantity = false;
