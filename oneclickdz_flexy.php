@@ -26,25 +26,56 @@ function oneclickdz_normalize_mobile(string $phone): ?string
     return $digits;
 }
 
-/** Convert a DZD amount to USD cents, rounding up to avoid undercharging. */
+/** Parse a DZD amount with up to two decimal places into integer centimes. */
+function oneclickdz_parse_dzd_centimes(string $amount): int
+{
+    $value = trim($amount);
+    if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $value)) {
+        throw new InvalidArgumentException('مبلغ الدينار غير صالح.');
+    }
+    [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '0');
+    $wholeValue = (int) $whole;
+    $fractionValue = (int) str_pad($fraction, 2, '0');
+    if ($wholeValue > intdiv(PHP_INT_MAX - $fractionValue, 100)) {
+        throw new InvalidArgumentException('مبلغ الدينار أكبر من الحد المسموح.');
+    }
+    $centimes = ($wholeValue * 100) + $fractionValue;
+    if ($centimes <= 0) throw new InvalidArgumentException('المبلغ يجب أن يكون أكبر من صفر.');
+    return $centimes;
+}
+
+/** Convert DZD centimes to USD cents using the agreed 250 DZD/USD rate. */
+function oneclickdz_dzd_centimes_to_usd_cents(int $dzdCentimes): int
+{
+    if ($dzdCentimes <= 0) throw new InvalidArgumentException('مبلغ الدينار غير صالح.');
+    return intdiv($dzdCentimes + ONECLICKDZ_DZD_PER_USD - 1, ONECLICKDZ_DZD_PER_USD);
+}
+
+/** Convenience conversion for whole-DZD amounts. */
 function oneclickdz_dzd_to_usd_cents(int $dzd): int
 {
     if ($dzd <= 0 || $dzd > intdiv(PHP_INT_MAX, 100)) {
         throw new InvalidArgumentException('مبلغ الدينار غير صالح.');
     }
-    return intdiv(($dzd * 100) + ONECLICKDZ_DZD_PER_USD - 1, ONECLICKDZ_DZD_PER_USD);
+    return oneclickdz_dzd_centimes_to_usd_cents($dzd * 100);
 }
 
 function oneclickdz_apply_markup_cents(int $baseCents, string $mode = 'none', int $value = 0): int
 {
     if ($baseCents < 0 || $value < 0) throw new InvalidArgumentException('قيمة التسعير غير صالحة.');
     if ($baseCents === 0) return 0;
-    return match ($mode) {
-        'none' => $baseCents,
-        'fixed' => $baseCents + $value,
-        'percent' => $baseCents + intdiv(($baseCents * $value) + 9999, 10000),
-        default => throw new InvalidArgumentException('نمط هامش الربح غير معروف.'),
-    };
+    if ($mode === 'fixed') {
+        if ($baseCents > PHP_INT_MAX - $value) throw new InvalidArgumentException('السعر أكبر من الحد المسموح.');
+        return $baseCents + $value;
+    }
+    if ($mode === 'percent') {
+        if ($value > 500 || $baseCents > intdiv(PHP_INT_MAX - 9999, max(1, $value))) {
+            throw new InvalidArgumentException('نسبة هامش الربح أو السعر غير صالحة.');
+        }
+        return $baseCents + intdiv(($baseCents * $value) + 9999, 10000);
+    }
+    if ($mode === 'none') return $baseCents;
+    throw new InvalidArgumentException('نمط هامش الربح غير معروف.');
 }
 
 function oneclickdz_api_key(): string
