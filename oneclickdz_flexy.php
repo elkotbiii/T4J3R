@@ -83,6 +83,39 @@ function oneclickdz_api_key(): string
     return defined('ONECLICKDZ_API_KEY') ? trim((string) ONECLICKDZ_API_KEY) : '';
 }
 
+/** Normalize the documented v3 success/error envelope without losing trace IDs. */
+function oneclickdz_normalize_api_response(array $decoded, int $httpStatus): array
+{
+    $requestId = isset($decoded['requestId']) && is_string($decoded['requestId'])
+        ? $decoded['requestId'] : null;
+    if ($httpStatus < 200 || $httpStatus >= 300 || ($decoded['success'] ?? false) !== true) {
+        $error = is_array($decoded['error'] ?? null) ? $decoded['error'] : [];
+        return [
+            'ok' => false,
+            'http_status' => $httpStatus,
+            'error_code' => isset($error['code']) ? (string) $error['code'] : 'SUPPLIER_ERROR',
+            'error' => isset($error['message']) ? (string) $error['message'] : 'Supplier request failed',
+            'details' => is_array($error['details'] ?? null) ? $error['details'] : [],
+            'request_id' => $requestId,
+        ];
+    }
+    return [
+        'ok' => true,
+        'http_status' => $httpStatus,
+        'data' => is_array($decoded['data'] ?? null) ? $decoded['data'] : [],
+        'request_id' => $requestId,
+    ];
+}
+
+/** Return SANDBOX or PRODUCTION only after validating the key with the provider. */
+function oneclickdz_api_environment(): ?string
+{
+    $result = oneclickdz_api_request('GET', '/validate');
+    if (empty($result['ok'])) return null;
+    $type = strtoupper((string) ($result['data']['apiKey']['type'] ?? ''));
+    return in_array($type, ['SANDBOX', 'PRODUCTION'], true) ? $type : null;
+}
+
 /**
  * Make a bounded API request. Missing credentials fail closed and never trigger
  * a network request. The caller must interpret supplier states explicitly.
@@ -139,9 +172,10 @@ function oneclickdz_api_request(string $method, string $path, ?array $payload = 
         error_log('OneClickDZ returned non-JSON response; HTTP ' . $status);
         return ['ok' => false, 'configured' => true, 'http_status' => $status, 'error' => 'Invalid supplier response'];
     }
-    if ($status < 200 || $status >= 300) {
-        error_log('OneClickDZ API returned HTTP ' . $status);
-        return ['ok' => false, 'configured' => true, 'http_status' => $status, 'response' => $decoded];
+    $normalized = oneclickdz_normalize_api_response($decoded, $status);
+    if (empty($normalized['ok'])) {
+        error_log('OneClickDZ API error ' . (string) ($normalized['error_code'] ?? 'UNKNOWN')
+            . ($normalized['request_id'] ? ' request=' . $normalized['request_id'] : ''));
     }
-    return ['ok' => true, 'configured' => true, 'http_status' => $status, 'data' => $decoded];
+    return ['configured' => true] + $normalized;
 }
