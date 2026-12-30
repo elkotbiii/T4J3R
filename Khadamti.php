@@ -752,6 +752,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         'history_mobile' => 'mobile',
         'history_internet' => 'internet',
         'history_bill' => 'bill',
+        'history_gift' => 'gift',
     ];
     if (isset($historyServices[$action])) {
         $serviceKey = $historyServices[$action];
@@ -1308,6 +1309,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $products[] = $product;
         }
         $flow['step'] = 'gift_products';
+        $flow['category_index'] = (int) $index;
         $flow['category_title'] = (string) $category['title'];
         $flow['products'] = $products;
         $rshq['oneclickdz_flow'][$from_id] = $flow;
@@ -1339,6 +1341,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             exit;
         }
         $flow['step'] = 'gift_types';
+        $flow['product_index'] = (int) $index;
         $flow['selected_product'] = $product;
         $flow['types'] = $types;
         $rshq['oneclickdz_flow'][$from_id] = $flow;
@@ -1351,7 +1354,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 . ' · ' . __('flexy_gift_stock') . ': ' . (int) $giftType['quantity'],
                 'callback_data' => 'flexy|gift_type|' . (int) $typeIndex]];
         }
-        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gift_category|0', 'style' => 'danger']];
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gift_category|' . (int) ($flow['category_index'] ?? 0), 'style' => 'danger']];
         bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => '🎁 ' . htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n\n" . __('flexy_gift_choose_type'),
             'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
@@ -1373,7 +1376,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         foreach ([1, 2, 3, 5, 10] as $quantity) {
             if ($quantity <= $stock) $rows[] = [['text' => (string) $quantity, 'callback_data' => 'flexy|gift_qty|' . $quantity]];
         }
-        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gift_product|0', 'style' => 'danger']];
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|gift_product|' . (int) ($flow['product_index'] ?? 0), 'style' => 'danger']];
         bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => __('flexy_gift_choose_quantity'), 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
         exit;
