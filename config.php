@@ -116,6 +116,7 @@ if (!defined('ONECLICKDZ_ORDERS_ENABLED')) define('ONECLICKDZ_ORDERS_ENABLED', c
 // Gift-card demo simulation is disabled by default and must be enabled only in SANDBOX.
 if (!defined('ONECLICKDZ_GIFT_SIMULATION_ENABLED')) define('ONECLICKDZ_GIFT_SIMULATION_ENABLED', cfg_env(['ONECLICKDZ_GIFT_SIMULATION_ENABLED'], '0'));
 if (!defined('ONECLICKDZ_GIFT_SIMULATION_STATUS')) define('ONECLICKDZ_GIFT_SIMULATION_STATUS', strtoupper(trim((string) cfg_env(['ONECLICKDZ_GIFT_SIMULATION_STATUS'], 'FULFILLED'))));
+if (!defined('ONECLICKDZ_GIFT_SIMULATION_FULFILLED_QUANTITY')) define('ONECLICKDZ_GIFT_SIMULATION_FULFILLED_QUANTITY', max(0, (int) cfg_env(['ONECLICKDZ_GIFT_SIMULATION_FULFILLED_QUANTITY'], '1')));
 if (!defined('ONECLICKDZ_BILL_MARGIN_DZD')) define('ONECLICKDZ_BILL_MARGIN_DZD', cfg_env(['ONECLICKDZ_BILL_MARGIN_DZD'], '50'));
 
 // Canboso Telegram Buyer API. Keep the buyer key in Railway Variables only.
