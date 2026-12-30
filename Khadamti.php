@@ -920,7 +920,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $flow['quote'] = $quote;
         $rshq['oneclickdz_flow'][$from_id] = $flow;
         SETJSON($rshq);
-        $quoteText = "🧾 <b>تفاصيل الفاتورة</b>\n"
+        $quoteText = __('flexy_bill_quote_title') . "\n"
             . "━━━━━━━━━━━━━━\n"
             . "📄 " . __('flexy_bill_invoice_label') . ": <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
         if ($quote['period'] !== '') $quoteText .= "📅 " . __('flexy_bill_period') . ": " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
