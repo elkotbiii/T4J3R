@@ -201,7 +201,7 @@ function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
     if ($partner === 'Algérie Télécom' && !preg_match('/^0[234][0-9]{7}$/', (string) $account['phone_number'])) return false;
     if ($partner === 'SONELGAZ') {
         $amount = (string) $account['amount_without_stamp'];
-        if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $amount) || (float) $amount <= 0) return false;
+        if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $amount) || preg_replace('/[.0]/', '', $amount) === '') return false;
     }
     return true;
 }
