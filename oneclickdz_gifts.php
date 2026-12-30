@@ -43,16 +43,18 @@ function oneclickdz_gift_bootstrap(mysqli $db): void
 
 if (!function_exists('oneclickdz_gift_order_begin')) {
 function oneclickdz_gift_order_begin(mysqli $db, int $userId, string $reference, string $productId, string $typeId,
-    string $productTitle, string $typeName, int $unitPriceUsdCents, int $quantity): array
+    string $productTitle, string $typeName, int $supplierUnitDzdCentimes, int $unitPriceUsdCents, int $quantity): array
 {
     if ($userId <= 0 || !preg_match('/^CR7GIFT-[A-Z0-9-]{8,80}$/', $reference)
         || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $productId)
         || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $typeId)
-        || $quantity < 1 || $quantity > 10 || $unitPriceUsdCents <= 0
+        || $quantity < 1 || $quantity > 10 || $supplierUnitDzdCentimes <= 0 || $unitPriceUsdCents <= 0
         || $unitPriceUsdCents > intdiv(PHP_INT_MAX, $quantity)) {
         throw new InvalidArgumentException('بيانات طلب بطاقة الهدية غير صالحة.');
     }
     $totalUsdCents = $unitPriceUsdCents * $quantity;
+    if ($supplierUnitDzdCentimes > intdiv(PHP_INT_MAX, $quantity)) throw new InvalidArgumentException('قيمة الطلب أكبر من الحد المسموح.');
+    $amountDzdCentimes = $supplierUnitDzdCentimes * $quantity;
     $db->begin_transaction();
     try {
         $debit = wallet_apply_in_transaction($db, $userId, $totalUsdCents, 'debit',
@@ -61,13 +63,12 @@ function oneclickdz_gift_order_begin(mysqli $db, int $userId, string $reference,
         $service = 'gift';
         $status = 'PENDING';
         $providerId = null;
-        $amountDzdCentimes = 0;
         $label = substr(trim($productTitle . ' · ' . $typeName), 0, 80);
         $order = $db->prepare("INSERT INTO oneclickdz_orders
             (user_id, service, reference, provider_order_id, status, amount_dzd_centimes, amount_usd_cents, destination_label)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         if (!$order) throw new RuntimeException('تعذر إنشاء سجل بطاقة الهدية.');
-        $order->bind_param('isssssis', $userId, $service, $reference, $providerId, $status, $amountDzdCentimes, $totalUsdCents, $label);
+        $order->bind_param('issssiis', $userId, $service, $reference, $providerId, $status, $amountDzdCentimes, $totalUsdCents, $label);
         if (!$order->execute()) { $order->close(); throw new RuntimeException('تعذر حفظ سجل بطاقة الهدية.'); }
         $order->close();
         $gift = $db->prepare("INSERT INTO oneclickdz_gift_orders
