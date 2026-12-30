@@ -4,6 +4,7 @@ include __DIR__ . "/config.php";
 require_once __DIR__ . "/webhook_security.php";
 require_once __DIR__ . "/languages.php";
 require_once __DIR__ . "/cr7_auth.php";
+require_once __DIR__ . "/oneclickdz_flexy.php";
 
 // Railway healthcheck / quick reachability probe
 if (isset($_GET['ping'])) {
@@ -688,6 +689,107 @@ if ($message !== null && $from_id) {
         }
     }
 }
+// ===== CR7 STORE Flexy (OneClickDZ) =====
+if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
+    $action = explode('|', (string) $data, 2)[1] ?? 'home';
+    $callbackId = (string) ($update->callback_query->id ?? '');
+    bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+    if ($action === 'home') {
+        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "⚡ <b>خدمات فليكسي</b>\\n\\n<blockquote>اختر الخدمة التي تريد استخدامها:</blockquote>",
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '📱 تعبئة الهاتف', 'callback_data' => 'flexy|mobile']],
+                [['text' => '🌐 شحن الإنترنت', 'callback_data' => 'flexy|internet']],
+                [['text' => '🎁 بطاقات الهدايا', 'callback_data' => 'flexy|gifts']],
+                [['text' => '🧾 دفع الفواتير', 'callback_data' => 'flexy|bills']],
+                [['text' => '⬅️ رجوع', 'callback_data' => 'tobot', 'style' => 'danger']],
+            ]]),
+        ]);
+        exit;
+    }
+    if ($action === 'mobile') {
+        $rshq['mode'][(int) $from_id] = 'oneclickdz_mobile_phone';
+        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'mobile_phone'];
+        SETJSON($rshq);
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "📱 <b>تعبئة الهاتف</b>\\n\\nأدخل رقم الهاتف الجزائري المكوّن من 10 أرقام.",
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '❌ إلغاء', 'callback_data' => 'flexy|home', 'style' => 'danger']],
+            ]]),
+        ]);
+        exit;
+    }
+    if (in_array($action, ['internet', 'gifts', 'bills'], true)) {
+        $rshq['mode'][(int) $from_id] = null;
+        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action];
+        SETJSON($rshq);
+        $messageText = match ($action) {
+            'internet' => "🌐 <b>شحن الإنترنت</b>\\n\\nاختر نوع الخدمة:",
+            'gifts' => "🎁 <b>بطاقات الهدايا</b>\\n\\nكتالوج البطاقات سيظهر بعد تفعيل اتصال OneClickDZ بمفتاح Sandbox.",
+            'bills' => "⏰ خدمة دفع الفواتير غير متاحة حاليًا.\\nالخدمة تعمل وفق أوقات محددة. يرجى المحاولة لاحقًا.",
+        };
+        $rows = $action === 'internet'
+            ? [
+                [['text' => 'ADSL / Algérie Télécom', 'callback_data' => 'flexy|internet_adsl']],
+                [['text' => '4G', 'callback_data' => 'flexy|internet_4g']],
+                [['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']],
+            ]
+            : [[['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']]];
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $messageText, 'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => $rows]),
+        ]);
+        exit;
+    }
+    if (in_array($action, ['internet_adsl', 'internet_4g'], true)) {
+        $rshq['mode'][(int) $from_id] = 'oneclickdz_internet_number';
+        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action === 'internet_adsl' ? 'internet_adsl_number' : 'internet_4g_number'];
+        SETJSON($rshq);
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "أدخل رقم أو معرّف حساب الإنترنت للتحقق منه لدى المزوّد.",
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+        ]);
+        exit;
+    }
+    if (in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تكامل الشحن ينتظر تفعيل مفتاح OneClickDZ Sandbox.', 'show_alert' => true]);
+        exit;
+    }
+}
+if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_mobile_phone') {
+    $phone = oneclickdz_normalize_mobile((string) $text);
+    if ($phone === null) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ رقم غير صحيح. أرسل رقمًا جزائريًا من 10 أرقام يبدأ بـ 05 أو 06 أو 07.']);
+        exit;
+    }
+    $operator = oneclickdz_mobile_operator($phone);
+    $rshq['mode'][$from_id] = null;
+    $rshq['oneclickdz_flow'][$from_id] = ['step' => 'mobile_type', 'phone' => $phone, 'operator' => $operator];
+    SETJSON($rshq);
+    $rows = [
+        [['text' => '📱 عادية', 'callback_data' => 'flexy|mobile_regular']],
+        [['text' => '📃 فاتورة', 'callback_data' => 'flexy|mobile_invoice']],
+        [['text' => '⚡ عروض مفعلة', 'callback_data' => 'flexy|mobile_offers']],
+    ];
+    if ($operator === 'MOBILIS') $rows[] = [['text' => '🌎 دولي', 'callback_data' => 'flexy|mobile_international']];
+    $rows[] = [['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']];
+    bot('sendMessage', [
+        'chat_id' => $chat_id,
+        'text' => "📱 الرقم: <code>{$phone}</code>\\nالشبكة: <b>{$operator}</b>\\n\\nاختر نوع التعبئة:",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => $rows]),
+    ]);
+    exit;
+}
+
 if ($data === 'service') {
     bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id ?? '']);
     store_bootstrap($db);
@@ -4902,6 +5004,7 @@ function cr7_localized_main_keyboard(string $channel, int $orderCount): array
     return [
         [['text' => __('btn_services'), 'callback_data' => 'service', 'style' => 'success', 'icon_custom_emoji_id' => '5278436402156031854']],
         [['text' => __('btn_subscriptions'), 'callback_data' => 'canboso_shop', 'style' => 'success']],
+        [['text' => __('btn_flexy'), 'callback_data' => 'flexy|home', 'style' => 'success']],
         [
             ['text' => __('btn_market'), 'callback_data' => 'user_market', 'style' => 'success', 'icon_custom_emoji_id' => '5895407084131848348'],
             ['text' => __('btn_fox'), 'callback_data' => 'fox|home', 'style' => 'success']
@@ -5144,6 +5247,7 @@ if ($text_clean === '/lang' || $text_clean === '/language') {
 if (($joo['main_buttons_status'] ?? "✅") == "✅") {
 $reply_markup[] = [['text'=>__("btn_services"),'callback_data'=>"service","style"=>"success","icon_custom_emoji_id"=>"5278436402156031854"]];
 $reply_markup[] = [['text'=>__('btn_subscriptions'),'callback_data'=>"canboso_shop","style"=>"success"]];
+$reply_markup[] = [['text'=>__('btn_flexy'),'callback_data'=>"flexy|home","style"=>"success"]];
 $reply_markup[] = [['text'=>__('btn_market'),'callback_data'=>"user_market","style"=>"success","icon_custom_emoji_id"=>"5895407084131848348"], ['text'=>__('btn_fox'),'callback_data'=>"fox|home","style"=>"success"]];
 $reply_markup[] = [['text'=>__('btn_account'),'callback_data'=>"acc","style"=>"primary","icon_custom_emoji_id"=>"5231200819986047254"], ['text' => __('btn_lang'), 'callback_data' => 'lang|menu']];
 $reply_markup[] = [['text'=>__('btn_referral'),'callback_data'=>"referral","style"=>"primary"], ['text'=>__('btn_recharge_code'),'callback_data'=>"hdia","style"=>"success"]];
