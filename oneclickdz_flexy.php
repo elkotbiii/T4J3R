@@ -426,10 +426,14 @@ function oneclickdz_orders_bootstrap(mysqli $db): void
         $safeColumn = $db->real_escape_string($column);
         $exists = $db->query("SHOW COLUMNS FROM oneclickdz_bill_quotes LIKE '{$safeColumn}'");
         if (!$exists) throw new RuntimeException('تعذر فحص ترقية سجل الفواتير.');
-        $present = $exists->num_rows > 0;
+        $columnInfo = $exists->fetch_assoc();
+        $present = is_array($columnInfo);
+        $currentType = strtolower((string) ($columnInfo['Type'] ?? ''));
         $exists->free();
         if (!$present && !$db->query($ddl)) throw new RuntimeException('تعذر ترقية سجل الفواتير.');
-        if ($column === 'status' && $present && !$db->query($ddl)) throw new RuntimeException('تعذر ترقية حالة سجل الفواتير.');
+        if ($column === 'status' && $present && $currentType !== 'varchar(24)' && !$db->query($ddl)) {
+            throw new RuntimeException('تعذر ترقية حالة سجل الفواتير.');
+        }
     }
 }
 
