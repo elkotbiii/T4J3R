@@ -144,6 +144,16 @@ function oneclickdz_api_request(string $method, string $path, ?array $payload = 
         || !in_array($method, ['GET', 'POST'], true)) {
         throw new InvalidArgumentException('OneClickDZ request is invalid.');
     }
+    if ($path !== '/validate') {
+        $validation = oneclickdz_api_request('GET', '/validate');
+        $actualEnvironment = strtoupper((string) ($validation['data']['apiKey']['type'] ?? ''));
+        $expectedEnvironment = defined('ONECLICKDZ_EXPECT_ENV')
+            ? strtoupper(trim((string) ONECLICKDZ_EXPECT_ENV)) : 'SANDBOX';
+        if (empty($validation['ok']) || !in_array($expectedEnvironment, ['SANDBOX', 'PRODUCTION'], true)
+            || $actualEnvironment !== $expectedEnvironment) {
+            return ['ok' => false, 'configured' => true, 'error' => 'API key environment does not match the configured environment'];
+        }
+    }
     if ($method === 'POST' && (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1')) {
         return ['ok' => false, 'configured' => true, 'orders_enabled' => false, 'error' => 'Supplier orders are disabled'];
     }
