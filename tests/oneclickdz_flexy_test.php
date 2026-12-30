@@ -31,5 +31,15 @@ $apiFailure = oneclickdz_normalize_api_response(['success' => false, 'error' => 
 $check($apiFailure['ok'] === false && $apiFailure['error_code'] === 'ERR_PHONE' && $apiFailure['request_id'] === 'req_fail', 'v3 logical errors are not treated as success');
 $activeBillers = oneclickdz_active_bill_partners(['ADE' => ['status' => 'ACTIVE'], 'AADL' => ['status' => 'UNAVAILABLE'], 'SONELGAZ' => ['status' => 'ACTIVE']]);
 $check($activeBillers === ['ADE', 'SONELGAZ'], 'only billers explicitly active at supplier are exposed');
+$check(oneclickdz_bill_partner_fields('ADE') === ['electronic_payment_key'], 'ADE account schema');
+$check(oneclickdz_bill_partner_fields('SONELGAZ') === ['invoice_number', 'amount_without_stamp', 'ebb_key'], 'SONELGAZ account schema');
+$check(oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' => '023456789']), 'Algérie Télécom 9-digit landline accepted');
+$check(!oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' => '0779145485']), 'mobile number rejected for landline biller');
+$check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '100.50', 'ebb_key' => 'abc']), 'SONELGAZ required fields and amount validated');
+$check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '0.00', 'ebb_key' => 'abc']), 'zero SONELGAZ amount rejected');
+$check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '123']), 'missing SEAAL contract rejected');
+$refOne = oneclickdz_new_reference();
+$refTwo = oneclickdz_new_reference();
+$check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[a-f0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
 
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
