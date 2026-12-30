@@ -219,6 +219,15 @@ function oneclickdz_gift_order_find(mysqli $db, int $userId, string $reference):
 }
 }
 
+if (!function_exists('oneclickdz_gift_card_dedupe_key')) {
+function oneclickdz_gift_card_dedupe_key(array $card): ?string
+{
+    $serial = trim((string) ($card['serial'] ?? ''));
+    if ($serial !== '') return $serial;
+    $value = trim((string) ($card['value'] ?? ''));
+    return $value === '' ? null : 'value-hash:' . hash('sha256', $value);
+}
+}
 if (!function_exists('oneclickdz_gift_card_was_delivered')) {
 function oneclickdz_gift_card_was_delivered(mysqli $db, int $userId, string $reference, string $serial): bool
 {
