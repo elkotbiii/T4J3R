@@ -249,7 +249,7 @@ function oneclickdz_order_record(
 ): void {
     if ($userId <= 0 || !in_array($service, ['mobile', 'internet', 'gift', 'bill'], true)
         || !preg_match('/^[A-Z0-9-]{8,80}$/', $reference)
-        || !in_array($status, ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
+        || !in_array($status, ['PENDING', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
         throw new InvalidArgumentException('بيانات سجل العملية غير صالحة.');
     }
     $stmt = $db->prepare("INSERT INTO oneclickdz_orders
@@ -266,7 +266,7 @@ function oneclickdz_order_record(
 
 function oneclickdz_order_update_status(mysqli $db, int $userId, string $reference, string $status, ?string $providerOrderId = null): bool
 {
-    if (!in_array($status, ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
+    if (!in_array($status, ['PENDING', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN'], true)) {
         throw new InvalidArgumentException('حالة العملية غير صالحة.');
     }
     $stmt = $db->prepare("UPDATE oneclickdz_orders SET status=?, provider_order_id=COALESCE(?, provider_order_id)
