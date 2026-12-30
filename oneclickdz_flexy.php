@@ -147,9 +147,55 @@ function oneclickdz_internet_products(string $type): array
     if (!is_array($products)) return ['ok' => false, 'configured' => true, 'error' => 'Invalid internet product list'];
     $result['data']['products'] = array_values(array_filter($products, static function ($product): bool {
         return is_array($product) && ($product['available'] ?? false) === true
-            && is_numeric($product['value'] ?? null) && is_numeric($product['cost'] ?? null);
+            && is_numeric($product['value'] ?? null) && (int) $product['value'] > 0
+            && is_numeric($product['cost'] ?? null) && (float) $product['cost'] > 0;
     }));
     return $result;
+}
+
+/** Whole-DZD retail price; wholesale cost is never exposed to customers. */
+function oneclickdz_internet_customer_price($cost): int
+{
+    if (!is_numeric($cost) || (float) $cost <= 0 || (float) $cost > 100000000) {
+        throw new InvalidArgumentException('سعر بطاقة الإنترنت غير صالح.');
+    }
+    $rawMarkup = defined('ONECLICKDZ_INTERNET_MARKUP_DZD')
+        ? trim((string) ONECLICKDZ_INTERNET_MARKUP_DZD)
+        : (getenv('ONECLICKDZ_INTERNET_MARKUP_DZD') !== false ? trim((string) getenv('ONECLICKDZ_INTERNET_MARKUP_DZD')) : '50');
+    if (!preg_match('/^(?:0|[1-9][0-9]{0,5})$/', $rawMarkup)) {
+        throw new RuntimeException('هامش ربح الإنترنت غير مضبوط.');
+    }
+    return (int) ceil((float) $cost) + (int) $rawMarkup;
+}
+
+/** OneClickDZ v3 Internet send payload: type, number, value and unique ref. */
+function oneclickdz_internet_send(string $type, string $number, int $value, string $reference): array
+{
+    $type = strtoupper(trim($type));
+    $number = trim($number);
+    if (!in_array($type, ['ADSL', '4G'], true) || $value < 1
+        || !preg_match('/^[A-Z0-9-]{8,100}$/', $reference)) {
+        throw new InvalidArgumentException('بيانات شحن الإنترنت غير صالحة.');
+    }
+    $validNumber = $type === 'ADSL'
+        ? (bool) preg_match('/^0[0-9]{8}$/', $number)
+        : (bool) preg_match('/^213[0-9]{9}$/', $number);
+    if (!$validNumber) throw new InvalidArgumentException('رقم خط الإنترنت غير صالح.');
+    return oneclickdz_api_request('POST', '/internet/send', [
+        'type' => $type, 'number' => $number, 'value' => $value, 'ref' => $reference,
+    ]);
+}
+
+function oneclickdz_internet_check_by_id(string $id): array
+{
+    if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/', $id)) throw new InvalidArgumentException('معرّف عملية الإنترنت غير صالح.');
+    return oneclickdz_api_request('GET', '/internet/check-id/' . rawurlencode($id));
+}
+
+function oneclickdz_internet_check_by_ref(string $reference): array
+{
+    if (!preg_match('/^[A-Z0-9-]{8,100}$/', $reference)) throw new InvalidArgumentException('مرجع عملية الإنترنت غير صالح.');
+    return oneclickdz_api_request('GET', '/internet/check-ref/' . rawurlencode($reference));
 }
 
 function oneclickdz_internet_check_number(string $type, string $number): array
