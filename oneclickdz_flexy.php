@@ -254,6 +254,13 @@ function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
     }
     if ($partner === 'Algérie Télécom' && !preg_match('/^0[234][0-9]{7}$/', (string) $account['phone_number'])) return false;
     if ($partner === 'ADE' && oneclickdz_ade_epk_normalize((string) $account['electronic_payment_key']) === null) return false;
+    if ($partner === 'SEAAL' && (!preg_match('/^[A-Za-z0-9]{2,6}$/', (string) $account['code_client'])
+        || !preg_match('/^[0-9]{2,10}$/', (string) $account['code_contrat']))) return false;
+    if ($partner === 'AADL' && !preg_match('/^[0-9]{6,20}$/', (string) $account['codeloc'])) return false;
+    if ($partner === 'SEOR' && (!preg_match('/^[0-9]{1,6}$/', preg_replace('/\\s+/', '', (string) $account['contrat']))
+        || !preg_match('/^[A-Za-z0-9]{18}$/', preg_replace('/\\s+/', '', (string) $account['facture'])))) return false;
+    if ($partner === 'SEACO' && (!preg_match('/^[0-9]{7}$/', preg_replace('/\\s+/', '', (string) $account['client']))
+        || !preg_match('/^[0-9]{13}$/', preg_replace('/\\s+/', '', (string) $account['facture'])))) return false;
     if ($partner === 'SONELGAZ') {
         $amount = (string) $account['amount_without_stamp'];
         if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $amount) || preg_replace('/[.0]/', '', $amount) === '') return false;
@@ -273,7 +280,8 @@ function oneclickdz_bill_amount_centimes($amount): int
 
 function oneclickdz_bill_margin_centimes(): int
 {
-    $raw = defined('ONECLICKDZ_BILL_MARGIN_DZD') ? (string) ONECLICKDZ_BILL_MARGIN_DZD : '50';
+    $raw = defined('ONECLICKDZ_BILL_MARGIN_DZD') ? trim((string) ONECLICKDZ_BILL_MARGIN_DZD) : '50';
+    if ($raw === '0' || $raw === '0.0' || $raw === '0.00') return 0;
     return oneclickdz_parse_dzd_centimes($raw);
 }
 
