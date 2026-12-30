@@ -1511,7 +1511,9 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
     $providerId = (string) ($trackedOrder['provider_order_id'] ?? '');
     $statusPath = match ($serviceKey) {
         'mobile' => '/mobile/check-ref/' . rawurlencode($reference),
-        'internet' => '/internet/check-ref/' . rawurlencode($reference),
+        'internet' => $providerId !== ''
+            ? '/internet/check-id/' . rawurlencode($providerId)
+            : '/internet/check-ref/' . rawurlencode($reference),
         'bill' => $providerId !== '' ? '/bills/transactions/' . rawurlencode($providerId) : '',
         default => '',
     };
