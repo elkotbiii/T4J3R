@@ -1438,6 +1438,61 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => __('flexy_gift_orders_disabled')]);
             exit;
         }
+        // Explicitly isolated demo path: no catalog refresh, balance check, or supplier order call.
+        // It is opt-in per environment and can only run after the live key validates as SANDBOX above.
+        if (defined('ONECLICKDZ_GIFT_SIMULATION_ENABLED') && (string) ONECLICKDZ_GIFT_SIMULATION_ENABLED === '1'
+            && strtoupper(trim((string) ONECLICKDZ_EXPECT_ENV)) === 'SANDBOX') {
+            $product = $flow['selected_product'];
+            $selectedType = $flow['selected_type'];
+            $quantity = (int) ($flow['quantity'] ?? 0);
+            $unitPrice = (int) ($flow['unit_price_usd_cents'] ?? 0);
+            if ($quantity < 1 || $quantity > 10 || $unitPrice <= 0
+                || empty($product['id']) || empty($selectedType['id'])) {
+                bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+                    'text' => 'تعذر بدء محاكاة الطلب: بيانات البطاقة غير صالحة. لم يتم خصم رصيدك.']);
+                exit;
+            }
+            $reference = oneclickdz_new_reference('CR7GIFT');
+            $demoCode = 'DEMO-' . strtoupper(bin2hex(random_bytes(6)));
+            try {
+                $supplierUnitDzdCentimes = oneclickdz_bill_amount_centimes((string) ($selectedType['price'] ?? '0'));
+                oneclickdz_gift_order_begin($db, (int) $from_id, $reference, (string) $product['id'],
+                    (string) $selectedType['id'], (string) ($product['title'] ?? 'Gift card'),
+                    (string) ($selectedType['name'] ?? ''), $supplierUnitDzdCentimes, $unitPrice, $quantity);
+            } catch (Throwable $e) {
+                error_log('OneClickDZ gift simulation reservation failed: ' . get_class($e));
+                bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+                    'text' => __('flexy_gift_wallet_failed')]);
+                exit;
+            }
+            try {
+                $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, 'FULFILLED', $quantity);
+            } catch (Throwable $e) {
+                error_log('OneClickDZ gift simulation settlement failed: ' . get_class($e));
+                try { oneclickdz_gift_order_mark_unknown($db, (int) $from_id, $reference); } catch (Throwable $ignored) {}
+                bot('sendMessage', ['chat_id' => $chat_id,
+                    'text' => __('flexy_gift_pending_review') . "\\n" . __('flexy_gift_reference') . ': <code>'
+                        . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>', 'parse_mode' => 'HTML']);
+                exit;
+            }
+            $flow['step'] = 'gift_pending';
+            $flow['reference'] = $reference;
+            $rshq['oneclickdz_flow'][$from_id] = $flow;
+            SETJSON($rshq);
+            bot('sendMessage', ['chat_id' => $chat_id,
+                'text' => "🧪 <b>اكتمل اختبار شراء البطاقة بنجاح</b>\\n\\n"
+                    . "<b>هذا طلب محاكاة فقط؛ لم يتم الاتصال بمزوّد البطاقات ولم يتم إنشاء بطاقة حقيقية.</b>\\n"
+                    . 'المنتج: ' . htmlspecialchars((string) ($product['title'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
+                    . 'الخيار: ' . htmlspecialchars((string) ($selectedType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
+                    . 'الكمية: ' . $quantity . "\\n"
+                    . 'المبلغ المختبر: ' . wallet_format_usd($unitPrice * $quantity) . "\\n"
+                    . 'رمز تجريبي غير صالح للاستخدام: <code>' . $demoCode . '</code>' . "\\n"
+                    . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
+                    . ((int) ($settled['refund_usd_cents'] ?? 0) > 0 ? "\\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
+                'parse_mode' => 'HTML']);
+            exit;
+        }
+
         $product = $flow['selected_product'];
         $selectedType = $flow['selected_type'];
         $quantity = (int) ($flow['quantity'] ?? 0);
