@@ -775,7 +775,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
         if (($flow['step'] ?? '') !== 'bill_discovery_wait'
             || !hash_equals((string) ($flow['transaction_id'] ?? ''), $transactionId)) {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة الاستعلام. أعد المحاولة.', 'show_alert' => true]);
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_session_expired'), 'show_alert' => true]);
             exit;
         }
         $discovery = null;
@@ -789,9 +789,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (empty($discovery['ok'])) {
             bot('EditMessageText', [
                 'chat_id' => $chat_id, 'message_id' => $message_id,
-                'text' => '⚠️ تعذر جلب نتيجة الاستعلام الآن. لم يتم خصم أي مبلغ. حاول تحديث النتيجة بعد قليل.',
+                'text' => __('flexy_bill_lookup_error'),
                 'reply_markup' => json_encode(['inline_keyboard' => [
-                    [['text' => '🔄 تحديث نتيجة الاستعلام', 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
+                    [['text' => __('flexy_bill_refresh_later'), 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
                     [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
                 ]]),
             ]);
@@ -801,7 +801,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (in_array($state, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) {
             bot('EditMessageText', [
                 'chat_id' => $chat_id, 'message_id' => $message_id,
-                'text' => '⏳ لا يزال المزوّد يعالج الاستعلام. لم يتم خصم أي مبلغ. اضغط تحديث بعد قليل.',
+                'text' => __('flexy_bill_lookup_wait'),
                 'reply_markup' => json_encode(['inline_keyboard' => [
                     [['text' => '🔄 تحديث نتيجة الاستعلام', 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
                     [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
@@ -812,10 +812,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if ($state === 'FAILED') {
             $errorCode = strtoupper((string) ($discovery['data']['error']['code'] ?? ''));
             $errorText = $errorCode === 'INVALID_ACCOUNT'
-                ? '❌ لم يتم العثور على الفاتورة بهذه البيانات. تحقق من المعلومات الموجودة في الفاتورة.'
+                ? __('flexy_bill_invalid_account')
                 : ($errorCode === 'BILL_ALREADY_PAID'
                     ? '✅ لا توجد فاتورة مستحقة؛ يبدو أن الفاتورة مدفوعة مسبقًا.'
-                    : '⚠️ تعذر إكمال الاستعلام لدى الجهة حاليًا. حاول لاحقًا.');
+                    : __('flexy_bill_failed'));
             $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
             SETJSON($rshq);
             bot('EditMessageText', [
@@ -827,7 +827,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if ($state !== 'READY') {
             bot('EditMessageText', [
                 'chat_id' => $chat_id, 'message_id' => $message_id,
-                'text' => '⚠️ حالة الاستعلام غير مكتملة. لم يتم خصم أي مبلغ. حاول التحديث لاحقًا.',
+                'text' => __('flexy_bill_not_ready'),
                 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔄 تحديث', 'callback_data' => 'flexy|bill_poll|' . $transactionId]]]]),
             ]);
             exit;
@@ -838,7 +838,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             SETJSON($rshq);
             bot('EditMessageText', [
                 'chat_id' => $chat_id, 'message_id' => $message_id,
-                'text' => '✅ لا توجد فواتير مستحقة على هذا الحساب حاليًا.',
+                'text' => __('flexy_bill_no_bills'),
                 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
             ]);
             exit;
@@ -860,7 +860,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         if (!$validBills) {
             bot('EditMessageText', [
                 'chat_id' => $chat_id, 'message_id' => $message_id,
-                'text' => '⚠️ أرسل المزوّد بيانات فواتير غير مكتملة. لم يتم خصم أي مبلغ.',
+                'text' => __('flexy_bill_bad_response'),
                 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
             ]);
             exit;
@@ -872,7 +872,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $billRows[] = [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => '✅ تم العثور على الفواتير المستحقة. اختر الفاتورة التي تريد دفعها:',
+            'text' => __('flexy_bill_found'),
             'reply_markup' => json_encode(['inline_keyboard' => $billRows]),
         ]);
         exit;
@@ -898,7 +898,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $rows[] = [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => 'اختر فاتورة أخرى من النتائج:',
+            'text' => __('flexy_bill_choose_prompt'),
             'reply_markup' => json_encode(['inline_keyboard' => $rows]),
         ]);
         exit;
@@ -925,17 +925,17 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             . "📄 الفاتورة: <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n";
         if ($quote['period'] !== '') $quoteText .= "📅 الفترة: " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n";
         $quoteText .= "💵 مبلغ الفاتورة: <b>" . oneclickdz_format_dzd_centimes($quote['amount_centimes']) . "</b>\\n"
-            . "🧾 رسوم الخدمة: <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\\n"
+            . __('flexy_bill_service_fee') . ": <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\\n"
             . "━━━━━━━━━━━━━━\\n"
-            . "💳 الإجمالي: <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\\n"
-            . "👛 الخصم من محفظتك: <b>" . wallet_format_usd($quote['wallet_usd_cents']) . "</b>\\n\\n"
-            . "هل تؤكد المبلغ وتتابع عملية الدفع؟";
+            . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\\n"
+            . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_usd($quote['wallet_usd_cents']) . "</b>\\n\\n"
+             . __('flexy_bill_confirm_prompt');
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $quoteText, 'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '✅ تأكيد المبلغ', 'callback_data' => 'flexy|bill_confirm']],
-                [['text' => '⬅️ اختيار فاتورة أخرى', 'callback_data' => 'flexy|bill_choose_again']],
+                [['text' => __('flexy_bill_confirm_button'), 'callback_data' => 'flexy|bill_confirm']],
+                [['text' => __('flexy_bill_choose_other'), 'callback_data' => 'flexy|bill_choose_again']],
                 [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
             ]]),
         ]);
@@ -944,7 +944,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
     if ($action === 'bill_confirm') {
         $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
         if (($flow['step'] ?? '') !== 'bill_quote' || !is_array($flow['quote'] ?? null)) {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت صلاحية عرض السعر. أعد الاستعلام.', 'show_alert' => true]);
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_quote_expired'), 'show_alert' => true]);
             exit;
         }
         $flow['step'] = 'bill_confirmed';
@@ -953,7 +953,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         SETJSON($rshq);
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "✅ <b>تم تأكيد مبلغ الفاتورة.</b>\\n\\n"
+            'text' => __('flexy_bill_confirmed_title') . "\\n\\n"
                 . "💵 الإجمالي: <b>" . oneclickdz_format_dzd_centimes((int) $flow['quote']['total_centimes']) . "</b>\\n"
                 . "👛 المبلغ المقابل من محفظتك: <b>" . wallet_format_usd((int) $flow['quote']['wallet_usd_cents']) . "</b>\\n\\n"
                 . "لم يتم خصم أي مبلغ ولم تُرسل عملية الدفع بعد. سيتم الانتقال إلى خطوة الدفع بعد تفعيلها واختبارها بمفتاح Sandbox.",
@@ -992,7 +992,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $first = $fields[0];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n\\nأدخل " . $first['label'] . ":",
+            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n\\nأدخل " . __('flexy_bill_field_' . $first['key']) . ":",
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
@@ -1169,13 +1169,13 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     $field = $fields[$index];
     $value = trim((string) $text);
     if ($value === '' || mb_strlen($value, 'UTF-8') > 100) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ البيانات غير صالحة. أعد إدخال ' . $field['label'] . '.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ البيانات غير صالحة. أعد إدخال ' . __('flexy_bill_field_' . $field['key']) . '.']);
         exit;
     }
     if ($partner === 'ADE' && $field['key'] === 'electronic_payment_key') {
         $normalized = oneclickdz_ade_epk_normalize($value);
         if ($normalized === null) {
-            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ رمز EPK يجب أن يتكون من 25 حرفًا أو رقمًا.']);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_bill_invalid_epk')]);
             exit;
         }
         $value = $normalized;
@@ -1183,7 +1183,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     if ($partner === 'SONELGAZ' && $field['key'] === 'amount_without_stamp') {
         try { oneclickdz_parse_dzd_centimes($value); }
         catch (Throwable $e) {
-            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ أدخل مبلغًا صحيحًا مثل 19128.08.']);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_bill_invalid_amount')]);
             exit;
         }
     }
@@ -1195,7 +1195,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => 'أدخل ' . $fields[$index]['label'] . ':',
+            'text' => 'أدخل ' . __('flexy_bill_field_' . $fields[$index]['key']) . ':',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
         exit;
@@ -1205,7 +1205,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     $rshq['oneclickdz_flow'][$from_id] = ['step' => 'bill_lookup_pending', 'partner' => $partner];
     SETJSON($rshq);
     if (!oneclickdz_bill_account_is_valid($partner, $account)) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ المعلومات المدخلة غير مكتملة أو غير صحيحة. أعد الاستعلام عن الفاتورة.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_bill_invalid_data')]);
         exit;
     }
     $discoveryRef = oneclickdz_new_reference('CR7DISC');
@@ -1216,7 +1216,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => '⚠️ تعذر إرسال استعلام الفاتورة إلى الجهة حاليًا. لم يتم خصم أي مبلغ. تحقق من البيانات وحاول لاحقًا.',
+            'text' => __('flexy_bill_lookup_failed'),
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
         exit;
@@ -1235,9 +1235,9 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     SETJSON($rshq);
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => '🔎 تم إرسال الاستعلام إلى ' . $partner . '. جارٍ التحقق من الفواتير المستحقة. لم يتم خصم أي مبلغ.',
+        'text' => __('flexy_bill_lookup_sent', ['partner' => $partner]),
         'reply_markup' => json_encode(['inline_keyboard' => [
-            [['text' => '🔄 عرض نتيجة الاستعلام', 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
+            [['text' => __('flexy_bill_refresh'), 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
             [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
         ]]),
     ]);
