@@ -920,15 +920,15 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $flow['quote'] = $quote;
         $rshq['oneclickdz_flow'][$from_id] = $flow;
         SETJSON($rshq);
-        $quoteText = "🧾 <b>تفاصيل الفاتورة</b>\\n"
-            . "━━━━━━━━━━━━━━\\n"
-            . "📄 الفاتورة: <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n";
-        if ($quote['period'] !== '') $quoteText .= "📅 الفترة: " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n";
-        $quoteText .= "💵 مبلغ الفاتورة: <b>" . oneclickdz_format_dzd_centimes($quote['amount_centimes']) . "</b>\\n"
-            . __('flexy_bill_service_fee') . ": <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\\n"
-            . "━━━━━━━━━━━━━━\\n"
-            . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\\n"
-            . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_usd($quote['wallet_usd_cents']) . "</b>\\n\\n"
+        $quoteText = "🧾 <b>تفاصيل الفاتورة</b>\n"
+            . "━━━━━━━━━━━━━━\n"
+            . "📄 " . __('flexy_bill_field_facture') . ": <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
+        if ($quote['period'] !== '') $quoteText .= "📅 " . __('flexy_bill_period') . ": " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
+        $quoteText .= __('flexy_bill_amount') . ": <b>" . oneclickdz_format_dzd_centimes($quote['amount_centimes']) . "</b>\n"
+            . __('flexy_bill_service_fee') . ": <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\n"
+            . "━━━━━━━━━━━━━━\n"
+            . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\n"
+            . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_usd($quote['wallet_usd_cents']) . "</b>\n\n"
              . __('flexy_bill_confirm_prompt');
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
@@ -953,10 +953,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         SETJSON($rshq);
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => __('flexy_bill_confirmed_title') . "\\n\\n"
-                . "💵 الإجمالي: <b>" . oneclickdz_format_dzd_centimes((int) $flow['quote']['total_centimes']) . "</b>\\n"
-                . "👛 المبلغ المقابل من محفظتك: <b>" . wallet_format_usd((int) $flow['quote']['wallet_usd_cents']) . "</b>\\n\\n"
-                . "لم يتم خصم أي مبلغ ولم تُرسل عملية الدفع بعد. سيتم الانتقال إلى خطوة الدفع بعد تفعيلها واختبارها بمفتاح Sandbox.",
+            'text' => __('flexy_bill_confirmed_title') . "\n\n"
+                . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes((int) $flow['quote']['total_centimes']) . "</b>\n"
+                . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_usd((int) $flow['quote']['wallet_usd_cents']) . "</b>\n\n"
+                . __('flexy_bill_confirmed_not_paid'),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
