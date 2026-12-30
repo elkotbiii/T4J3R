@@ -485,7 +485,7 @@ function oneclickdz_bill_quote_record(mysqli $db, int $userId, string $partner, 
         }
     }
     if (!$db->query("UPDATE oneclickdz_bill_quotes SET status='CONFIRMED', confirmed_at=COALESCE(confirmed_at, CURRENT_TIMESTAMP)
-        WHERE transaction_id='" . $db->real_escape_string($transactionId) . "' AND bill_id='" . $db->real_escape_string((string) $quote['bill_id']) . "'")) {
+        WHERE user_id=" . (int) $userId . " AND transaction_id='" . $db->real_escape_string($transactionId) . "' AND bill_id='" . $db->real_escape_string((string) $quote['bill_id']) . "' AND status IN ('QUOTED','CONFIRMED')")) {
         throw new RuntimeException('تعذر تأكيد سجل تسعير الفاتورة.');
     }
 }
@@ -604,6 +604,18 @@ function oneclickdz_bill_payment_settle(mysqli $db, int $userId, string $transac
         $db->rollback();
         throw $e;
     }
+}
+
+function oneclickdz_bill_payment_get_record(mysqli $db, int $userId, string $transactionId, string $billId): ?array
+{
+    $stmt = $db->prepare("SELECT status, payment_ref, receipt_sent_at, wallet_usd_cents, total_dzd_centimes, partner
+        FROM oneclickdz_bill_quotes WHERE user_id=? AND transaction_id=? AND bill_id=? LIMIT 1");
+    if (!$stmt) throw new RuntimeException('تعذر قراءة سجل دفع الفاتورة.');
+    $stmt->bind_param('iss', $userId, $transactionId, $billId);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة سجل دفع الفاتورة.'); }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    return $row;
 }
 
 function oneclickdz_bill_payment_mark_receipt_sent(mysqli $db, int $userId, string $transactionId, string $billId): void
