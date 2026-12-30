@@ -93,9 +93,13 @@ function oneclickdz_api_request(string $method, string $path, ?array $payload = 
     if ($key === '') {
         return ['ok' => false, 'configured' => false, 'error' => 'API key is not configured'];
     }
+    $method = strtoupper($method);
     if (!preg_match('#^/[a-zA-Z0-9/_?=&.-]*$#', $path)
-        || !in_array(strtoupper($method), ['GET', 'POST'], true)) {
+        || !in_array($method, ['GET', 'POST'], true)) {
         throw new InvalidArgumentException('OneClickDZ request is invalid.');
+    }
+    if ($method === 'POST' && (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1')) {
+        return ['ok' => false, 'configured' => true, 'orders_enabled' => false, 'error' => 'Supplier orders are disabled'];
     }
     if (!function_exists('curl_init')) {
         return ['ok' => false, 'configured' => true, 'error' => 'cURL is unavailable'];
