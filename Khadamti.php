@@ -1027,6 +1027,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 if (!in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) break;
             }
         }
+        if ($providerState === 'READY') $providerState = 'FAILED';
         try {
             $paymentResult = oneclickdz_bill_apply_provider_state($db, (int) $from_id, (int) $chat_id, $transactionId, $billId, $providerState);
         } catch (Throwable $e) {
@@ -1111,6 +1112,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $messageText = __('flexy_bill_payment_success');
                 $rows = $receiptSent ? [] : [[['text' => __('flexy_bill_receipt_button'), 'callback_data' => 'flexy|bill_receipt|' . $flow['transaction_id']]]];
             } elseif ($existingStatus === 'REFUNDED') {
+                $flow['step'] = 'bill_payment_refunded';
+                $rshq['oneclickdz_flow'][$from_id] = $flow;
+                SETJSON($rshq);
                 $messageText = __('flexy_bill_payment_refunded');
                 $rows = [];
             } else {
