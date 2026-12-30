@@ -221,6 +221,7 @@ if ($db->connect_error) {
 }
 $db->set_charset("utf8mb4");
 
+oneclickdz_orders_bootstrap($db);
 
 $db->begin_transaction();
 
