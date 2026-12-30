@@ -404,13 +404,33 @@ function oneclickdz_orders_bootstrap(mysqli $db): void
         service_fee_centimes BIGINT UNSIGNED NOT NULL,
         total_dzd_centimes BIGINT UNSIGNED NOT NULL,
         wallet_usd_cents BIGINT UNSIGNED NOT NULL,
-        status VARCHAR(16) NOT NULL DEFAULT 'QUOTED',
+        status VARCHAR(24) NOT NULL DEFAULT 'QUOTED',
+        payment_ref VARCHAR(100) NULL,
+        payment_started_at TIMESTAMP NULL DEFAULT NULL,
+        settled_at TIMESTAMP NULL DEFAULT NULL,
+        receipt_sent_at TIMESTAMP NULL DEFAULT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         confirmed_at TIMESTAMP NULL DEFAULT NULL,
         UNIQUE KEY oneclickdz_bill_quote_unique (transaction_id, bill_id),
         KEY oneclickdz_bill_quote_user (user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
     if (!$db->query($billSql)) throw new RuntimeException('تعذر تجهيز سجل تسعير الفواتير.');
+    $columnMigrations = [
+        'status' => "ALTER TABLE oneclickdz_bill_quotes MODIFY status VARCHAR(24) NOT NULL DEFAULT 'QUOTED'",
+        'payment_ref' => "ALTER TABLE oneclickdz_bill_quotes ADD COLUMN payment_ref VARCHAR(100) NULL",
+        'payment_started_at' => "ALTER TABLE oneclickdz_bill_quotes ADD COLUMN payment_started_at TIMESTAMP NULL DEFAULT NULL",
+        'settled_at' => "ALTER TABLE oneclickdz_bill_quotes ADD COLUMN settled_at TIMESTAMP NULL DEFAULT NULL",
+        'receipt_sent_at' => "ALTER TABLE oneclickdz_bill_quotes ADD COLUMN receipt_sent_at TIMESTAMP NULL DEFAULT NULL",
+    ];
+    foreach ($columnMigrations as $column => $ddl) {
+        $safeColumn = $db->real_escape_string($column);
+        $exists = $db->query("SHOW COLUMNS FROM oneclickdz_bill_quotes LIKE '{$safeColumn}'");
+        if (!$exists) throw new RuntimeException('تعذر فحص ترقية سجل الفواتير.');
+        $present = $exists->num_rows > 0;
+        $exists->free();
+        if (!$present && !$db->query($ddl)) throw new RuntimeException('تعذر ترقية سجل الفواتير.');
+        if ($column === 'status' && $present && !$db->query($ddl)) throw new RuntimeException('تعذر ترقية حالة سجل الفواتير.');
+    }
 }
 
 /** Persist the internal fee split only after the customer confirms the quote. */
@@ -468,6 +488,142 @@ function oneclickdz_bill_quote_record(mysqli $db, int $userId, string $partner, 
         WHERE transaction_id='" . $db->real_escape_string($transactionId) . "' AND bill_id='" . $db->real_escape_string((string) $quote['bill_id']) . "'")) {
         throw new RuntimeException('تعذر تأكيد سجل تسعير الفاتورة.');
     }
+}
+
+/** Reserve the customer's wallet exactly once before the provider payment call. */
+function oneclickdz_bill_payment_begin(mysqli $db, int $userId, string $transactionId, string $billId): array
+{
+    if ($userId <= 0 || !preg_match('/^[a-f0-9]{24}$/i', $transactionId) || $billId === '' || strlen($billId) > 100) {
+        throw new InvalidArgumentException('بيانات دفع الفاتورة غير صالحة.');
+    }
+    $db->begin_transaction();
+    try {
+        $stmt = $db->prepare("SELECT status, payment_ref, wallet_usd_cents FROM oneclickdz_bill_quotes
+            WHERE user_id=? AND transaction_id=? AND bill_id=? LIMIT 1 FOR UPDATE");
+        if (!$stmt) throw new RuntimeException('تعذر قراءة عرض سعر الفاتورة.');
+        $stmt->bind_param('iss', $userId, $transactionId, $billId);
+        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة عرض سعر الفاتورة.'); }
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$row) throw new RuntimeException('عرض سعر الفاتورة غير موجود.');
+        $status = strtoupper((string) $row['status']);
+        if ($status !== 'CONFIRMED') {
+            $db->commit();
+            return ['started' => false, 'status' => $status, 'payment_ref' => (string) ($row['payment_ref'] ?? '')];
+        }
+        $amount = (int) $row['wallet_usd_cents'];
+        if ($amount <= 0) throw new RuntimeException('قيمة خصم المحفظة غير صالحة.');
+        $debitKey = 'ocdz-bill-debit:' . strtolower($transactionId) . ':' . substr(hash('sha256', $billId), 0, 20);
+        $debit = wallet_apply_in_transaction($db, $userId, $amount, 'debit', $debitKey, 'oneclickdz_bill', $transactionId, 'Bill payment wallet reservation');
+        $paymentRef = oneclickdz_new_reference('CR7PAY');
+        $update = $db->prepare("UPDATE oneclickdz_bill_quotes SET status='PAYMENT_SUBMITTING', payment_ref=?, payment_started_at=CURRENT_TIMESTAMP
+            WHERE user_id=? AND transaction_id=? AND bill_id=? AND status='CONFIRMED'");
+        if (!$update) throw new RuntimeException('تعذر بدء عملية الدفع.');
+        $update->bind_param('siss', $paymentRef, $userId, $transactionId, $billId);
+        if (!$update->execute() || $update->affected_rows !== 1) {
+            $update->close();
+            throw new RuntimeException('تعذر تثبيت حجز مبلغ الفاتورة.');
+        }
+        $update->close();
+        $db->commit();
+        return ['started' => true, 'status' => 'PAYMENT_SUBMITTING', 'payment_ref' => $paymentRef,
+            'wallet_balance_cents' => (int) $debit['balance_cents'], 'amount_cents' => $amount];
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+}
+
+/** Persist provider state and refund only after a definitive FAILED/REFUNDED result. */
+function oneclickdz_bill_payment_settle(mysqli $db, int $userId, string $transactionId, string $billId, string $providerStatus): array
+{
+    $providerStatus = strtoupper($providerStatus);
+    if (!in_array($providerStatus, ['PROCESSING', 'UNKNOWN', 'SUCCESS', 'FAILED', 'REFUNDED', 'READY', 'PENDING'], true)) {
+        throw new InvalidArgumentException('حالة دفع الفاتورة غير معروفة.');
+    }
+    $db->begin_transaction();
+    try {
+        $stmt = $db->prepare("SELECT status, wallet_usd_cents FROM oneclickdz_bill_quotes
+            WHERE user_id=? AND transaction_id=? AND bill_id=? LIMIT 1 FOR UPDATE");
+        if (!$stmt) throw new RuntimeException('تعذر قراءة حالة دفع الفاتورة.');
+        $stmt->bind_param('iss', $userId, $transactionId, $billId);
+        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة حالة دفع الفاتورة.'); }
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$row) throw new RuntimeException('عملية الفاتورة غير موجودة.');
+        $current = strtoupper((string) $row['status']);
+        if (in_array($current, ['SUCCESS', 'REFUNDED'], true)) {
+            $db->commit();
+            return ['status' => $current, 'duplicate' => true];
+        }
+        if (in_array($providerStatus, ['FAILED', 'REFUNDED'], true)) {
+            $amount = (int) $row['wallet_usd_cents'];
+            $refundKey = 'ocdz-bill-refund:' . strtolower($transactionId) . ':' . substr(hash('sha256', $billId), 0, 20);
+            wallet_apply_in_transaction($db, $userId, $amount, 'refund', $refundKey, 'oneclickdz_bill', $transactionId, 'Bill payment provider refund');
+            $newStatus = 'REFUNDED';
+            $settled = true;
+        } elseif ($providerStatus === 'SUCCESS') {
+            $newStatus = 'SUCCESS';
+            $settled = true;
+        } else {
+            $newStatus = $providerStatus === 'READY' || $providerStatus === 'PENDING' ? 'UNKNOWN' : $providerStatus;
+            $settled = false;
+        }
+        $update = $db->prepare("UPDATE oneclickdz_bill_quotes SET status=?, settled_at=IF(?=1, COALESCE(settled_at,CURRENT_TIMESTAMP), settled_at)
+            WHERE user_id=? AND transaction_id=? AND bill_id=?");
+        if (!$update) throw new RuntimeException('تعذر تحديث حالة دفع الفاتورة.');
+        $settledFlag = $settled ? 1 : 0;
+        $update->bind_param('siiss', $newStatus, $settledFlag, $userId, $transactionId, $billId);
+        if (!$update->execute()) { $update->close(); throw new RuntimeException('تعذر تحديث حالة دفع الفاتورة.'); }
+        $update->close();
+        $db->commit();
+        return ['status' => $newStatus, 'duplicate' => false];
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+}
+
+function oneclickdz_bill_payment_mark_receipt_sent(mysqli $db, int $userId, string $transactionId, string $billId): void
+{
+    $stmt = $db->prepare("UPDATE oneclickdz_bill_quotes SET receipt_sent_at=COALESCE(receipt_sent_at,CURRENT_TIMESTAMP)
+        WHERE user_id=? AND transaction_id=? AND bill_id=? AND status='SUCCESS'");
+    if (!$stmt) throw new RuntimeException('تعذر حفظ حالة إيصال الفاتورة.');
+    $stmt->bind_param('iss', $userId, $transactionId, $billId);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حفظ حالة إيصال الفاتورة.'); }
+    $stmt->close();
+}
+
+function oneclickdz_bill_payment_receipt(string $transactionId): array
+{
+    $key = oneclickdz_api_key();
+    if ($key === '' || !preg_match('/^[a-f0-9]{24}$/i', $transactionId)) {
+        return ['ok' => false, 'error' => 'Receipt request is not configured'];
+    }
+    $environment = oneclickdz_api_environment();
+    $expected = defined('ONECLICKDZ_EXPECT_ENV') ? strtoupper(trim((string) ONECLICKDZ_EXPECT_ENV)) : 'SANDBOX';
+    if ($environment === null || $environment !== $expected) return ['ok' => false, 'error' => 'Environment mismatch'];
+    $ch = curl_init(ONECLICKDZ_BASE_URL . '/bills/transactions/' . strtolower($transactionId) . '/receipt');
+    if ($ch === false) return ['ok' => false, 'error' => 'Receipt transport unavailable'];
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 5,
+        CURLOPT_TIMEOUT => 20,
+        CURLOPT_NOSIGNAL => true,
+        CURLOPT_HTTPHEADER => ['X-Access-Token: ' . $key, 'Accept: application/pdf,image/png,image/jpeg'],
+    ]);
+    $bytes = curl_exec($ch);
+    $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $mime = strtolower(trim((string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE)));
+    $error = curl_error($ch);
+    curl_close($ch);
+    if (!is_string($bytes) || $http !== 200 || strlen($bytes) < 16 || strlen($bytes) > 10 * 1024 * 1024
+        || !in_array($mime, ['application/pdf', 'image/png', 'image/jpeg'], true)) {
+        if ($error !== '') error_log('OneClickDZ receipt transport failed: ' . substr($error, 0, 160));
+        return ['ok' => false, 'error' => 'Receipt unavailable'];
+    }
+    $extension = match ($mime) { 'application/pdf' => 'pdf', 'image/png' => 'png', default => 'jpg' };
+    return ['ok' => true, 'bytes' => $bytes, 'mime' => $mime, 'filename' => 'CR7-bill-' . strtolower($transactionId) . '.' . $extension];
 }
 
 function oneclickdz_order_record(
