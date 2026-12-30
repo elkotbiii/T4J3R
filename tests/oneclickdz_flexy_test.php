@@ -94,6 +94,9 @@ $check(oneclickdz_internet_send_payload('ADSL', '033123456', 1500, 'CR7-TEST-123
     'type' => 'ADSL', 'number' => '033123456', 'value' => 1500, 'ref' => 'CR7-TEST-123456'
 ], 'internet send uses documented v3 payload');
 $check(oneclickdz_internet_send_payload('4G', '213778037340', 2000, 'CR7-TEST-123457')['type'] === '4G', '4G internet payload uses 213 plus nine digits');
+$check(oneclickdz_internet_send_payload('4G', '213778037340', 2000, 'CR7-TEST-123457') === [
+    'type' => '4G', 'number' => '213778037340', 'value' => 2000, 'ref' => 'CR7-TEST-123457'
+], 'IDOOM 4G send payload matches the OneClickDZ SDK contract');
 $invalidInternetSend = false;
 try { oneclickdz_internet_send_payload('4G', '033123456', 1500, 'CR7-TEST-123458'); }
 catch (InvalidArgumentException $e) { $invalidInternetSend = true; }
