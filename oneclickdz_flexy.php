@@ -514,7 +514,7 @@ function oneclickdz_bill_quote(array $bill): array
 function oneclickdz_new_reference(string $prefix = 'CR7'): string
 {
     if (!preg_match('/^[A-Z0-9]{2,8}$/', $prefix)) throw new InvalidArgumentException('بادئة المرجع غير صالحة.');
-    return $prefix . '-' . gmdate('YmdHis') . '-' . bin2hex(random_bytes(8));
+    return $prefix . '-' . gmdate('YmdHis') . '-' . strtoupper(bin2hex(random_bytes(8)));
 }
 
 /**
