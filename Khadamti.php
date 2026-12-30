@@ -1465,8 +1465,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                     'text' => __('flexy_gift_wallet_failed')]);
                 exit;
             }
+            $simulationStatus = (string) ONECLICKDZ_GIFT_SIMULATION_STATUS;
+            if (!in_array($simulationStatus, ['FULFILLED', 'REFUNDED'], true)) $simulationStatus = 'FULFILLED';
             try {
-                $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, 'FULFILLED', $quantity);
+                $settled = oneclickdz_gift_order_settle($db, (int) $from_id, $reference, $simulationStatus, $simulationStatus === 'FULFILLED' ? $quantity : 0);
             } catch (Throwable $e) {
                 error_log('OneClickDZ gift simulation settlement failed: ' . get_class($e));
                 try { oneclickdz_gift_order_mark_unknown($db, (int) $from_id, $reference); } catch (Throwable $ignored) {}
@@ -1480,13 +1482,13 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $rshq['oneclickdz_flow'][$from_id] = $flow;
             SETJSON($rshq);
             bot('sendMessage', ['chat_id' => $chat_id,
-                'text' => "🧪 <b>اكتمل اختبار شراء البطاقة بنجاح</b>\\n\\n"
+                'text' => "🧪 <b>" . ($simulationStatus === 'REFUNDED' ? 'اكتمل اختبار فشل التسليم واسترجاع المبلغ' : 'اكتمل اختبار شراء البطاقة بنجاح') . "</b>\\n\\n"
                     . "<b>هذا طلب محاكاة فقط؛ لم يتم الاتصال بمزوّد البطاقات ولم يتم إنشاء بطاقة حقيقية.</b>\\n"
                     . 'المنتج: ' . htmlspecialchars((string) ($product['title'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
                     . 'الخيار: ' . htmlspecialchars((string) ($selectedType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
                     . 'الكمية: ' . $quantity . "\\n"
                     . 'المبلغ المختبر: ' . wallet_format_usd($unitPrice * $quantity) . "\\n"
-                    . 'رمز تجريبي غير صالح للاستخدام: <code>' . $demoCode . '</code>' . "\\n"
+                    . ($simulationStatus === 'FULFILLED' ? 'رمز تجريبي غير صالح للاستخدام: <code>' . $demoCode . '</code>' . "\\n" : 'الحالة: تم رفض التسليم في المحاكاة وإرجاع المبلغ إلى محفظتك.' . "\\n")
                     . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
                     . ((int) ($settled['refund_usd_cents'] ?? 0) > 0 ? "\\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
                 'parse_mode' => 'HTML']);
