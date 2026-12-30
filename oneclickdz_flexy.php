@@ -760,7 +760,7 @@ function oneclickdz_order_update_status(mysqli $db, int $userId, string $referen
 }
 
 /** Apply a definitive internet provider state; UNKNOWN_ERROR is not refundable until REFUNDED. */
-function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus): string
+function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null): string
 {
     $status = strtoupper(trim($providerStatus));
     if (!in_array($status, ['PENDING', 'HANDLING', 'QUEUED', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) {
@@ -771,7 +771,8 @@ function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $refer
         throw new RuntimeException('عملية الإنترنت غير موجودة.');
     }
     $current = strtoupper((string) $order['status']);
-    if (in_array($current, ['FULFILLED', 'REFUNDED'], true)) return $current;
+    if ($current === 'FULFILLED' && $status !== 'REFUNDED') return $current;
+    if ($current === 'REFUNDED' && $status !== 'REFUNDED') return $current;
     if ($status === 'REFUNDED') {
         $amount = (int) ($order['amount_usd_cents'] ?? 0);
         if ($amount > 0) {
@@ -781,7 +782,7 @@ function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $refer
         }
     }
     oneclickdz_order_update_status($db, $userId, $reference, $status,
-        isset($order['provider_order_id']) ? (string) $order['provider_order_id'] : null);
+        $providerOrderId ?? (isset($order['provider_order_id']) ? (string) $order['provider_order_id'] : null));
     return $status;
 }
 
