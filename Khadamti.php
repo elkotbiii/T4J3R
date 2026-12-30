@@ -206,7 +206,7 @@ function oneclickdz_bill_send_receipt(mysqli $db, int $userId, int $chatId, stri
         $method = $receipt['mime'] === 'application/pdf' ? 'sendDocument' : 'sendPhoto';
         $field = $method === 'sendDocument' ? 'document' : 'photo';
         $sent = bot($method, [
-            'chat_id' => $chatId,
+            'chat_id' => $userId,
             $field => $file,
             'caption' => __('flexy_bill_receipt_caption'),
         ]);
