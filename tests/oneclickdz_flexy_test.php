@@ -108,5 +108,19 @@ $check($invalidInternetRef, 'internet send requires a safe unique reference');
 $invalidProductRejected = false;
 try { oneclickdz_gift_check_product('bad product id'); } catch (InvalidArgumentException $e) { $invalidProductRejected = true; }
 $check($invalidProductRejected, 'gift product identifier is validated before API access');
+$giftPayload = oneclickdz_gift_place_order_payload('product_123', 'type_456', 2);
+$check($giftPayload === ['productId' => 'product_123', 'typeId' => 'type_456', 'quantity' => 2], 'gift order uses documented v3 payload');
+$invalidGiftQuantity = false;
+try { oneclickdz_gift_place_order_payload('product_123', 'type_456', 0); }
+catch (InvalidArgumentException $e) { $invalidGiftQuantity = true; }
+$check($invalidGiftQuantity, 'gift order rejects zero quantity');
+$invalidGiftType = false;
+try { oneclickdz_gift_place_order_payload('product_123', 'bad type', 1); }
+catch (InvalidArgumentException $e) { $invalidGiftType = true; }
+$check($invalidGiftType, 'gift order rejects malformed type identifier');
+$invalidGiftOrderId = false;
+try { oneclickdz_gift_check_order('../bad'); }
+catch (InvalidArgumentException $e) { $invalidGiftOrderId = true; }
+$check($invalidGiftOrderId, 'gift order status rejects unsafe order identifier');
 
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
