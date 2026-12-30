@@ -701,14 +701,14 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         SETJSON($rshq);
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "⚡ <b>خدمات فليكسي</b>\\n\\n<blockquote>اختر الخدمة التي تريد استخدامها:</blockquote>",
+            'text' => __('flexy_title') . "\\n\\n" . __('flexy_choose'),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '📱 تعبئة الهاتف', 'callback_data' => 'flexy|mobile']],
-                [['text' => '🌐 شحن الإنترنت', 'callback_data' => 'flexy|internet']],
-                [['text' => '🎁 بطاقات الهدايا', 'callback_data' => 'flexy|gifts']],
-                [['text' => '🧾 دفع الفواتير', 'callback_data' => 'flexy|bills']],
-                [['text' => '⬅️ رجوع', 'callback_data' => 'tobot', 'style' => 'danger']],
+                [['text' => __('flexy_mobile'), 'callback_data' => 'flexy|mobile']],
+                [['text' => __('flexy_internet'), 'callback_data' => 'flexy|internet']],
+                [['text' => __('flexy_gifts'), 'callback_data' => 'flexy|gifts']],
+                [['text' => __('flexy_bills'), 'callback_data' => 'flexy|bills']],
+                [['text' => __('flexy_back'), 'callback_data' => 'tobot', 'style' => 'danger']],
             ]]),
         ]);
         exit;
@@ -719,10 +719,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         SETJSON($rshq);
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "📱 <b>تعبئة الهاتف</b>\\n\\nأدخل رقم الهاتف الجزائري المكوّن من 10 أرقام.",
+            'text' => __('flexy_mobile_prompt'),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '❌ إلغاء', 'callback_data' => 'flexy|home', 'style' => 'danger']],
+                [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
             ]]),
         ]);
         exit;
@@ -732,14 +732,14 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action];
         SETJSON($rshq);
         $messageText = match ($action) {
-            'internet' => "🌐 <b>شحن الإنترنت</b>\\n\\nاختر نوع الخدمة:",
-            'gifts' => "🎁 <b>بطاقات الهدايا</b>\\n\\nكتالوج البطاقات سيظهر بعد تفعيل اتصال OneClickDZ بمفتاح Sandbox.",
-            'bills' => "🧾 قسم دفع الفواتير قيد الربط والتحقق من حالة المزوّد. لن يتم عرض الخدمة كمتاحة قبل اكتمال التحقق الفعلي.",
+            'internet' => __('flexy_internet_prompt'),
+            'gifts' => __('flexy_gifts_pending'),
+            'bills' => __('flexy_bills_pending'),
         };
         $rows = $action === 'internet'
             ? [
-                [['text' => 'ADSL / Algérie Télécom', 'callback_data' => 'flexy|internet_adsl']],
-                [['text' => '4G', 'callback_data' => 'flexy|internet_4g']],
+                [['text' => __('flexy_internet_adsl'), 'callback_data' => 'flexy|internet_adsl']],
+                [['text' => __('flexy_internet_4g'), 'callback_data' => 'flexy|internet_4g']],
                 [['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']],
             ]
             : [[['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']]];
@@ -753,20 +753,20 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
     if (in_array($action, ['internet_adsl', 'internet_4g'], true)) {
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "🌐 خدمة شحن الإنترنت قيد التجهيز، وسيتم تفعيل التحقق والشحن بعد ربط مفتاح OneClickDZ Sandbox.",
+            'text' => __('flexy_internet_pending'),
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
         ]);
         exit;
     }
     if (in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
-        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تكامل الشحن ينتظر تفعيل مفتاح OneClickDZ Sandbox.', 'show_alert' => true]);
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_mobile_pending'), 'show_alert' => true]);
         exit;
     }
 }
 if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_mobile_phone') {
     $phone = oneclickdz_normalize_mobile((string) $text);
     if ($phone === null) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ رقم غير صحيح. أرسل رقمًا جزائريًا من 10 أرقام يبدأ بـ 05 أو 06 أو 07.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_phone_invalid')]);
         exit;
     }
     $operator = oneclickdz_mobile_operator($phone);
@@ -774,15 +774,15 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     $rshq['oneclickdz_flow'][$from_id] = ['step' => 'mobile_type', 'phone' => $phone, 'operator' => $operator];
     SETJSON($rshq);
     $rows = [
-        [['text' => '📱 عادية', 'callback_data' => 'flexy|mobile_regular']],
-        [['text' => '📃 فاتورة', 'callback_data' => 'flexy|mobile_invoice']],
-        [['text' => '⚡ عروض مفعلة', 'callback_data' => 'flexy|mobile_offers']],
+        [['text' => __('flexy_mobile_regular'), 'callback_data' => 'flexy|mobile_regular']],
+        [['text' => __('flexy_mobile_invoice'), 'callback_data' => 'flexy|mobile_invoice']],
+        [['text' => __('flexy_mobile_offers'), 'callback_data' => 'flexy|mobile_offers']],
     ];
-    if ($operator === 'MOBILIS') $rows[] = [['text' => '🌎 دولي', 'callback_data' => 'flexy|mobile_international']];
+    if ($operator === 'MOBILIS') $rows[] = [['text' => __('flexy_mobile_international'), 'callback_data' => 'flexy|mobile_international']];
     $rows[] = [['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']];
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => "📱 الرقم: <code>{$phone}</code>\\nالشبكة: <b>{$operator}</b>\\n\\nاختر نوع التعبئة:",
+        'text' => __('flexy_mobile_type_prompt', ['phone' => $phone, 'operator' => $operator]),
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => $rows]),
     ]);
