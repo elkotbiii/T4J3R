@@ -731,6 +731,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         exit;
     }
     if ($action === 'bill_inquiry') {
+        $billRows = [];
         if (oneclickdz_api_key() === '') {
             $inquiryText = __('flexy_bills_pending');
         } else {
@@ -738,17 +739,70 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             if (empty($billStatus['ok'])) {
                 $inquiryText = "⚠️ تعذر التحقق من حالة دفع الفواتير حاليًا. يرجى المحاولة لاحقًا.";
             } else {
-                $activeBillers = oneclickdz_active_bill_partners($billStatus['data']);
-                $inquiryText = empty($activeBillers)
+                $partners = oneclickdz_bill_partners_from_response($billStatus['data']);
+                $activeBillers = oneclickdz_active_bill_partners($partners);
+                $known = [
+                    'SONELGAZ' => '⚡ سونلغاز',
+                    'SEAAL' => '💧 SEAAL',
+                    'ADE' => '💧 الجزائرية للمياه ADE',
+                    'SEOR' => '💧 SEOR',
+                    'SEACO' => '💧 SEACO',
+                    'AADL' => '🏠 AADL',
+                    'Algérie Télécom' => '📞 اتصالات الجزائر',
+                ];
+                $available = array_values(array_filter(array_keys($known), static fn($name) => in_array($name, $activeBillers, true)));
+                foreach ($available as $partnerName) {
+                    $billRows[] = [[
+                        'text' => $known[$partnerName],
+                        'callback_data' => 'flexy|bill_' . strtolower(str_replace([' ', 'é'], ['', 'e'], $partnerName)),
+                    ]];
+                }
+                $inquiryText = empty($available)
                     ? __('flexy_bills_closed')
-                    : "🧾 الجهات المتاحة حاليًا لدى المزوّد:\\n" . implode("\\n", $activeBillers)
-                        . "\\n\\nخطوات الاستعلام عن الفاتورة قيد التجهيز.";
+                    : "🧾 اختر الجهة التي تريد دفع فاتورتها:\\n\\nتظهر هنا الجهات التي أكد المزوّد أنها متاحة حاليًا فقط.";
             }
         }
+        $billRows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $inquiryText,
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+            'reply_markup' => json_encode(['inline_keyboard' => $billRows]),
+        ]);
+        exit;
+    }
+    $billPartnerActions = [
+        'bill_sonelgaz' => 'SONELGAZ',
+        'bill_seaal' => 'SEAAL',
+        'bill_ade' => 'ADE',
+        'bill_seor' => 'SEOR',
+        'bill_seaco' => 'SEACO',
+        'bill_aadl' => 'AADL',
+        'bill_algerietelecom' => 'Algérie Télécom',
+    ];
+    if (isset($billPartnerActions[$action])) {
+        if (oneclickdz_api_key() === '') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bills_pending'), 'show_alert' => true]);
+            exit;
+        }
+        $status = oneclickdz_api_request('GET', '/bills/partners');
+        $partners = !empty($status['ok']) ? oneclickdz_bill_partners_from_response($status['data']) : [];
+        if (!in_array($billPartnerActions[$action], oneclickdz_active_bill_partners($partners), true)) {
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => __('flexy_bills_closed')]);
+            exit;
+        }
+        $partner = $billPartnerActions[$action];
+        $fields = oneclickdz_bill_input_schema($partner);
+        $rshq['oneclickdz_flow'][(int) $from_id] = [
+            'step' => 'bill_input', 'partner' => $partner, 'fields' => $fields, 'index' => 0, 'account' => [],
+        ];
+        $rshq['mode'][(int) $from_id] = 'oneclickdz_bill_input';
+        SETJSON($rshq);
+        $first = $fields[0];
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n\\nأدخل " . $first['label'] . ":",
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
         exit;
     }
@@ -904,6 +958,70 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
         'chat_id' => $chat_id,
         'text' => "🔎 <b>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n📊 " . htmlspecialchars((string) $trackedOrder['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         'parse_mode' => 'HTML',
+    ]);
+    exit;
+}
+
+if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_bill_input') {
+    $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+    $partner = (string) ($flow['partner'] ?? '');
+    $fields = is_array($flow['fields'] ?? null) ? $flow['fields'] : [];
+    $index = (int) ($flow['index'] ?? 0);
+    if ($partner === '' || !isset($fields[$index]) || !is_array($flow['account'] ?? null)) {
+        $rshq['mode'][$from_id] = null;
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ انتهت جلسة إدخال الفاتورة. ابدأ الاستعلام من جديد.']);
+        exit;
+    }
+    $field = $fields[$index];
+    $value = trim((string) $text);
+    if ($value === '' || mb_strlen($value, 'UTF-8') > 100) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ البيانات غير صالحة. أعد إدخال ' . $field['label'] . '.']);
+        exit;
+    }
+    if ($partner === 'ADE' && $field['key'] === 'electronic_payment_key') {
+        $normalized = oneclickdz_ade_epk_normalize($value);
+        if ($normalized === null) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ رمز EPK يجب أن يتكون من 25 حرفًا أو رقمًا.']);
+            exit;
+        }
+        $value = $normalized;
+    }
+    if ($partner === 'SONELGAZ' && $field['key'] === 'amount_without_stamp') {
+        try { oneclickdz_parse_dzd_centimes($value); }
+        catch (Throwable $e) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ أدخل مبلغًا صحيحًا مثل 19128.08.']);
+            exit;
+        }
+    }
+    $flow['account'][$field['key']] = $value;
+    $index++;
+    if (isset($fields[$index])) {
+        $flow['index'] = $index;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        bot('sendMessage', [
+            'chat_id' => $chat_id,
+            'text' => 'أدخل ' . $fields[$index]['label'] . ':',
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+        ]);
+        exit;
+    }
+    $account = $flow['account'];
+    $rshq['mode'][$from_id] = null;
+    $rshq['oneclickdz_flow'][$from_id] = ['step' => 'bill_lookup_pending', 'partner' => $partner];
+    SETJSON($rshq);
+    if (!oneclickdz_bill_account_is_valid($partner, $account)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ المعلومات المدخلة غير مكتملة أو غير صحيحة. أعد الاستعلام عن الفاتورة.']);
+        exit;
+    }
+    // Discovery is intentionally deferred to the next verified integration slice:
+    // the provider transaction must be polled to READY before any amount or fee is shown.
+    bot('sendMessage', [
+        'chat_id' => $chat_id,
+        'text' => "✅ تم استلام بيانات " . $partner . ".\\n\\n⚠️ لم يتم خصم أي مبلغ. استعلام الفاتورة والدفع سيُفعّلان بعد ربط دورة OneClickDZ الكاملة والتحقق من رسوم الاستجابة.",
+        'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
     ]);
     exit;
 }
