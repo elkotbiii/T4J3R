@@ -169,7 +169,7 @@ function oneclickdz_internet_customer_price($cost): int
 }
 
 /** OneClickDZ v3 Internet send payload: type, number, value and unique ref. */
-function oneclickdz_internet_send(string $type, string $number, int $value, string $reference): array
+function oneclickdz_internet_send_payload(string $type, string $number, int $value, string $reference): array
 {
     $type = strtoupper(trim($type));
     $number = trim($number);
@@ -181,9 +181,13 @@ function oneclickdz_internet_send(string $type, string $number, int $value, stri
         ? (bool) preg_match('/^0[0-9]{8}$/', $number)
         : (bool) preg_match('/^213[0-9]{9}$/', $number);
     if (!$validNumber) throw new InvalidArgumentException('رقم خط الإنترنت غير صالح.');
-    return oneclickdz_api_request('POST', '/internet/send', [
-        'type' => $type, 'number' => $number, 'value' => $value, 'ref' => $reference,
-    ]);
+    return ['type' => $type, 'number' => $number, 'value' => $value, 'ref' => $reference];
+}
+
+function oneclickdz_internet_send(string $type, string $number, int $value, string $reference): array
+{
+    return oneclickdz_api_request('POST', '/internet/send',
+        oneclickdz_internet_send_payload($type, $number, $value, $reference));
 }
 
 function oneclickdz_internet_check_by_id(string $id): array
