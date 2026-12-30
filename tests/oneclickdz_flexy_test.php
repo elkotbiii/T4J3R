@@ -19,6 +19,8 @@ $check(oneclickdz_normalize_mobile('07 79-145-485') === '0779145485', 'mobile nu
 $check(oneclickdz_dzd_to_usd_cents(250) === 100, '250 DZD equals $1.00');
 $check(oneclickdz_dzd_to_usd_cents(1000) === 400, '1000 DZD equals $4.00');
 $check(oneclickdz_dzd_to_usd_cents(578) === 232, 'fractional cent conversion rounds up safely');
+$check(oneclickdz_parse_dzd_centimes('577.50') === 57750, 'parse half-dinar amount without floating point');
+$check(oneclickdz_dzd_centimes_to_usd_cents(57750) === 231, '577.50 DZD equals $2.31 exactly');
 $check(oneclickdz_apply_markup_cents(231, 'none', 0) === 231, 'default markup is zero');
 $check(oneclickdz_apply_markup_cents(231, 'fixed', 10) === 241, 'fixed ten-cent markup');
 $check(oneclickdz_apply_markup_cents(231, 'percent', 300) === 238, 'three percent markup rounds up');
