@@ -693,7 +693,9 @@ if ($message !== null && $from_id) {
 if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
     $action = explode('|', (string) $data, 2)[1] ?? 'home';
     $callbackId = (string) ($update->callback_query->id ?? '');
-    bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+    if (!in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+    }
     if ($action === 'home') {
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'home'];
         SETJSON($rshq);
@@ -732,7 +734,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $messageText = match ($action) {
             'internet' => "🌐 <b>شحن الإنترنت</b>\\n\\nاختر نوع الخدمة:",
             'gifts' => "🎁 <b>بطاقات الهدايا</b>\\n\\nكتالوج البطاقات سيظهر بعد تفعيل اتصال OneClickDZ بمفتاح Sandbox.",
-            'bills' => "⏰ خدمة دفع الفواتير غير متاحة حاليًا.\\nالخدمة تعمل وفق أوقات محددة. يرجى المحاولة لاحقًا.",
+            'bills' => oneclickdz_api_key() === ''
+                ? "🧾 خدمة دفع الفواتير قيد التجهيز حاليًا، وسيتم تفعيلها بعد ربط مفتاح OneClickDZ Sandbox."
+                : "🧾 جارٍ التحقق من توفر خدمة دفع الفواتير لدى المزوّد. أعد المحاولة بعد لحظات.",
         };
         $rows = $action === 'internet'
             ? [
@@ -749,13 +753,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         exit;
     }
     if (in_array($action, ['internet_adsl', 'internet_4g'], true)) {
-        $rshq['mode'][(int) $from_id] = 'oneclickdz_internet_number';
-        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => $action === 'internet_adsl' ? 'internet_adsl_number' : 'internet_4g_number'];
-        SETJSON($rshq);
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "أدخل رقم أو معرّف حساب الإنترنت للتحقق منه لدى المزوّد.",
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+            'text' => "🌐 خدمة شحن الإنترنت قيد التجهيز، وسيتم تفعيل التحقق والشحن بعد ربط مفتاح OneClickDZ Sandbox.",
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '⬅️ رجوع', 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
         ]);
         exit;
     }
