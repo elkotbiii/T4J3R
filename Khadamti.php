@@ -5,6 +5,7 @@ require_once __DIR__ . "/webhook_security.php";
 require_once __DIR__ . "/languages.php";
 require_once __DIR__ . "/cr7_auth.php";
 require_once __DIR__ . "/oneclickdz_flexy.php";
+require_once __DIR__ . "/oneclickdz_gifts.php";
 
 // Railway healthcheck / quick reachability probe
 if (isset($_GET['ping'])) {
@@ -266,6 +267,7 @@ if ($db->connect_error) {
 $db->set_charset("utf8mb4");
 
 oneclickdz_orders_bootstrap($db);
+oneclickdz_gift_bootstrap($db);
 
 $db->begin_transaction();
 
