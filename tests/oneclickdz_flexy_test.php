@@ -70,6 +70,15 @@ $check(oneclickdz_bill_account_is_valid('SEOR', ['contrat' => '284 932', 'factur
 $check(!oneclickdz_bill_account_is_valid('SEOR', ['contrat' => '284 932', 'facture' => '123']), 'invalid SEOR invoice rejected');
 $check(oneclickdz_bill_account_is_valid('SEACO', ['client' => '1000001', 'facture' => '9000000000001']), 'valid SEACO identifiers accepted');
 $check(!oneclickdz_bill_account_is_valid('SEACO', ['client' => '10001', 'facture' => '9000000000001']), 'invalid SEACO client code rejected');
+$invalidPayRejected = false;
+try { oneclickdz_bill_pay('bad', 'BILL-001', 'CR7PAY-20261230120000-0123456789abcdef'); }
+catch (InvalidArgumentException $e) { $invalidPayRejected = true; }
+$check($invalidPayRejected, 'bill payment rejects invalid transaction id before any API call');
+$invalidBillRejected = false;
+try { oneclickdz_bill_pay('68cdf0a2b7c1e4d5f6a7b8c9', '', 'CR7PAY-20261230120000-0123456789abcdef'); }
+catch (InvalidArgumentException $e) { $invalidBillRejected = true; }
+$check($invalidBillRejected, 'bill payment rejects empty bill id before any API call');
+$check(oneclickdz_bill_payment_receipt('bad')['ok'] === false, 'receipt download rejects invalid transaction id');
 $refOne = oneclickdz_new_reference();
 $refTwo = oneclickdz_new_reference();
 $check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[a-f0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
