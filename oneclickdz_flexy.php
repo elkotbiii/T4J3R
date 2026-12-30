@@ -192,6 +192,53 @@ function oneclickdz_bill_partner_fields(string $partner): array
     };
 }
 
+/** QR capability is deliberately limited to the providers shown with QR in the supplied app flow. */
+function oneclickdz_bill_qr_supported(string $partner): bool
+{
+    return in_array($partner, ['SONELGAZ', 'SEAAL', 'ADE'], true);
+}
+
+/** Customer-facing manual form schema; API account keys remain provider-documented. */
+function oneclickdz_bill_input_schema(string $partner): array
+{
+    return match ($partner) {
+        'SONELGAZ' => [
+            ['key' => 'invoice_number', 'label' => 'رقم الفاتورة', 'type' => 'text'],
+            ['key' => 'amount_without_stamp', 'label' => 'المبلغ بدون طابع', 'type' => 'money'],
+            ['key' => 'ebb_key', 'label' => 'مفتاح EBB', 'type' => 'text'],
+        ],
+        'SEAAL' => [
+            ['key' => 'code_client', 'label' => 'رمز الزبون', 'type' => 'text'],
+            ['key' => 'code_contrat', 'label' => 'رمز العقد', 'type' => 'text'],
+        ],
+        'ADE' => [
+            ['key' => 'electronic_payment_key', 'label' => 'رمز الدفع الإلكتروني EPK', 'type' => 'epk'],
+        ],
+        'SEOR' => [
+            ['key' => 'contrat', 'label' => 'رقم العقد', 'type' => 'text'],
+            ['key' => 'facture', 'label' => 'رقم الفاتورة', 'type' => 'text'],
+        ],
+        'SEACO' => [
+            ['key' => 'client', 'label' => 'رمز الزبون', 'type' => 'text'],
+            ['key' => 'facture', 'label' => 'رقم الفاتورة', 'type' => 'text'],
+        ],
+        'AADL' => [
+            ['key' => 'codeloc', 'label' => 'رمز المستأجر / السكن', 'type' => 'text'],
+        ],
+        'Algérie Télécom' => [
+            ['key' => 'phone_number', 'label' => 'رقم الهاتف الثابت', 'type' => 'phone'],
+        ],
+        default => throw new InvalidArgumentException('شركة الفاتورة غير مدعومة.'),
+    };
+}
+
+/** Normalize the five ADE EPK groups without changing their alphanumeric content. */
+function oneclickdz_ade_epk_normalize(string $epk): ?string
+{
+    $normalized = strtoupper((string) preg_replace('/[\\s-]+/u', '', trim($epk)));
+    return preg_match('/^[A-Z0-9]{25}$/', $normalized) ? $normalized : null;
+}
+
 function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
 {
     $fields = oneclickdz_bill_partner_fields($partner);
@@ -199,6 +246,7 @@ function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
         if (!isset($account[$field]) || !is_scalar($account[$field]) || trim((string) $account[$field]) === '') return false;
     }
     if ($partner === 'Algérie Télécom' && !preg_match('/^0[234][0-9]{7}$/', (string) $account['phone_number'])) return false;
+    if ($partner === 'ADE' && oneclickdz_ade_epk_normalize((string) $account['electronic_payment_key']) === null) return false;
     if ($partner === 'SONELGAZ') {
         $amount = (string) $account['amount_without_stamp'];
         if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $amount) || preg_replace('/[.0]/', '', $amount) === '') return false;
