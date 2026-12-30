@@ -947,6 +947,20 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_quote_expired'), 'show_alert' => true]);
             exit;
         }
+        try {
+            oneclickdz_bill_quote_record(
+                $db,
+                (int) $from_id,
+                (string) ($flow['partner'] ?? ''),
+                (string) ($flow['transaction_id'] ?? ''),
+                (string) ($flow['discovery_ref'] ?? ''),
+                $flow['quote']
+            );
+        } catch (Throwable $e) {
+            error_log('OneClickDZ bill quote persistence failed: ' . substr($e->getMessage(), 0, 160));
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حفظ تأكيد السعر. لم يتم خصم أي مبلغ.', 'show_alert' => true]);
+            exit;
+        }
         $flow['step'] = 'bill_confirmed';
         $flow['confirmed_at'] = time();
         $rshq['oneclickdz_flow'][$from_id] = $flow;
