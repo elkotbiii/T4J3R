@@ -294,6 +294,14 @@ function oneclickdz_order_find(mysqli $db, int $userId, string $reference): ?arr
     return $row;
 }
 
+function oneclickdz_format_dzd_centimes(int $centimes): string
+{
+    $sign = $centimes < 0 ? '-' : '';
+    $absolute = abs($centimes);
+    return $sign . number_format(intdiv($absolute, 100), 0, '.', ',')
+        . '.' . str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT) . ' دج';
+}
+
 function oneclickdz_order_history(mysqli $db, int $userId, string $service, int $limit = 10): array
 {
     if ($userId <= 0 || !in_array($service, ['mobile', 'internet', 'gift', 'bill'], true)) {
