@@ -1396,18 +1396,17 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $flow['step'] = 'gift_confirm';
         $rshq['oneclickdz_flow'][$from_id] = $flow;
         SETJSON($rshq);
-        $productTitle = (string) ($flow['selected_product']['title'] ?? '');
-        $typeName = (string) ($type['name'] ?? '');
+        $productTitle = htmlspecialchars((string) ($flow['selected_product']['title'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $typeName = htmlspecialchars((string) ($type['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $total = $unitPrice * (int) $quantity;
+        $preview = __('flexy_gift_preview', [
+            'product' => $productTitle, 'type' => $typeName, 'quantity' => (int) $quantity,
+            'price' => wallet_format_usd($total), 'balance' => wallet_format_usd(wallet_balance($db, (int) $from_id)),
+        ]);
         bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "🎁 <b>" . htmlspecialchars($productTitle, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
-                . "الخيار: <b>" . htmlspecialchars($typeName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
-                . "الكمية: <b>" . (int) $quantity . "</b>\n"
-                . "السعر النهائي: <b>" . wallet_format_usd($total) . "</b>\n"
-                . "رصيدك الحالي: <b>" . wallet_format_usd(wallet_balance($db, (int) $from_id)) . "</b>\n\n"
-                . "هل تريد تأكيد الطلب؟",
+            'text' => $preview,
             'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '✅ تأكيد الشراء', 'callback_data' => 'flexy|gift_confirm']],
+                [['text' => __('flexy_gift_confirm_button'), 'callback_data' => 'flexy|gift_confirm']],
                 [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']],
             ]])]);
         exit;
@@ -1447,12 +1446,15 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             SETJSON($rshq);
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_gift_price_changed'), 'show_alert' => true]);
             bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
-                'text' => "🎁 <b>" . htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
-                    . "الخيار: <b>" . htmlspecialchars((string) ($currentType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
-                    . "الكمية: <b>{$quantity}</b>\n"
-                    . "السعر الجديد: <b>" . wallet_format_usd($currentUnitPrice * $quantity) . "</b>\n\n" . __('flexy_gift_confirm_again'),
+            $newPricePreview = __('flexy_gift_new_price_preview', [
+                'product' => htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                'type' => htmlspecialchars((string) ($currentType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+                'quantity' => $quantity, 'price' => wallet_format_usd($currentUnitPrice * $quantity),
+            ]);
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => $newPricePreview,
                 'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
-                    [['text' => '✅ تأكيد السعر الجديد', 'callback_data' => 'flexy|gift_confirm']],
+                    [['text' => __('flexy_gift_confirm_new_price'), 'callback_data' => 'flexy|gift_confirm']],
                     [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|gifts', 'style' => 'danger']],
                 ]])]);
             exit;
@@ -1508,7 +1510,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
                 if ($value === '' || $serial === '' || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
                 $sent = bot('sendMessage', ['chat_id' => $chat_id,
-                    'text' => "🎁 <b>" . htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n🔐 <code>" . htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
+                    'text' => __('flexy_gift_code_message', ['product' => htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 'code' => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')]),
                     'parse_mode' => 'HTML']);
                 if (is_object($sent) && !empty($sent->ok)) oneclickdz_gift_card_mark_delivered($db, (int) $from_id, $reference, $serial);
             }
@@ -1555,7 +1557,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $serial = is_array($card) ? (string) ($card['serial'] ?? '') : '';
                 if ($value === '' || $serial === '' || oneclickdz_gift_card_was_delivered($db, (int) $from_id, $reference, $serial)) continue;
                 $sent = bot('sendMessage', ['chat_id' => $chat_id,
-                    'text' => "🎁 <b>" . htmlspecialchars((string) $giftOrder['product_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n🔐 <code>" . htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
+                    'text' => __('flexy_gift_code_message', ['product' => htmlspecialchars((string) $giftOrder['product_title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 'code' => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')]),
                     'parse_mode' => 'HTML']);
                 if (is_object($sent) && !empty($sent->ok)) oneclickdz_gift_card_mark_delivered($db, (int) $from_id, $reference, $serial);
             }
