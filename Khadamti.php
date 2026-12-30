@@ -873,7 +873,7 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
     $statusResult = $statusPath !== '' ? oneclickdz_api_request('GET', $statusPath) : ['ok' => false];
     if (!empty($statusResult['ok'])) {
         $supplierStatus = strtoupper((string) ($statusResult['data']['status'] ?? ''));
-        $allowedStatuses = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'UNKNOWN'];
+        $allowedStatuses = ['PENDING', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN'];
         if (in_array($supplierStatus, $allowedStatuses, true)) {
             oneclickdz_order_update_status($db, (int) $from_id, $reference, $supplierStatus, $providerId !== '' ? $providerId : null);
             $trackedOrder['status'] = $supplierStatus;
