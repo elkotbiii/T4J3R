@@ -101,10 +101,18 @@ if (!defined('BYBIT_PAY_INSTRUCTIONS')) define('BYBIT_PAY_INSTRUCTIONS', cfg_env
 if (!defined('USDT_TRC20_ADDRESS')) define('USDT_TRC20_ADDRESS', cfg_env(['USDT_TRC20_ADDRESS'], ''));
 if (!defined('USDT_TRC20_INSTRUCTIONS')) define('USDT_TRC20_INSTRUCTIONS', cfg_env(['USDT_TRC20_INSTRUCTIONS'], ''));
 
-// OneClickDZ Algerian Flexy services. Keep the supplier key private in Railway Variables.
-if (!defined('ONECLICKDZ_API_KEY')) define('ONECLICKDZ_API_KEY', cfg_env(['ONECLICKDZ_API_KEY'], ''));
+// OneClickDZ Algerian Flexy services. Keep both supplier keys private in Railway Variables.
+if (!defined('ONECLICKDZ_EXPECT_ENV')) {
+    define('ONECLICKDZ_EXPECT_ENV', cfg_env(['ONECLICKDZ_EXPECT_ENV'], 'SANDBOX'));
+}
+if (!defined('ONECLICKDZ_API_KEY')) {
+    $oneClickExpectedEnv = strtoupper(trim((string) ONECLICKDZ_EXPECT_ENV));
+    $oneClickSelectedKey = $oneClickExpectedEnv === 'PRODUCTION'
+        ? cfg_env(['ONECLICKDZ_PRODUCTION_API_KEY', 'ONECLICKDZ_API_KEY'], '')
+        : cfg_env(['ONECLICKDZ_SANDBOX_API_KEY', 'ONECLICKDZ_API_KEY'], '');
+    define('ONECLICKDZ_API_KEY', $oneClickSelectedKey);
+}
 if (!defined('ONECLICKDZ_ORDERS_ENABLED')) define('ONECLICKDZ_ORDERS_ENABLED', cfg_env(['ONECLICKDZ_ORDERS_ENABLED'], '0'));
-if (!defined('ONECLICKDZ_EXPECT_ENV')) define('ONECLICKDZ_EXPECT_ENV', cfg_env(['ONECLICKDZ_EXPECT_ENV'], 'SANDBOX'));
 if (!defined('ONECLICKDZ_BILL_MARGIN_DZD')) define('ONECLICKDZ_BILL_MARGIN_DZD', cfg_env(['ONECLICKDZ_BILL_MARGIN_DZD'], '50'));
 
 // Canboso Telegram Buyer API. Keep the buyer key in Railway Variables only.
