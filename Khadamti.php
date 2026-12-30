@@ -1460,7 +1460,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                     (string) $selectedType['id'], (string) ($product['title'] ?? 'Gift card'),
                     (string) ($selectedType['name'] ?? ''), $supplierUnitDzdCentimes, $unitPrice, $quantity);
             } catch (Throwable $e) {
-                error_log('OneClickDZ gift simulation reservation failed: ' . get_class($e) . ': ' . substr($e->getMessage(), 0, 180));
+                error_log('OneClickDZ gift simulation reservation failed: ' . get_class($e) . ': ' . substr($e->getMessage(), 0, 180) . ' [uid=' . (int) $from_id . ', qty=' . $quantity . ', usd_cents=' . $unitPrice . ', supplier_dzd_cents=' . (int) ($supplierUnitDzdCentimes ?? 0) . ', product_id_len=' . strlen((string) ($product['id'] ?? '')) . ', product_id_valid=' . (int) (bool) preg_match('/^[a-zA-Z0-9_-]{1,100}$/', (string) ($product['id'] ?? '')) . ', type_id_len=' . strlen((string) ($selectedType['id'] ?? '')) . ', type_id_valid=' . (int) (bool) preg_match('/^[a-zA-Z0-9_-]{1,100}$/', (string) ($selectedType['id'] ?? '')) . ']');
                 bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
                     'text' => __('flexy_gift_wallet_failed')]);
                 exit;
