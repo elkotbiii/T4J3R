@@ -702,6 +702,51 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
     if (!in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
         bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
     }
+    $historyServices = [
+        'history_mobile' => 'mobile',
+        'history_internet' => 'internet',
+        'history_bill' => 'bill',
+    ];
+    if (isset($historyServices[$action])) {
+        $serviceKey = $historyServices[$action];
+        $historyRows = oneclickdz_order_history($db, (int) $from_id, $serviceKey, 10);
+        $historyText = __('flexy_history_title');
+        if (empty($historyRows)) {
+            $historyText .= "\\n\\n" . __('flexy_history_empty');
+        } else {
+            foreach ($historyRows as $historyRow) {
+                $historyText .= "\\n\\n━━━━━━━━━━━━━━\\n"
+                    . "🔖 <code>" . htmlspecialchars((string) $historyRow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n"
+                    . "📌 " . htmlspecialchars((string) ($historyRow['destination_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
+                    . "💵 " . (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0))) . "\\n"
+                    . "📊 " . htmlspecialchars((string) $historyRow['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
+                    . "🗓 " . htmlspecialchars((string) $historyRow['created_at'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            }
+        }
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $historyText, 'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+        ]);
+        exit;
+    }
+    $trackServices = [
+        'track_mobile' => 'mobile',
+        'track_internet' => 'internet',
+        'bill_inquiry' => 'bill',
+    ];
+    if (isset($trackServices[$action])) {
+        $serviceKey = $trackServices[$action];
+        $rshq['mode'][(int) $from_id] = 'oneclickdz_track_' . $serviceKey;
+        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'track_reference', 'service' => $serviceKey];
+        SETJSON($rshq);
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => __('flexy_track_prompt'),
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+        ]);
+        exit;
+    }
     if ($action === 'home') {
         $rshq['mode'][(int) $from_id] = null;
         $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'home'];
@@ -730,6 +775,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
+                [['text' => __('flexy_track_mobile'), 'callback_data' => 'flexy|track_mobile']],
+                [['text' => __('flexy_history_mobile'), 'callback_data' => 'flexy|history_mobile']],
             ]]),
         ]);
         exit;
@@ -761,13 +808,23 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             'gifts' => __('flexy_gifts_pending'),
             'bills' => $billStatusText,
         };
-        $rows = $action === 'internet'
-            ? [
+        if ($action === 'internet') {
+            $rows = [
                 [['text' => __('flexy_internet_adsl'), 'callback_data' => 'flexy|internet_adsl']],
                 [['text' => __('flexy_internet_4g'), 'callback_data' => 'flexy|internet_4g']],
+                [['text' => __('flexy_track_internet'), 'callback_data' => 'flexy|track_internet']],
+                [['text' => __('flexy_history_internet'), 'callback_data' => 'flexy|history_internet']],
                 [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
-            ]
-            : [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]];
+            ];
+        } elseif ($action === 'bills') {
+            $rows = [
+                [['text' => __('flexy_bill_inquiry'), 'callback_data' => 'flexy|bill_inquiry']],
+                [['text' => __('flexy_history_bill'), 'callback_data' => 'flexy|history_bill']],
+                [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
+            ];
+        } else {
+            $rows = [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]];
+        }
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $messageText, 'parse_mode' => 'HTML',
@@ -788,6 +845,48 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         exit;
     }
 }
+if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$from_id] ?? ''), 'oneclickdz_track_')) {
+    $serviceKey = substr((string) $rshq['mode'][$from_id], strlen('oneclickdz_track_'));
+    $reference = strtoupper(trim((string) $text));
+    if (!preg_match('/^[A-Z0-9-]{8,80}$/', $reference)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_track_not_found')]);
+        exit;
+    }
+    $trackedOrder = oneclickdz_order_find($db, (int) $from_id, $reference);
+    $rshq['mode'][$from_id] = null;
+    SETJSON($rshq);
+    if (!$trackedOrder) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_track_not_found')]);
+        exit;
+    }
+    if (oneclickdz_api_key() === '') {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_track_pending')]);
+        exit;
+    }
+    $providerId = (string) ($trackedOrder['provider_order_id'] ?? '');
+    $statusPath = match ($serviceKey) {
+        'mobile' => '/mobile/check-ref/' . rawurlencode($reference),
+        'internet' => '/internet/check-ref/' . rawurlencode($reference),
+        'bill' => $providerId !== '' ? '/bills/transactions/' . rawurlencode($providerId) : '',
+        default => '',
+    };
+    $statusResult = $statusPath !== '' ? oneclickdz_api_request('GET', $statusPath) : ['ok' => false];
+    if (!empty($statusResult['ok'])) {
+        $supplierStatus = strtoupper((string) ($statusResult['data']['status'] ?? ''));
+        $allowedStatuses = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED', 'REFUNDED', 'UNKNOWN'];
+        if (in_array($supplierStatus, $allowedStatuses, true)) {
+            oneclickdz_order_update_status($db, (int) $from_id, $reference, $supplierStatus, $providerId !== '' ? $providerId : null);
+            $trackedOrder['status'] = $supplierStatus;
+        }
+    }
+    bot('sendMessage', [
+        'chat_id' => $chat_id,
+        'text' => "🔎 <b>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n📊 " . htmlspecialchars((string) $trackedOrder['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        'parse_mode' => 'HTML',
+    ]);
+    exit;
+}
+
 if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_mobile_phone') {
     $phone = oneclickdz_normalize_mobile((string) $text);
     if ($phone === null) {
