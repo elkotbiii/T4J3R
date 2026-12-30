@@ -498,7 +498,7 @@ function oneclickdz_bill_payment_begin(mysqli $db, int $userId, string $transact
     }
     $db->begin_transaction();
     try {
-        $stmt = $db->prepare("SELECT status, payment_ref, wallet_usd_cents FROM oneclickdz_bill_quotes
+        $stmt = $db->prepare("SELECT status, payment_ref, wallet_usd_cents, total_dzd_centimes, partner FROM oneclickdz_bill_quotes
             WHERE user_id=? AND transaction_id=? AND bill_id=? LIMIT 1 FOR UPDATE");
         if (!$stmt) throw new RuntimeException('تعذر قراءة عرض سعر الفاتورة.');
         $stmt->bind_param('iss', $userId, $transactionId, $billId);
@@ -525,6 +525,19 @@ function oneclickdz_bill_payment_begin(mysqli $db, int $userId, string $transact
             throw new RuntimeException('تعذر تثبيت حجز مبلغ الفاتورة.');
         }
         $update->close();
+        $service = 'bill';
+        $orderStatus = 'PENDING';
+        $dzdAmount = (int) $row['total_dzd_centimes'];
+        $partner = (string) $row['partner'];
+        $destination = $partner;
+        $order = $db->prepare("INSERT INTO oneclickdz_orders
+            (user_id, service, reference, provider_order_id, status, amount_dzd_centimes, amount_usd_cents, destination_label)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        if (!$order) throw new RuntimeException('تعذر إنشاء سجل عملية الفاتورة.');
+        $providerId = $transactionId;
+        $order->bind_param('isssssis', $userId, $service, $paymentRef, $providerId, $orderStatus, $dzdAmount, $amount, $destination);
+        if (!$order->execute()) { $order->close(); throw new RuntimeException('تعذر حفظ سجل عملية الفاتورة.'); }
+        $order->close();
         $db->commit();
         return ['started' => true, 'status' => 'PAYMENT_SUBMITTING', 'payment_ref' => $paymentRef,
             'wallet_balance_cents' => (int) $debit['balance_cents'], 'amount_cents' => $amount];
@@ -543,7 +556,7 @@ function oneclickdz_bill_payment_settle(mysqli $db, int $userId, string $transac
     }
     $db->begin_transaction();
     try {
-        $stmt = $db->prepare("SELECT status, wallet_usd_cents FROM oneclickdz_bill_quotes
+        $stmt = $db->prepare("SELECT status, wallet_usd_cents, payment_ref FROM oneclickdz_bill_quotes
             WHERE user_id=? AND transaction_id=? AND bill_id=? LIMIT 1 FOR UPDATE");
         if (!$stmt) throw new RuntimeException('تعذر قراءة حالة دفع الفاتورة.');
         $stmt->bind_param('iss', $userId, $transactionId, $billId);
@@ -576,6 +589,15 @@ function oneclickdz_bill_payment_settle(mysqli $db, int $userId, string $transac
         $update->bind_param('siiss', $newStatus, $settledFlag, $userId, $transactionId, $billId);
         if (!$update->execute()) { $update->close(); throw new RuntimeException('تعذر تحديث حالة دفع الفاتورة.'); }
         $update->close();
+        $paymentRef = (string) ($row['payment_ref'] ?? '');
+        if ($paymentRef !== '') {
+            $orderStatus = $newStatus === 'SUCCESS' ? 'SUCCESS' : ($newStatus === 'REFUNDED' ? 'REFUNDED' : ($newStatus === 'UNKNOWN' ? 'UNKNOWN' : 'PROCESSING'));
+            $orderUpdate = $db->prepare("UPDATE oneclickdz_orders SET status=? WHERE user_id=? AND reference=? AND service='bill'");
+            if (!$orderUpdate) throw new RuntimeException('تعذر تحديث سجل عملية الفاتورة.');
+            $orderUpdate->bind_param('sis', $orderStatus, $userId, $paymentRef);
+            if (!$orderUpdate->execute()) { $orderUpdate->close(); throw new RuntimeException('تعذر تحديث سجل عملية الفاتورة.'); }
+            $orderUpdate->close();
+        }
         $db->commit();
         return ['status' => $newStatus, 'duplicate' => false];
     } catch (Throwable $e) {
