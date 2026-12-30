@@ -45,13 +45,14 @@ if (!function_exists('oneclickdz_gift_order_begin')) {
 function oneclickdz_gift_order_begin(mysqli $db, int $userId, string $reference, string $productId, string $typeId,
     string $productTitle, string $typeName, int $supplierUnitDzdCentimes, int $unitPriceUsdCents, int $quantity): array
 {
-    if ($userId <= 0 || !preg_match('/^CR7GIFT-[A-Z0-9-]{8,80}$/', $reference)
-        || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $productId)
-        || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $typeId)
-        || $quantity < 1 || $quantity > 10 || $supplierUnitDzdCentimes <= 0 || $unitPriceUsdCents <= 0
-        || $unitPriceUsdCents > intdiv(PHP_INT_MAX, $quantity)) {
-        throw new InvalidArgumentException('بيانات طلب بطاقة الهدية غير صالحة.');
-    }
+    if ($userId <= 0) throw new InvalidArgumentException('gift_invalid_user_id');
+    if (preg_match('/^CR7GIFT-[A-Z0-9-]{8,80}$/', $reference) !== 1) throw new InvalidArgumentException('gift_invalid_reference');
+    if (preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $productId) !== 1) throw new InvalidArgumentException('gift_invalid_product_id');
+    if (preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $typeId) !== 1) throw new InvalidArgumentException('gift_invalid_type_id');
+    if ($quantity < 1 || $quantity > 10) throw new InvalidArgumentException('gift_invalid_quantity');
+    if ($supplierUnitDzdCentimes <= 0) throw new InvalidArgumentException('gift_invalid_supplier_amount');
+    if ($unitPriceUsdCents <= 0) throw new InvalidArgumentException('gift_invalid_customer_price');
+    if ($unitPriceUsdCents > intdiv(PHP_INT_MAX, $quantity)) throw new InvalidArgumentException('gift_customer_total_overflow');
     $totalUsdCents = $unitPriceUsdCents * $quantity;
     if ($supplierUnitDzdCentimes > intdiv(PHP_INT_MAX, $quantity)) throw new InvalidArgumentException('قيمة الطلب أكبر من الحد المسموح.');
     $amountDzdCentimes = $supplierUnitDzdCentimes * $quantity;
