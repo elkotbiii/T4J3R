@@ -221,6 +221,20 @@ function oneclickdz_bill_send_receipt(mysqli $db, int $userId, int $chatId, stri
     }
 }
 
+function oneclickdz_bill_apply_provider_state(mysqli $db, int $userId, int $chatId, string $transactionId, string $billId, string $providerState): array
+{
+    $providerState = strtoupper($providerState);
+    if ($providerState === 'READY') $providerState = 'FAILED';
+    elseif ($providerState === 'PENDING') $providerState = 'UNKNOWN';
+    $settled = oneclickdz_bill_payment_settle($db, $userId, $transactionId, $billId, $providerState);
+    $status = strtoupper((string) ($settled['status'] ?? 'UNKNOWN'));
+    $receiptSent = false;
+    if ($status === 'SUCCESS') {
+        $receiptSent = oneclickdz_bill_send_receipt($db, $userId, $chatId, $transactionId, $billId);
+    }
+    return ['status' => $status, 'receipt_sent' => $receiptSent];
+}
+
 $bot_info = bot("getme");
 $usrbot = $bot_info->result->username ?? "UnknownBot";
 $bot_id = $bot_info->result->id ?? 123456789;
@@ -972,39 +986,182 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         ]);
         exit;
     }
+    if (str_starts_with($action, 'bill_payment_poll|')) {
+        $transactionId = substr($action, strlen('bill_payment_poll|'));
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        $billId = (string) ($flow['selected_bill_id'] ?? '');
+        if (!in_array(($flow['step'] ?? ''), ['bill_payment_wait', 'bill_payment_unknown', 'bill_payment_success'], true)
+            || !hash_equals((string) ($flow['transaction_id'] ?? ''), $transactionId)
+            || $billId === '') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        if (($flow['step'] ?? '') === 'bill_payment_success') {
+            $receiptSent = oneclickdz_bill_send_receipt($db, (int) $from_id, (int) $chat_id, $transactionId, $billId);
+            $messageText = __('flexy_bill_payment_success');
+            $rows = $receiptSent ? [] : [[['text' => __('flexy_bill_receipt_button'), 'callback_data' => 'flexy|bill_receipt|' . $transactionId]]];
+            $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $messageText,
+                'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+            exit;
+        }
+        $statusResult = oneclickdz_bill_transaction($transactionId);
+        if (empty($statusResult['ok'])) {
+            bot('EditMessageText', [
+                'chat_id' => $chat_id, 'message_id' => $message_id,
+                'text' => __('flexy_bill_payment_unknown'),
+                'reply_markup' => json_encode(['inline_keyboard' => [
+                    [['text' => __('flexy_bill_payment_refresh'), 'callback_data' => 'flexy|bill_payment_poll|' . $transactionId]],
+                    [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
+                ]]),
+            ]);
+            exit;
+        }
+        $providerState = strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'));
+        if (in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) {
+            for ($attempt = 0; $attempt < 2; $attempt++) {
+                usleep(1500000);
+                $statusResult = oneclickdz_bill_transaction($transactionId);
+                if (empty($statusResult['ok'])) break;
+                $providerState = strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'));
+                if (!in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) break;
+            }
+        }
+        try {
+            $paymentResult = oneclickdz_bill_apply_provider_state($db, (int) $from_id, (int) $chat_id, $transactionId, $billId, $providerState);
+        } catch (Throwable $e) {
+            error_log('OneClickDZ bill settlement failed: ' . get_class($e));
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => __('flexy_bill_payment_unknown')]);
+            exit;
+        }
+        if ($paymentResult['status'] === 'SUCCESS') {
+            $flow['step'] = 'bill_payment_success';
+            $messageText = __('flexy_bill_payment_success');
+            $rows = $paymentResult['receipt_sent'] ? [] : [[['text' => __('flexy_bill_receipt_button'), 'callback_data' => 'flexy|bill_receipt|' . $transactionId]]];
+        } elseif ($paymentResult['status'] === 'REFUNDED') {
+            $flow['step'] = 'bill_payment_refunded';
+            $messageText = __('flexy_bill_payment_refunded');
+            $rows = [];
+        } else {
+            $flow['step'] = 'bill_payment_unknown';
+            $messageText = $providerState === 'PROCESSING' ? __('flexy_bill_payment_processing') : __('flexy_bill_payment_unknown');
+            $rows = [[['text' => __('flexy_bill_payment_refresh'), 'callback_data' => 'flexy|bill_payment_poll|' . $transactionId]]];
+        }
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $messageText,
+            'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (str_starts_with($action, 'bill_receipt|')) {
+        $transactionId = substr($action, strlen('bill_receipt|'));
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        $billId = (string) ($flow['selected_bill_id'] ?? '');
+        if (!hash_equals((string) ($flow['transaction_id'] ?? ''), $transactionId) || $billId === '') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_session_expired'), 'show_alert' => true]);
+            exit;
+        }
+        if (!oneclickdz_bill_send_receipt($db, (int) $from_id, (int) $chat_id, $transactionId, $billId)) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_payment_receipt_missing'), 'show_alert' => true]);
+            exit;
+        }
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_payment_success')]);
+        exit;
+    }
     if ($action === 'bill_confirm') {
         $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
         if (($flow['step'] ?? '') !== 'bill_quote' || !is_array($flow['quote'] ?? null)) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_quote_expired'), 'show_alert' => true]);
             exit;
         }
-        try {
-            oneclickdz_bill_quote_record(
-                $db,
-                (int) $from_id,
-                (string) ($flow['partner'] ?? ''),
-                (string) ($flow['transaction_id'] ?? ''),
-                (string) ($flow['discovery_ref'] ?? ''),
-                $flow['quote']
-            );
-        } catch (Throwable $e) {
-            error_log('OneClickDZ bill quote persistence failed: ' . substr($e->getMessage(), 0, 160));
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حفظ تأكيد السعر. لم يتم خصم أي مبلغ.', 'show_alert' => true]);
+        if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_payment_disabled'), 'show_alert' => true]);
             exit;
         }
-        $flow['step'] = 'bill_confirmed';
-        $flow['confirmed_at'] = time();
+        if (oneclickdz_api_environment() !== 'SANDBOX') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_payment_environment'), 'show_alert' => true]);
+            exit;
+        }
+        try {
+            oneclickdz_bill_quote_record(
+                $db, (int) $from_id, (string) ($flow['partner'] ?? ''),
+                (string) ($flow['transaction_id'] ?? ''), (string) ($flow['discovery_ref'] ?? ''),
+                $flow['quote']
+            );
+            $billId = (string) ($flow['quote']['bill_id'] ?? '');
+            $begin = oneclickdz_bill_payment_begin($db, (int) $from_id, (string) $flow['transaction_id'], $billId);
+        } catch (DomainException $e) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_payment_balance_low'), 'show_alert' => true]);
+            exit;
+        } catch (Throwable $e) {
+            error_log('OneClickDZ bill payment reservation failed: ' . get_class($e));
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر بدء الدفع بأمان. لم يتم إرسال طلب إلى المزوّد.', 'show_alert' => true]);
+            exit;
+        }
+        $flow['selected_bill_id'] = $billId;
+        $flow['payment_ref'] = (string) ($begin['payment_ref'] ?? '');
+        $flow['step'] = 'bill_payment_wait';
         $rshq['oneclickdz_flow'][$from_id] = $flow;
         SETJSON($rshq);
-        bot('EditMessageText', [
-            'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => __('flexy_bill_confirmed_title') . "\n\n"
-                . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes((int) $flow['quote']['total_centimes']) . "</b>\n"
-                . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_usd((int) $flow['quote']['wallet_usd_cents']) . "</b>\n\n"
-                . __('flexy_bill_confirmed_not_paid'),
-            'parse_mode' => 'HTML',
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
-        ]);
+        if (empty($begin['started'])) {
+            $existingStatus = strtoupper((string) ($begin['status'] ?? 'UNKNOWN'));
+            if ($existingStatus === 'SUCCESS') {
+                $receiptSent = oneclickdz_bill_send_receipt($db, (int) $from_id, (int) $chat_id, (string) $flow['transaction_id'], $billId);
+                $messageText = __('flexy_bill_payment_success');
+                $rows = $receiptSent ? [] : [[['text' => __('flexy_bill_receipt_button'), 'callback_data' => 'flexy|bill_receipt|' . $flow['transaction_id']]]];
+            } elseif ($existingStatus === 'REFUNDED') {
+                $messageText = __('flexy_bill_payment_refunded');
+                $rows = [];
+            } else {
+                $messageText = __('flexy_bill_payment_already_started');
+                $rows = [[['text' => __('flexy_bill_payment_refresh'), 'callback_data' => 'flexy|bill_payment_poll|' . $flow['transaction_id']]]];
+            }
+            $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
+            bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $messageText,
+                'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+            exit;
+        }
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_bill_payment_start')]);
+        $payResponse = oneclickdz_bill_pay((string) $flow['transaction_id'], $billId, (string) $begin['payment_ref']);
+        $statusResult = oneclickdz_bill_transaction((string) $flow['transaction_id']);
+        $providerState = !empty($statusResult['ok'])
+            ? strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'))
+            : (!empty($payResponse['ok']) ? strtoupper((string) ($payResponse['data']['status'] ?? 'PROCESSING')) : 'UNKNOWN');
+        for ($attempt = 0; $attempt < 2 && in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true); $attempt++) {
+            usleep(1500000);
+            $statusResult = oneclickdz_bill_transaction((string) $flow['transaction_id']);
+            if (empty($statusResult['ok'])) break;
+            $providerState = strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'));
+        }
+        if (empty($payResponse['ok']) && !empty($statusResult['ok']) && $providerState === 'READY') {
+            $providerState = 'FAILED';
+        }
+        try {
+            $paymentResult = oneclickdz_bill_apply_provider_state($db, (int) $from_id, (int) $chat_id,
+                (string) $flow['transaction_id'], $billId, $providerState);
+        } catch (Throwable $e) {
+            error_log('OneClickDZ bill payment result persistence failed: ' . get_class($e));
+            $paymentResult = ['status' => 'UNKNOWN', 'receipt_sent' => false];
+        }
+        if ($paymentResult['status'] === 'SUCCESS') {
+            $flow['step'] = 'bill_payment_success';
+            $messageText = __('flexy_bill_payment_success');
+            $rows = $paymentResult['receipt_sent'] ? [] : [[['text' => __('flexy_bill_receipt_button'), 'callback_data' => 'flexy|bill_receipt|' . $flow['transaction_id']]]];
+        } elseif ($paymentResult['status'] === 'REFUNDED') {
+            $flow['step'] = 'bill_payment_refunded';
+            $messageText = __('flexy_bill_payment_refunded');
+            $rows = [];
+        } else {
+            $flow['step'] = 'bill_payment_unknown';
+            $messageText = $providerState === 'PROCESSING' ? __('flexy_bill_payment_processing') : __('flexy_bill_payment_unknown');
+            $rows = [[['text' => __('flexy_bill_payment_refresh'), 'callback_data' => 'flexy|bill_payment_poll|' . $flow['transaction_id']]]];
+        }
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $messageText,
+            'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
         exit;
     }
     $billPartnerActions = [
