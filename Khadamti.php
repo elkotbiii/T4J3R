@@ -1315,11 +1315,170 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         exit;
     }
     if (in_array($action, ['internet_adsl', 'internet_4g'], true)) {
+        $type = $action === 'internet_adsl' ? 'ADSL' : '4G';
+        $rshq['mode'][(int) $from_id] = 'oneclickdz_internet_number';
+        $rshq['oneclickdz_flow'][(int) $from_id] = ['step' => 'internet_number', 'type' => $type];
+        SETJSON($rshq);
+        $prompt = $type === 'ADSL'
+            ? "📡 أرسل رقم خط ADSL المكوّن من 9 أرقام ويبدأ بـ 0."
+            : "📶 أرسل رقم خط IDOOM 4G بصيغة دولية: 213 متبوعًا بتسعة أرقام.";
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => __('flexy_internet_pending'),
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+            'text' => $prompt,
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|internet', 'style' => 'danger']]]]),
         ]);
+        exit;
+    }
+    if (str_starts_with($action, 'internet_product|')) {
+        $index = filter_var(substr($action, strlen('internet_product|')), FILTER_VALIDATE_INT);
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'internet_choose' || $index === false || !isset($flow['products'][$index])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة الشحن. أعد المحاولة.', 'show_alert' => true]);
+            exit;
+        }
+        $product = $flow['products'][$index];
+        try {
+            $priceDzd = oneclickdz_internet_customer_price($product['cost'] ?? null);
+            $priceUsd = oneclickdz_dzd_centimes_to_usd_cents($priceDzd * 100);
+        } catch (Throwable $e) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حساب سعر البطاقة.', 'show_alert' => true]);
+            exit;
+        }
+        $flow['step'] = 'internet_quote';
+        $flow['selected_product'] = (int) $index;
+        $flow['price_dzd'] = $priceDzd;
+        $flow['price_usd_cents'] = $priceUsd;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $label = ($flow['type'] ?? '') === '4G' ? 'IDOOM 4G LTE' : 'ADSL';
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "📦 <b>تأكيد بطاقة الإنترنت</b>\n━━━━━━━━━━━━━━\n🌐 الخدمة: <b>{$label}</b>\n📱 الرقم: <code>" . htmlspecialchars((string) $flow['number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💳 قيمة البطاقة: <b>" . number_format((int) $product['value']) . " دج</b>\n💰 السعر النهائي: <b>" . oneclickdz_format_dzd_centimes($priceDzd * 100) . "</b>\n👛 الخصم من المحفظة: <b>" . wallet_format_usd($priceUsd) . "</b>\n\nهل تريد تأكيد الشحن؟",
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => '✅ تأكيد الشحن', 'callback_data' => 'flexy|internet_confirm']],
+                [['text' => '⬅️ اختيار باقة أخرى', 'callback_data' => 'flexy|internet']],
+                [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|home', 'style' => 'danger']],
+            ]]),
+        ]);
+        exit;
+    }
+    if ($action === 'internet_confirm') {
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'internet_quote' || !isset($flow['selected_product'], $flow['price_dzd'], $flow['price_usd_cents'])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت صلاحية عرض السعر. أعد اختيار الباقة.', 'show_alert' => true]);
+            exit;
+        }
+        if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'الشحن متوقف مؤقتًا.', 'show_alert' => true]);
+            exit;
+        }
+        if (oneclickdz_api_environment() !== 'SANDBOX') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تم إيقاف الشحن: مفتاح المزود ليس Sandbox.', 'show_alert' => true]);
+            exit;
+        }
+        $product = $flow['products'][(int) $flow['selected_product']] ?? null;
+        if (!is_array($product) || empty($product['available'])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'هذه الباقة لم تعد متاحة. حدّث قائمة الباقات.', 'show_alert' => true]);
+            exit;
+        }
+        $reference = oneclickdz_new_reference('CR7NET');
+        $amountDzdCentimes = (int) $flow['price_dzd'] * 100;
+        $amountUsdCents = (int) $flow['price_usd_cents'];
+        try {
+            $db->begin_transaction();
+            wallet_apply_in_transaction($db, (int) $from_id, $amountUsdCents, 'debit',
+                'ocdz-internet-debit:' . substr(hash('sha256', $reference), 0, 48),
+                'oneclickdz_internet', $reference, 'Internet recharge wallet reservation');
+            oneclickdz_order_record($db, (int) $from_id, 'internet', $reference, null, 'PENDING',
+                $amountDzdCentimes, $amountUsdCents, ($flow['type'] === '4G' ? 'IDOOM 4G LTE' : 'ADSL') . ' ' . (string) $flow['number']);
+            $db->commit();
+        } catch (DomainException $e) {
+            $db->rollback();
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'رصيد محفظتك غير كافٍ.', 'show_alert' => true]);
+            exit;
+        } catch (Throwable $e) {
+            $db->rollback();
+            error_log('OneClickDZ internet wallet reservation failed: ' . get_class($e));
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حجز المبلغ بأمان. لم يُرسل طلب الشحن.', 'show_alert' => true]);
+            exit;
+        }
+        $flow['step'] = 'internet_wait';
+        $flow['reference'] = $reference;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $send = oneclickdz_internet_send((string) $flow['type'], (string) $flow['number'], (int) $product['value'], $reference);
+        $providerData = !empty($send['ok']) ? ($send['data'] ?? []) : [];
+        $providerId = (string) ($providerData['topupId'] ?? '');
+        $statusResult = $providerId !== ''
+            ? oneclickdz_internet_check_by_id($providerId)
+            : oneclickdz_internet_check_by_ref($reference);
+        if (empty($statusResult['ok']) && empty($send['ok'])) {
+            oneclickdz_order_update_status($db, (int) $from_id, $reference, 'UNKNOWN');
+            $state = 'UNKNOWN';
+            $topup = [];
+        } else {
+            $topup = !empty($statusResult['ok']) ? ($statusResult['data'] ?? []) : $providerData;
+            $providerId = $providerId !== '' ? $providerId : (string) ($topup['_id'] ?? $topup['topupId'] ?? '');
+            $state = strtoupper((string) ($topup['status'] ?? 'PENDING'));
+            if (!in_array($state, ['PENDING', 'HANDLING', 'QUEUED', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) $state = 'UNKNOWN';
+            if ($providerId !== '') oneclickdz_order_update_status($db, (int) $from_id, $reference, $state, $providerId);
+            else oneclickdz_order_update_status($db, (int) $from_id, $reference, $state);
+            $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state);
+        }
+        if ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => "✅ <b>تم الشحن بنجاح</b>\n🔐 رمز بطاقة الإنترنت:\n<code>" . htmlspecialchars($topup['card_code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", 'parse_mode' => 'HTML']);
+            $resultText = 'تم الشحن بنجاح وتسليم رمز البطاقة.';
+            $rows = [];
+        } elseif ($state === 'REFUNDED') {
+            $resultText = '❌ لم تكتمل العملية. تمت إعادة المبلغ إلى محفظتك.';
+            $rows = [];
+        } else {
+            $resultText = $state === 'QUEUED'
+                ? '⏳ طلبك مقبول لدى المزود وفي قائمة الانتظار. يمكنك متابعة حالته لاحقًا.'
+                : '⏳ تم تسجيل طلبك. انتظر تأكيد المزود ولا تعاود الشراء قبل ظهور النتيجة.';
+            $rows = [[['text' => '🔄 متابعة الشحن', 'callback_data' => 'flexy|internet_poll|' . $reference]]];
+        }
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|internet', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $resultText,
+            'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (str_starts_with($action, 'internet_poll|')) {
+        $reference = substr($action, strlen('internet_poll|'));
+        $order = oneclickdz_order_find($db, (int) $from_id, $reference);
+        if (!$order || ($order['service'] ?? '') !== 'internet') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'لم يتم العثور على طلب الشحن.', 'show_alert' => true]);
+            exit;
+        }
+        $providerId = (string) ($order['provider_order_id'] ?? '');
+        $statusResult = $providerId !== ''
+            ? oneclickdz_internet_check_by_id($providerId)
+            : oneclickdz_internet_check_by_ref($reference);
+        if (empty($statusResult['ok'])) {
+            $textStatus = 'تعذر جلب الحالة الآن. حاول التحديث لاحقًا.';
+            $rows = [[['text' => '🔄 إعادة المحاولة', 'callback_data' => 'flexy|internet_poll|' . $reference]]];
+        } else {
+            $topup = $statusResult['data'] ?? [];
+            $state = strtoupper((string) ($topup['status'] ?? 'UNKNOWN_ERROR'));
+            $providerId = $providerId !== '' ? $providerId : (string) ($topup['_id'] ?? '');
+            if ($providerId !== '') oneclickdz_order_update_status($db, (int) $from_id, $reference, in_array($state, ['PENDING','HANDLING','QUEUED','FULFILLED','REFUNDED','UNKNOWN_ERROR'], true) ? $state : 'UNKNOWN', $providerId);
+            $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state);
+            if ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
+                bot('sendMessage', ['chat_id' => $chat_id, 'text' => "✅ <b>تم الشحن بنجاح</b>\n🔐 رمز بطاقة الإنترنت:\n<code>" . htmlspecialchars($topup['card_code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", 'parse_mode' => 'HTML']);
+                $textStatus = 'تم الشحن بنجاح وتسليم رمز البطاقة.';
+                $rows = [];
+            } elseif ($state === 'REFUNDED') {
+                $textStatus = '❌ تمت إعادة المبلغ إلى محفظتك.';
+                $rows = [];
+            } else {
+                $textStatus = $state === 'QUEUED' ? '⏳ طلبك في قائمة الانتظار.' : '⏳ حالة الطلب: ' . $state;
+                $rows = [[['text' => '🔄 تحديث الحالة', 'callback_data' => 'flexy|internet_poll|' . $reference]]];
+            }
+        }
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|internet', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $textStatus,
+            'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
         exit;
     }
     if (in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
@@ -1365,6 +1524,60 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
         'chat_id' => $chat_id,
         'text' => "🔎 <b>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n📊 " . htmlspecialchars((string) $trackedOrder['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         'parse_mode' => 'HTML',
+    ]);
+    exit;
+}
+
+if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_internet_number') {
+    $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+    $type = strtoupper((string) ($flow['type'] ?? ''));
+    $number = trim((string) $text);
+    $check = in_array($type, ['ADSL', '4G'], true)
+        ? oneclickdz_internet_check_number($type, $number)
+        : ['ok' => false];
+    if (empty($check['ok'])) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => $type === '4G'
+            ? '❌ رقم IDOOM 4G غير صالح أو لم يتم التعرف عليه. أرسله بصيغة 213XXXXXXXXX.'
+            : '❌ رقم ADSL غير صالح أو لم يتم التعرف عليه. أرسل 9 أرقام تبدأ بصفر.']);
+        exit;
+    }
+    $catalog = oneclickdz_internet_products($type);
+    if (empty($catalog['ok'])) {
+        $rshq['mode'][$from_id] = null;
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ تعذر تحميل باقات الإنترنت حاليًا. حاول لاحقًا.']);
+        exit;
+    }
+    $products = $catalog['data']['products'] ?? [];
+    if (!is_array($products) || !$products) {
+        $rshq['mode'][$from_id] = null;
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'لا توجد باقات متاحة حاليًا لهذه الخدمة.']);
+        exit;
+    }
+    $rshq['mode'][$from_id] = null;
+    $rshq['oneclickdz_flow'][$from_id] = [
+        'step' => 'internet_choose', 'type' => $type, 'number' => $number,
+        'products' => array_values($products),
+    ];
+    SETJSON($rshq);
+    $rows = [];
+    foreach (array_values($products) as $i => $product) {
+        try { $price = oneclickdz_internet_customer_price($product['cost'] ?? null); }
+        catch (Throwable $e) { continue; }
+        $rows[] = [[
+            'text' => number_format((int) $product['value']) . ' دج — السعر ' . number_format($price) . ' دج',
+            'callback_data' => 'flexy|internet_product|' . $i,
+        ]];
+    }
+    $rows[] = [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|internet', 'style' => 'danger']];
+    bot('sendMessage', [
+        'chat_id' => $chat_id,
+        'text' => ($type === '4G' ? '📶 باقات IDOOM 4G LTE' : '📡 باقات ADSL') . "\n📱 الرقم: <code>" . htmlspecialchars($number, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\nاختر قيمة البطاقة. السعر المعروض هو سعر البيع النهائي.",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => $rows]),
     ]);
     exit;
 }
