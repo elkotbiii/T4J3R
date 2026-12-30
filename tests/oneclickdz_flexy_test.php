@@ -41,5 +41,15 @@ $check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '123']), 'mi
 $refOne = oneclickdz_new_reference();
 $refTwo = oneclickdz_new_reference();
 $check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[a-f0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
+$invalidAdsl = oneclickdz_internet_check_number('ADSL', '0779145485');
+$check($invalidAdsl['ok'] === false && $invalidAdsl['error_code'] === 'ERR_PHONE', 'mobile number rejected for ADSL validation');
+$invalid4g = oneclickdz_internet_check_number('4G', '023456789');
+$check($invalid4g['ok'] === false && $invalid4g['error_code'] === 'ERR_PHONE', 'landline number rejected for 4G validation');
+$invalidTypeRejected = false;
+try { oneclickdz_internet_products('NAVIO'); } catch (InvalidArgumentException $e) { $invalidTypeRejected = true; }
+$check($invalidTypeRejected, 'internet products only accept ADSL or 4G');
+$invalidProductRejected = false;
+try { oneclickdz_gift_check_product('bad product id'); } catch (InvalidArgumentException $e) { $invalidProductRejected = true; }
+$check($invalidProductRejected, 'gift product identifier is validated before API access');
 
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
