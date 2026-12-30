@@ -25,5 +25,9 @@ $check(oneclickdz_apply_markup_cents(231, 'none', 0) === 231, 'default markup is
 $check(oneclickdz_apply_markup_cents(231, 'fixed', 10) === 241, 'fixed ten-cent markup');
 $check(oneclickdz_apply_markup_cents(231, 'percent', 300) === 238, 'three percent markup rounds up');
 $check(oneclickdz_api_request('GET', '/validate')['configured'] === false, 'missing API key fails closed');
+$apiSuccess = oneclickdz_normalize_api_response(['success' => true, 'data' => ['apiKey' => ['type' => 'SANDBOX']], 'requestId' => 'req_test'], 200);
+$check($apiSuccess['ok'] === true && $apiSuccess['data']['apiKey']['type'] === 'SANDBOX', 'successful v3 envelope is unwrapped');
+$apiFailure = oneclickdz_normalize_api_response(['success' => false, 'error' => ['code' => 'ERR_PHONE', 'message' => 'Invalid phone'], 'requestId' => 'req_fail'], 200);
+$check($apiFailure['ok'] === false && $apiFailure['error_code'] === 'ERR_PHONE' && $apiFailure['request_id'] === 'req_fail', 'v3 logical errors are not treated as success');
 
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
