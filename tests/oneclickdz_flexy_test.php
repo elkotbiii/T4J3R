@@ -89,6 +89,19 @@ $check($invalid4g['ok'] === false && $invalid4g['error_code'] === 'ERR_PHONE', '
 $invalidTypeRejected = false;
 try { oneclickdz_internet_products('NAVIO'); } catch (InvalidArgumentException $e) { $invalidTypeRejected = true; }
 $check($invalidTypeRejected, 'internet products only accept ADSL or 4G');
+$check(oneclickdz_internet_customer_price(980) === 1030, 'internet customer price adds configured default fixed markup');
+$check(oneclickdz_internet_send_payload('ADSL', '033123456', 1500, 'CR7-TEST-123456') === [
+    'type' => 'ADSL', 'number' => '033123456', 'value' => 1500, 'ref' => 'CR7-TEST-123456'
+], 'internet send uses documented v3 payload');
+$check(oneclickdz_internet_send_payload('4G', '213778037340', 2000, 'CR7-TEST-123457')['type'] === '4G', '4G internet payload uses 213 plus nine digits');
+$invalidInternetSend = false;
+try { oneclickdz_internet_send_payload('4G', '033123456', 1500, 'CR7-TEST-123458'); }
+catch (InvalidArgumentException $e) { $invalidInternetSend = true; }
+$check($invalidInternetSend, 'ADSL number rejected from 4G send payload');
+$invalidInternetRef = false;
+try { oneclickdz_internet_send_payload('ADSL', '033123456', 1500, 'bad'); }
+catch (InvalidArgumentException $e) { $invalidInternetRef = true; }
+$check($invalidInternetRef, 'internet send requires a safe unique reference');
 $invalidProductRejected = false;
 try { oneclickdz_gift_check_product('bad product id'); } catch (InvalidArgumentException $e) { $invalidProductRejected = true; }
 $check($invalidProductRejected, 'gift product identifier is validated before API access');
