@@ -877,6 +877,32 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         ]);
         exit;
     }
+    if ($action === 'bill_choose_again') {
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (!in_array(($flow['step'] ?? ''), ['bill_quote', 'bill_choose'], true) || empty($flow['bills']) || !is_array($flow['bills'])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة الفواتير. أعد الاستعلام.', 'show_alert' => true]);
+            exit;
+        }
+        $rows = [];
+        foreach ($flow['bills'] as $i => $bill) {
+            try { $q = oneclickdz_bill_quote($bill); } catch (Throwable $e) { continue; }
+            $rows[] = [[
+                'text' => '🧾 ' . mb_substr($q['label'], 0, 24, 'UTF-8') . ' — ' . oneclickdz_format_dzd_centimes($q['amount_centimes']),
+                'callback_data' => 'flexy|bill_select|' . (int) $i,
+            ]];
+        }
+        $flow['step'] = 'bill_choose';
+        unset($flow['quote'], $flow['selected_index']);
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $rows[] = [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => 'اختر فاتورة أخرى من النتائج:',
+            'reply_markup' => json_encode(['inline_keyboard' => $rows]),
+        ]);
+        exit;
+    }
     if (str_starts_with($action, 'bill_select|')) {
         $index = filter_var(substr($action, strlen('bill_select|')), FILTER_VALIDATE_INT);
         $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
@@ -908,8 +934,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $quoteText, 'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '✅ تأكيد ومتابعة الدفع', 'callback_data' => 'flexy|bill_confirm']],
-                [['text' => '⬅️ اختيار فاتورة أخرى', 'callback_data' => 'flexy|bill_poll|' . (string) ($flow['transaction_id'] ?? '')]],
+                [['text' => '✅ تأكيد المبلغ', 'callback_data' => 'flexy|bill_confirm']],
+                [['text' => '⬅️ اختيار فاتورة أخرى', 'callback_data' => 'flexy|bill_choose_again']],
                 [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
             ]]),
         ]);
@@ -921,12 +947,19 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت صلاحية عرض السعر. أعد الاستعلام.', 'show_alert' => true]);
             exit;
         }
-        if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1') {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تم حساب السعر، لكن الدفع غير مفعّل في بيئة الاختبار بعد. لم يتم خصم أي مبلغ.', 'show_alert' => true]);
-            exit;
-        }
-        // Payment submission is deliberately kept behind the explicit Sandbox order switch.
-        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تأكيد السعر محفوظ. سيتم تفعيل الدفع بعد اختبار دورة المزوّد في Sandbox.', 'show_alert' => true]);
+        $flow['step'] = 'bill_confirmed';
+        $flow['confirmed_at'] = time();
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        bot('EditMessageText', [
+            'chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => "✅ <b>تم تأكيد مبلغ الفاتورة.</b>\\n\\n"
+                . "💵 الإجمالي: <b>" . oneclickdz_format_dzd_centimes((int) $flow['quote']['total_centimes']) . "</b>\\n"
+                . "👛 المبلغ المقابل من محفظتك: <b>" . wallet_format_usd((int) $flow['quote']['wallet_usd_cents']) . "</b>\\n\\n"
+                . "لم يتم خصم أي مبلغ ولم تُرسل عملية الدفع بعد. سيتم الانتقال إلى خطوة الدفع بعد تفعيلها واختبارها بمفتاح Sandbox.",
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+        ]);
         exit;
     }
     $billPartnerActions = [
