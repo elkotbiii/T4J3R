@@ -112,6 +112,17 @@ $check(oneclickdz_gift_customer_price_usd_cents('7799') === 3120, 'gift card def
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'none', 0) === 3120, 'gift card markup can be explicitly disabled');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'fixed', 25) === 3145, 'gift card fixed markup is opt-in and expressed in USD cents');
 $check(oneclickdz_gift_customer_price_usd_cents('7799', 'percent', 300) === 3214, 'gift card percentage markup is opt-in and expressed in basis points');
+$giftNoMarkup = oneclickdz_gift_markup_parameters('none', 0);
+$check($giftNoMarkup === ['mode' => 'none', 'value' => 0], 'admin can select zero gift-card markup');
+$giftFixedMarkup = oneclickdz_gift_markup_parameters('fixed', 50);
+$check($giftFixedMarkup === ['mode' => 'fixed', 'value' => 20], 'admin fixed markup in DZD converts to wallet USD cents');
+$check(oneclickdz_gift_customer_price_usd_cents('7799', $giftFixedMarkup['mode'], $giftFixedMarkup['value']) === 3140, 'fixed DZD markup is applied per gift card');
+$giftPercentMarkup = oneclickdz_gift_markup_parameters('percent', 5);
+$check($giftPercentMarkup === ['mode' => 'percent', 'value' => 500], 'admin percentage converts to basis points');
+$check(oneclickdz_gift_customer_price_usd_cents('7799', $giftPercentMarkup['mode'], $giftPercentMarkup['value']) === 3276, 'percentage markup is applied to gift card supplier cost');
+$invalidGiftMarkup = false;
+try { oneclickdz_gift_markup_parameters('percent', 51); } catch (InvalidArgumentException $e) { $invalidGiftMarkup = true; }
+$check($invalidGiftMarkup, 'gift-card percentage is capped at fifty percent');
 $giftPayload = oneclickdz_gift_place_order_payload('product_123', 'type_456', 2);
 $check($giftPayload === ['productId' => 'product_123', 'typeId' => 'type_456', 'quantity' => 2], 'gift order uses documented v3 payload');
 $invalidGiftQuantity = false;
