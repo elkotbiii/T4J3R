@@ -340,6 +340,7 @@ function giftPricingPanel($db, $chatId, $messageId = null): void {
     else bot('sendMessage', $payload);
 }
 if ($data === 'giftpricing' && isAdmin($kznn, $from_id)) {
+    setSetting($kznn, 'gift_cards_markup_input_mode', '');
     giftPricingPanel($kznn, $chat_id, $message_id);
     exit;
 }
@@ -348,6 +349,7 @@ if (($ex[0] ?? '') === 'giftprice' && isAdmin($kznn, $from_id)) {
     if ($mode === 'none') {
         setSetting($kznn, 'gift_cards_markup_mode', 'none');
         setSetting($kznn, 'gift_cards_markup_value', '0');
+        setSetting($kznn, 'gift_cards_markup_input_mode', '');
         bot('answerCallbackQuery', ['callback_query_id' => $callback_query->id ?? '', 'text' => 'تم إلغاء هامش الربح.']);
         giftPricingPanel($kznn, $chat_id, $message_id);
         exit;
