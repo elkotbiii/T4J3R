@@ -1427,9 +1427,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $providerId = $providerId !== '' ? $providerId : (string) ($topup['_id'] ?? $topup['topupId'] ?? '');
             $state = strtoupper((string) ($topup['status'] ?? 'PENDING'));
             if (!in_array($state, ['PENDING', 'HANDLING', 'QUEUED', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) $state = 'UNKNOWN';
-            if ($providerId !== '') oneclickdz_order_update_status($db, (int) $from_id, $reference, $state, $providerId);
-            else oneclickdz_order_update_status($db, (int) $from_id, $reference, $state);
-            $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state);
+            $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state,
+                $providerId !== '' ? $providerId : null);
         }
         if ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
             bot('sendMessage', ['chat_id' => $chat_id, 'text' => "✅ <b>تم الشحن بنجاح</b>\n🔐 رمز بطاقة الإنترنت:\n<code>" . htmlspecialchars($topup['card_code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", 'parse_mode' => 'HTML']);
@@ -1467,8 +1466,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $topup = $statusResult['data'] ?? [];
             $state = strtoupper((string) ($topup['status'] ?? 'UNKNOWN_ERROR'));
             $providerId = $providerId !== '' ? $providerId : (string) ($topup['_id'] ?? '');
-            if ($providerId !== '') oneclickdz_order_update_status($db, (int) $from_id, $reference, in_array($state, ['PENDING','HANDLING','QUEUED','FULFILLED','REFUNDED','UNKNOWN_ERROR'], true) ? $state : 'UNKNOWN', $providerId);
-            $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state);
+            $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state,
+                $providerId !== '' ? $providerId : null);
             if ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
                 bot('sendMessage', ['chat_id' => $chat_id, 'text' => "✅ <b>تم الشحن بنجاح</b>\n🔐 رمز بطاقة الإنترنت:\n<code>" . htmlspecialchars($topup['card_code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", 'parse_mode' => 'HTML']);
                 $textStatus = 'تم الشحن بنجاح وتسليم رمز البطاقة.';
