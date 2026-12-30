@@ -992,7 +992,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $first = $fields[0];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n\\nأدخل " . __('flexy_bill_field_' . $first['key']) . ":",
+            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n\n" . __('flexy_bill_enter_field', ['field' => __('flexy_bill_field_' . $first['key'])]),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
@@ -1195,7 +1195,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => 'أدخل ' . __('flexy_bill_field_' . $fields[$index]['key']) . ':',
+            'text' => __('flexy_bill_enter_field', ['field' => __('flexy_bill_field_' . $fields[$index]['key'])]),
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
         exit;
