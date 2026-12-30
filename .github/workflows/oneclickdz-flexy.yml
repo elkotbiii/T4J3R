@@ -1,0 +1,42 @@
+name: OneClickDZ Flexy checks
+
+on:
+  push:
+    branches:
+      - feature/oneclickdz-flexy
+    paths:
+      - 'Khadamti.php'
+      - 'config.php'
+      - 'languages.php'
+      - 'oneclickdz_flexy.php'
+      - 'tests/oneclickdz_flexy_test.php'
+      - '.github/workflows/oneclickdz-flexy.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'Khadamti.php'
+      - 'config.php'
+      - 'languages.php'
+      - 'oneclickdz_flexy.php'
+      - 'tests/oneclickdz_flexy_test.php'
+      - '.github/workflows/oneclickdz-flexy.yml'
+
+jobs:
+  php-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, mbstring, curl, openssl
+      - name: PHP syntax checks
+        run: |
+          php -l Khadamti.php
+          php -l config.php
+          php -l languages.php
+          php -l oneclickdz_flexy.php
+          php -l tests/oneclickdz_flexy_test.php
+      - name: OneClickDZ helper tests
+        run: php tests/oneclickdz_flexy_test.php
