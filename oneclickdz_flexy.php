@@ -129,6 +129,89 @@ function oneclickdz_active_bill_partners(array $partners): array
     return $active;
 }
 
+/** Read-only catalog helpers. All lists are sourced from the supplier response. */
+function oneclickdz_mobile_plans(): array
+{
+    return oneclickdz_api_request('GET', '/mobile/plans');
+}
+
+function oneclickdz_internet_products(string $type): array
+{
+    $type = strtoupper(trim($type));
+    if (!in_array($type, ['ADSL', '4G'], true)) {
+        throw new InvalidArgumentException('نوع الإنترنت غير صالح.');
+    }
+    $result = oneclickdz_api_request('GET', '/internet/products?type=' . $type);
+    if (empty($result['ok'])) return $result;
+    $products = $result['data']['products'] ?? [];
+    if (!is_array($products)) return ['ok' => false, 'configured' => true, 'error' => 'Invalid internet product list'];
+    $result['data']['products'] = array_values(array_filter($products, static function ($product): bool {
+        return is_array($product) && ($product['available'] ?? false) === true
+            && is_numeric($product['value'] ?? null) && is_numeric($product['cost'] ?? null);
+    }));
+    return $result;
+}
+
+function oneclickdz_internet_check_number(string $type, string $number): array
+{
+    $type = strtoupper(trim($type));
+    $number = trim($number);
+    if (!in_array($type, ['ADSL', '4G'], true)) throw new InvalidArgumentException('نوع الإنترنت غير صالح.');
+    $valid = $type === 'ADSL'
+        ? (bool) preg_match('/^0[0-9]{8}$/', $number)
+        : (bool) preg_match('/^213[0-9]{9}$/', $number);
+    if (!$valid) return ['ok' => false, 'configured' => true, 'error_code' => 'ERR_PHONE', 'error' => 'Invalid internet account number'];
+    return oneclickdz_api_request('GET', '/internet/check-number?type=' . $type . '&number=' . rawurlencode($number));
+}
+
+function oneclickdz_gift_catalog(): array
+{
+    return oneclickdz_api_request('GET', '/gift-cards/catalog');
+}
+
+function oneclickdz_gift_check_product(string $productId): array
+{
+    if ($productId === '' || !preg_match('/^[a-zA-Z0-9_-]{1,100}$/', $productId)) {
+        throw new InvalidArgumentException('معرّف بطاقة الهدية غير صالح.');
+    }
+    return oneclickdz_api_request('GET', '/gift-cards/checkProduct/' . rawurlencode($productId));
+}
+
+/** Exact account fields documented for each bill partner. */
+function oneclickdz_bill_partner_fields(string $partner): array
+{
+    return match ($partner) {
+        'ADE' => ['electronic_payment_key'],
+        'SONELGAZ' => ['invoice_number', 'amount_without_stamp', 'ebb_key'],
+        'SEAAL' => ['code_client', 'code_contrat'],
+        'AADL' => ['codeloc'],
+        'SEOR' => ['contrat', 'facture'],
+        'SEACO' => ['client', 'facture'],
+        'Algérie Télécom' => ['phone_number'],
+        default => throw new InvalidArgumentException('شركة الفاتورة غير مدعومة.'),
+    };
+}
+
+function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
+{
+    $fields = oneclickdz_bill_partner_fields($partner);
+    foreach ($fields as $field) {
+        if (!isset($account[$field]) || !is_scalar($account[$field]) || trim((string) $account[$field]) === '') return false;
+    }
+    if ($partner === 'Algérie Télécom' && !preg_match('/^0[234][0-9]{7}$/', (string) $account['phone_number'])) return false;
+    if ($partner === 'SONELGAZ') {
+        $amount = (string) $account['amount_without_stamp'];
+        if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $amount) || (float) $amount <= 0) return false;
+    }
+    return true;
+}
+
+function oneclickdz_new_reference(string $prefix = 'CR7'): string
+{
+    if (!preg_match('/^[A-Z0-9]{2,8}$/', $prefix)) throw new InvalidArgumentException('بادئة المرجع غير صالحة.');
+    return $prefix . '-' . gmdate('YmdHis') . '-' . bin2hex(random_bytes(8));
+}
+
 /**
  * Make a bounded API request. Missing credentials fail closed and never trigger
  * a network request. The caller must interpret supplier states explicitly.
