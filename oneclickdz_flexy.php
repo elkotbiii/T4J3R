@@ -298,9 +298,11 @@ function oneclickdz_account_balance_centimes(): array
     $result = oneclickdz_api_request('GET', '/account/balance');
     if (empty($result['ok'])) return $result;
     $data = $result['data'] ?? [];
-    $currency = strtoupper((string) ($data['currency'] ?? ''));
+    // The documented v3 balance payload may omit currency; when present, it must be DZD.
+    $currency = strtoupper(trim((string) ($data['currency'] ?? '')));
     $balance = $data['balance'] ?? null;
-    if ($currency !== 'DZD' || (!is_string($balance) && !is_int($balance) && !is_float($balance))
+    if (($currency !== '' && $currency !== 'DZD')
+        || (!is_string($balance) && !is_int($balance) && !is_float($balance))
         || !preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', (string) $balance)) {
         return ['ok' => false, 'configured' => true, 'error_code' => 'INVALID_BALANCE_RESPONSE', 'error' => 'Invalid merchant balance response'];
     }
