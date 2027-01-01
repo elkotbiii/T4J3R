@@ -2202,7 +2202,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             ? oneclickdz_mobile_check_by_id($providerId)
             : oneclickdz_mobile_check_by_ref($reference);
         if (empty($statusResult['ok'])) {
-            oneclickdz_order_update_status($db, (int) $from_id, $reference, 'UNKNOWN');
+            oneclickdz_order_update_status($db, (int) $from_id, $reference, 'UNKNOWN',
+                $providerId !== '' ? $providerId : null);
             $state = 'UNKNOWN';
         } else {
             $topup = $statusResult['data'] ?? [];
