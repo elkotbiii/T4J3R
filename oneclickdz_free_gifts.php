@@ -312,6 +312,24 @@ function cr7_free_gift_reserve(mysqli $db, int $userId, string $productKey): arr
 }
 }
 
+if (!function_exists('cr7_free_gift_get_reservation')) {
+function cr7_free_gift_get_reservation(mysqli $db, string $token, int $userId): ?array
+{
+    $stmt = $db->prepare("SELECT r.product_key,r.inventory_id,r.invites_used,i.payload_cipher,i.delivery_mode
+        FROM cr7_free_gift_redemptions r JOIN cr7_free_gift_inventory i ON i.id=r.inventory_id
+        WHERE r.request_token=? AND r.user_id=? AND r.status='reserved' LIMIT 1");
+    if (!$stmt) return null;
+    $stmt->bind_param('si', $token, $userId);
+    if (!$stmt->execute()) { $stmt->close(); return null; }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    if (!$row) return null;
+    $row['payload'] = cr7_free_gift_decrypt((string)$row['payload_cipher']);
+    unset($row['payload_cipher']);
+    return $row;
+}
+}
+
 if (!function_exists('cr7_free_gift_cancel_reservation')) {
 function cr7_free_gift_cancel_reservation(mysqli $db, string $token, int $userId): bool
 {
