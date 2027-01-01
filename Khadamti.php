@@ -2297,6 +2297,63 @@ if ($data !== null && strpos((string) $data, 'w|') === 0) {
     exit;
 }
 if ($message !== null && $from_id) {
+    $giftAdminSession = cr7_free_gift_get_admin_session($db, (int)$from_id);
+    if ($giftAdminSession !== null) {
+        $incomingStock = trim((string)($text ?? ''));
+        if ($incomingStock === '/cancel') {
+            cr7_free_gift_clear_admin_session($db, (int)$from_id);
+            bot('sendMessage', ['chat_id'=>$chat_id,'text'=>'تم إلغاء إضافة المخزون.']);
+            exit;
+        }
+        if ($incomingStock !== '') {
+            $productKey = (string)$giftAdminSession['product_key'];
+            $mode = (string)$giftAdminSession['delivery_mode'];
+            $payload = [];
+            $uses = 1;
+            if ($productKey === 'netflix' && $mode === 'code') {
+                $payload = ['code'=>$incomingStock];
+            } elseif ($productKey === 'muse' && $mode === 'single') {
+                $parts = array_map('trim', explode('|', $incomingStock, 2));
+                if (count($parts) !== 2 || !filter_var($parts[0], FILTER_VALIDATE_EMAIL)) {
+                    bot('sendMessage',['chat_id'=>$chat_id,'text'=>'صيغة غير صحيحة. أرسل: email | رابط الوصول للبريد']);
+                    exit;
+                }
+                $payload = ['email'=>$parts[0], 'inbox_url'=>$parts[1]];
+            } elseif ($productKey === 'canva' && $mode === 'personal_link') {
+                $parts = array_map('trim', explode('|', $incomingStock, 2));
+                if (count($parts) !== 2 || !filter_var($parts[0], FILTER_VALIDATE_EMAIL)) {
+                    bot('sendMessage',['chat_id'=>$chat_id,'text'=>'صيغة غير صحيحة. أرسل: email | رابط الدعوة']);
+                    exit;
+                }
+                $payload = ['email'=>$parts[0], 'invite_url'=>$parts[1]];
+            } elseif ($productKey === 'canva' && $mode === 'code') {
+                $payload = ['code'=>$incomingStock];
+            } elseif ($productKey === 'canva' && $mode === 'shared_link') {
+                $parts = array_map('trim', explode('|', $incomingStock, 2));
+                if (count($parts) !== 2 || !ctype_digit($parts[0]) || (int)$parts[0] < 1 || (int)$parts[0] > 10000) {
+                    bot('sendMessage',['chat_id'=>$chat_id,'text'=>'صيغة غير صحيحة. أرسل عدد الاستخدامات | الرابط']);
+                    exit;
+                }
+                $uses = (int)$parts[0];
+                $payload = ['shared_url'=>$parts[1]];
+            }
+            if (!$payload || in_array('', array_map('trim', $payload), true)) {
+                bot('sendMessage',['chat_id'=>$chat_id,'text'=>'بيانات غير مكتملة. أعد إرسال البيانات بالصيغة المطلوبة.']);
+                exit;
+            }
+            try {
+                cr7_free_gift_add_stock($db, $productKey, $mode, $payload, (int)$from_id, $uses);
+                cr7_free_gift_clear_admin_session($db, (int)$from_id);
+                bot('sendMessage',['chat_id'=>$chat_id,'text'=>"✅ تمت إضافة المخزون بنجاح.\nالمنتج: ".cr7_free_gift_products()[$productKey]['title']."\nالكمية: ".$uses]);
+            } catch (Throwable $e) {
+                error_log('Free gift stock add failed: '.get_class($e));
+                bot('sendMessage',['chat_id'=>$chat_id,'text'=>'تعذرت إضافة العنصر. تحقق من إعداد مفتاح التشفير وصحة البيانات ثم حاول مجدداً.']);
+            }
+            exit;
+        }
+    }
+}
+if ($message !== null && $from_id) {
     $db->commit();
     if (fox_handle($db, $rshq, (int) $chat_id, (int) $message_id, (int) $from_id, null, is_string($text) ? $text : null)) exit;
     $db->begin_transaction();
