@@ -128,6 +128,9 @@ function bot($method, $datas=[]){
         if (isset($datas[$textField]) && is_string($datas[$textField])) {
             $datas[$textField] = bot_normalize_message_text($datas[$textField]);
             $datas[$textField] = localizeBotText($datas[$textField], $outgoingLanguage);
+            if (($datas['parse_mode'] ?? '') === 'HTML' && function_exists('store_apply_custom_emoji_html')) {
+                $datas[$textField] = store_apply_custom_emoji_html($datas[$textField]);
+            }
         }
     }
     if (isset($datas['reply_markup'])) {
