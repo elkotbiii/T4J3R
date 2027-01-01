@@ -922,7 +922,8 @@ if ($message !== null && $from_id) {
 if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
     $action = explode('|', (string) $data, 2)[1] ?? 'home';
     $callbackId = (string) ($update->callback_query->id ?? '');
-    if (!in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
+    if (!in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international', 'mobile_confirm'], true)
+        && !str_starts_with($action, 'mobile_poll|')) {
         bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
     }
     $historyServices = [
@@ -2165,6 +2166,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حساب سعر التعبئة.', 'show_alert' => true]);
             exit;
         }
+        if ($priceDzd !== (int) $flow['price_dzd']) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تغيّر سعر التعبئة. أعد طلب عرض السعر قبل التأكيد.', 'show_alert' => true]);
+            exit;
+        }
         $reference = (string) $flow['reference'];
         try {
             $db->begin_transaction();
@@ -2184,6 +2189,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حجز المبلغ بأمان. لم يُرسل طلب الشحن.', 'show_alert' => true]);
             exit;
         }
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'جارٍ إرسال طلب التعبئة التجريبي...']);
         $flow['step'] = 'mobile_wait';
         $flow['price_dzd'] = $priceDzd;
         $flow['price_usd_cents'] = $priceUsdCents;
@@ -2196,6 +2202,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             ? oneclickdz_mobile_check_by_id($providerId)
             : oneclickdz_mobile_check_by_ref($reference);
         if (empty($statusResult['ok'])) {
+            oneclickdz_order_update_status($db, (int) $from_id, $reference, 'UNKNOWN');
             $state = 'UNKNOWN';
         } else {
             $topup = $statusResult['data'] ?? [];
