@@ -6717,8 +6717,9 @@ if($isInviteLink || $isNormalStart) {
  if ($isFreeGiftInviteLink && $isFirstBotVisit && $freeGiftInviterId !== (int)$from_id) {
      try {
          cr7_free_gift_record_pending_invite($db, (int)$freeGiftInviterId, (int)$from_id);
-         // Commit the attribution before the language-picker branch can exit.
+         // Commit attribution before onboarding can exit, then restore the webhook transaction.
          $db->commit();
+         $db->begin_transaction();
      } catch (Throwable $e) {
          error_log('Free gift referral attribution failed: '.get_class($e));
      }
