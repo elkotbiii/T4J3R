@@ -721,7 +721,7 @@ if ($data !== null && strpos((string) $data, 'cr7auth|') === 0) {
 if ($data !== null && preg_match('/^cr7fg\\|fulfill\\|([a-f0-9]{32})$/', (string)$data, $fulfillMatch)) {
     $adminToken = $fulfillMatch[1];
     $adminCallbackId = (string)($update->callback_query->id ?? '');
-    if (!isAdmin($kznn, $from_id)) {
+    if (!isAdmin($kznn, $from_id) && !(defined('OWNER_ID') && (int)$from_id === (int)OWNER_ID)) {
         bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'هذا الإجراء للإدارة فقط.','show_alert'=>true]);
         exit;
     }
