@@ -135,6 +135,103 @@ function oneclickdz_mobile_plans(): array
     return oneclickdz_api_request('GET', '/mobile/plans');
 }
 
+/** Keep only enabled dynamic plans matching the selected Algerian operator and recharge class. */
+function oneclickdz_mobile_dynamic_plans(array $data, string $operator, string $kind): array
+{
+    $operator = strtoupper(trim($operator));
+    $kind = strtoupper(trim($kind));
+    if (!in_array($operator, ['DJEZZY', 'OOREDOO', 'MOBILIS'], true)
+        || !in_array($kind, ['REGULAR', 'INVOICE'], true)) {
+        throw new InvalidArgumentException('نوع تعبئة الهاتف غير صالح.');
+    }
+    $operatorNames = [
+        'DJEZZY' => ['DJEZZY'],
+        'OOREDOO' => ['OOREDOO'],
+        'MOBILIS' => ['MOBILIS'],
+    ];
+    $prefix = $kind === 'REGULAR' ? 'PREPAID_' : 'FACTURE_';
+    $plans = $data['dynamicPlans'] ?? [];
+    if (!is_array($plans)) return [];
+    $filtered = [];
+    foreach ($plans as $plan) {
+        if (!is_array($plan)) continue;
+        $code = strtoupper(trim((string) ($plan['code'] ?? $plan['plan_code'] ?? '')));
+        $planOperator = strtoupper(trim((string) ($plan['operator'] ?? '')));
+        $enabled = $plan['isEnabled'] ?? $plan['enabled'] ?? false;
+        if (!in_array($enabled, [true, 1, '1', 'true', 'TRUE'], true)
+            || !str_starts_with($code, $prefix)
+            || !preg_match('/^[A-Z0-9_-]{3,80}$/', $code)
+            || !in_array($planOperator, $operatorNames[$operator], true)
+            || !is_numeric($plan['cost'] ?? null) || (float) $plan['cost'] <= 0
+            || !is_numeric($plan['min_amount'] ?? null) || !is_numeric($plan['max_amount'] ?? null)) {
+            continue;
+        }
+        $minimum = (int) $plan['min_amount'];
+        $maximum = (int) $plan['max_amount'];
+        if ($minimum < 1 || $maximum < $minimum || $maximum > 1000000) continue;
+        $filtered[] = [
+            'code' => $code,
+            'name' => mb_substr(trim((string) ($plan['name'] ?? $code)), 0, 80, 'UTF-8'),
+            'operator' => $operator,
+            'cost' => (string) $plan['cost'],
+            'min_amount' => $minimum,
+            'max_amount' => $maximum,
+        ];
+    }
+    return $filtered;
+}
+
+/** Calculate a whole-DZD retail quote from the dynamic-plan wholesale coefficient. */
+function oneclickdz_mobile_customer_price_dzd(int $amount, $cost): int
+{
+    if ($amount < 1 || $amount > 1000000 || !is_numeric($cost)
+        || (float) $cost <= 0 || (float) $cost > 10) {
+        throw new InvalidArgumentException('قيمة تعبئة الهاتف غير صالحة.');
+    }
+    $rawMarkup = defined('ONECLICKDZ_MOBILE_MARKUP_DZD')
+        ? trim((string) ONECLICKDZ_MOBILE_MARKUP_DZD)
+        : (getenv('ONECLICKDZ_MOBILE_MARKUP_DZD') !== false ? trim((string) getenv('ONECLICKDZ_MOBILE_MARKUP_DZD')) : '50');
+    if (!preg_match('/^(?:0|[1-9][0-9]{0,5})$/', $rawMarkup)) {
+        throw new RuntimeException('هامش ربح شحن الهاتف غير مضبوط.');
+    }
+    return (int) ceil($amount * (float) $cost) + (int) $rawMarkup;
+}
+
+/** Exact OneClickDZ v3 mobile send payload; amount is in DZD. */
+function oneclickdz_mobile_send_payload(string $planCode, string $phone, int $amount, string $reference): array
+{
+    $phone = oneclickdz_normalize_mobile($phone) ?? '';
+    $planCode = strtoupper(trim($planCode));
+    if ($phone === '' || !preg_match('/^[A-Z0-9_-]{3,80}$/', $planCode)
+        || $amount < 1 || $amount > 1000000
+        || !preg_match('/^[A-Z0-9-]{8,100}$/', $reference)) {
+        throw new InvalidArgumentException('بيانات شحن الهاتف غير صالحة.');
+    }
+    return ['plan_code' => $planCode, 'MSSIDN' => $phone, 'amount' => $amount, 'ref' => $reference];
+}
+
+function oneclickdz_mobile_send(string $planCode, string $phone, int $amount, string $reference): array
+{
+    return oneclickdz_api_request('POST', '/mobile/send',
+        oneclickdz_mobile_send_payload($planCode, $phone, $amount, $reference));
+}
+
+function oneclickdz_mobile_check_by_ref(string $reference): array
+{
+    if (!preg_match('/^[A-Z0-9-]{8,100}$/', $reference)) {
+        throw new InvalidArgumentException('مرجع شحن الهاتف غير صالح.');
+    }
+    return oneclickdz_api_request('GET', '/mobile/check-ref/' . rawurlencode($reference));
+}
+
+function oneclickdz_mobile_check_by_id(string $id): array
+{
+    if (!preg_match('/^[A-Za-z0-9_-]{1,100}$/', $id)) {
+        throw new InvalidArgumentException('معرّف شحن الهاتف غير صالح.');
+    }
+    return oneclickdz_api_request('GET', '/mobile/check-id/' . rawurlencode($id));
+}
+
 function oneclickdz_internet_products(string $type): array
 {
     $type = strtoupper(trim($type));
