@@ -186,8 +186,8 @@ function cr7_auth_send_main_menu(int $chat, ?int $userId = null): void
     $keyboard = function_exists('cr7_localized_main_keyboard')
         ? cr7_localized_main_keyboard($channel, $count)
         : [[['text' => __('btn_market'), 'callback_data' => 'user_market']]];
-    $keyboard[] = [['text' => '🎁 التفعيل المجاني بالدعوات', 'callback_data' => 'cr7fg|list']];
-    $keyboard[] = [['text' => '🏆 نظام المستويات والنقاط', 'callback_data' => 'cr7level|home']];
+    $keyboard[] = [['text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '🎁 Free Gift Activation' : '🎁 التفعيل المجاني بالدعوات', 'callback_data' => 'cr7fg|list']];
+    $keyboard[] = [['text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '🏆 Levels & Points' : '🏆 نظام المستويات والنقاط', 'callback_data' => 'cr7level|home']];
 
     // Reuse the store's established, localized welcome template after auth.
     // The parser also fetches the live USD wallet balance from the active DB.
