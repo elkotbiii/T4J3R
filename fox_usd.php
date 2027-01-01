@@ -387,6 +387,25 @@ function fox_country_display_name(array $v): string {
     ];
     return $byName[$name] ?? ($name !== '' ? $name : 'دولة غير معروفة');
 }
+/** Premium flag emoji IDs for common FOX number-purchase countries. */
+function fox_country_custom_emoji_id(array $v): string {
+    $iso = fox_country_iso2($v);
+    static $ids = [
+        'DZ'=>'5228772080404673713','EG'=>'5228743673490977536','MA'=>'5228937174652564368','TN'=>'5228714587972449908','LY'=>'5228706126886876021','SD'=>'5226543795536932969',
+        'SA'=>'5228974459263662399','AE'=>'5228762867699823043','QA'=>'5228680936903683914','KW'=>'5229020673111766281','BH'=>'5229100967525364396','OM'=>'5226574680646758397','YE'=>'5226859608777176325','IQ'=>'5228888890630224685','JO'=>'5228919964718610547','LB'=>'5228681512429301372','PS'=>'5228730513711182082',
+        'US'=>'5228866831678191568','GB'=>'5231464655532075871','DE'=>'5228737776500879312','FR'=>'5228876559779116073','IT'=>'5228904322447715587','ES'=>'5228834752567455425','PT'=>'5229181356428241900','TR'=>'5228925659845242197','RU'=>'5228853994020941586','UA'=>'5228979978296637145',
+        'CN'=>'5231429728858024187','JP'=>'5229171752881369793','KR'=>'5231457079209767153','IN'=>'5229086076873748176','PK'=>'5231469328456495469','BD'=>'5229234880310686265','BR'=>'5228878788867142213','CA'=>'5228854045560549475','MX'=>'5228862687034750340','AU'=>'5228897330240960711','NZ'=>'5231490940731927146',
+        'NL'=>'5228838214311097338','BE'=>'5231302065250118994','CH'=>'5228684566151050368','SE'=>'5229100130006740930','NO'=>'5229187163224028235','PL'=>'5228849784952994382','RO'=>'5231468692801334930','GR'=>'5231177378054548068','IE'=>'5231479808176696297','ZA'=>'5228892287949352739','NG'=>'5228755931327639059','KE'=>'5231052072383686909','GH'=>'5229191724479297642',
+        'VN'=>'5229232930395534095','TH'=>'5231300746695157586','MY'=>'5228758684401676409','PH'=>'5231361434583049965','SG'=>'5229085479873295688','KZ'=>'5229225186569497729','UZ'=>'5228887709514217105','AZ'=>'5228904988167647199','GE'=>'5231390756324780410','AM'=>'5230937478361263474','BY'=>'5228928172401112019',
+        'RS'=>'5229048710658273675','HR'=>'5228821296434916547','CZ'=>'5228873845359783565','HU'=>'5231311634437253895','FI'=>'5231468533887543085','DK'=>'5228738626904401832','AT'=>'5231269689786642203','AR'=>'5229131002231665950','CL'=>'5229159748447778431','CO'=>'5230967568902138038','PE'=>'5231420846865656899','UY'=>'5228728864443740854'
+    ];
+    return $ids[$iso] ?? '';
+}
+function fox_country_custom_flag_html(array $v): string {
+    $id = fox_country_custom_emoji_id($v);
+    $flag = fox_country_flag($v);
+    return $id !== '' && $flag !== '' ? '<tg-emoji emoji-id="' . $id . '">' . $flag . '</tg-emoji>' : htmlspecialchars($flag, ENT_QUOTES, 'UTF-8');
+}
 function fox_country_flag(array $v): string {
     $iso = fox_country_iso2($v);
     if ($iso === '') return '';
@@ -474,7 +493,7 @@ function fox_country(mysqli $db,int $uid,int $chat,int $message,int $index): voi
     elseif($kind==='session'){$rows[]=[['text'=>'1','callback_data'=>'fox|qty|1'],['text'=>'2','callback_data'=>'fox|qty|2'],['text'=>'3','callback_data'=>'fox|qty|3']];$rows[]=[['text'=>'5','callback_data'=>'fox|qty|5'],['text'=>'10','callback_data'=>'fox|qty|10'],['text'=>'20','callback_data'=>'fox|qty|20']];$rows[]=[['text'=>'إدخال كمية يدويًا','callback_data'=>'fox|qtycustom']];$rows[]=[['text'=>'متابعة إلى التأكيد','callback_data'=>'fox|preview']];}
     else $rows[]=[['text'=>'متابعة إلى التأكيد','callback_data'=>'fox|preview']];
     $rows[]=fox_back('fox|countries|'.$kind.'|0');
-    $text="🌍 <b>".htmlspecialchars(fox_country_display_name($c),ENT_QUOTES,'UTF-8')."</b>\nالسعر من المزود: ".fox_usd($price)."\nالمخزون: ".htmlspecialchars(fox_stock($c),ENT_QUOTES,'UTF-8')."\n";
+    $text=fox_country_custom_flag_html($c)." <b>".htmlspecialchars(fox_country_display_name($c),ENT_QUOTES,'UTF-8')."</b>\nالسعر من المزود: ".fox_usd($price)."\nالمخزون: ".htmlspecialchars(fox_stock($c),ENT_QUOTES,'UTF-8')."\n";
     if($kind==='session')$text.="الكمية: 1\n";
     if($kind==='wa')$text.="\n⚠️ <b>WhatsApp يعمل على Android فقط ولا يوجد استرجاع بعد الشراء.</b> لن يتم الشراء دون موافقتك الصريحة.\n";
     if($price<=0||$countryCode==='')$text.="\n⚠️ السعر غير واضح في رد المزود؛ الشراء متوقف لهذه الدولة حمايةً لرصيدك.";
