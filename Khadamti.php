@@ -719,6 +719,8 @@ if ($data !== null && strpos((string) $data, 'cr7auth|') === 0) {
     exit;
 }
 if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with((string)$data, 'cr7fg|admin')) {
+    // Gift inventory operations own their short, atomic DB transactions.
+    $db->commit();
     $parts = explode('|', (string)$data);
     $action = $parts[1] ?? '';
     $products = cr7_free_gift_products();
