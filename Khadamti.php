@@ -2428,6 +2428,8 @@ if ($message !== null && $from_id) {
         $giftAdminSession = null;
     }
     if ($giftAdminSession !== null) {
+        // Stock entry writes must not remain inside the webhook's long transaction.
+        $db->commit();
         $incomingStock = trim((string)($text ?? ''));
         if ($incomingStock === '/cancel') {
             cr7_free_gift_clear_admin_session($db, (int)$from_id);
