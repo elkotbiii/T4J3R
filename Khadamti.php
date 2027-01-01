@@ -718,6 +718,27 @@ if ($data !== null && strpos((string) $data, 'cr7auth|') === 0) {
     cr7_auth_handle_callback($db, (int) $chat_id, (int) $from_id, (string) $data);
     exit;
 }
+if ($data !== null && preg_match('/^cr7fg\\|fulfill\\|([a-f0-9]{32})$/', (string)$data, $fulfillMatch)) {
+    $adminToken = $fulfillMatch[1];
+    $adminCallbackId = (string)($update->callback_query->id ?? '');
+    if (!isAdmin($kznn, $from_id)) {
+        bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'هذا الإجراء للإدارة فقط.','show_alert'=>true]);
+        exit;
+    }
+    $db->commit();
+    try {
+        $request = cr7_free_gift_get_canva_request($db,$adminToken);
+        if (!$request) throw new RuntimeException('CANVA_REQUEST_NOT_FOUND');
+        $completedUser = cr7_free_gift_complete_canva_request($db,$adminToken);
+        if (!$completedUser) throw new RuntimeException('CANVA_REQUEST_ALREADY_COMPLETED');
+        bot('sendMessage',['chat_id'=>$completedUser,'text'=>'🎨 تم تأكيد إرسال دعوة Canva إلى بريدك الإلكتروني. تحقق من صندوق الوارد والبريد غير المرغوب فيه، ثم اقبل الدعوة.']);
+        bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تم إغلاق الطلب وتسجيل التسليم.']);
+        bot('editMessageReplyMarkup',['chat_id'=>$chat_id,'message_id'=>$message_id,'reply_markup'=>json_encode(['inline_keyboard'=>[]])]);
+    } catch (Throwable $e) {
+        bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تعذر إغلاق الطلب أو أنه أُغلق سابقاً.','show_alert'=>true]);
+    }
+    exit;
+}
 if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with((string)$data, 'cr7fg|admin')) {
     if (!cr7_auth_is_logged_in($db, (int)$from_id)) {
         bot('answerCallbackQuery', ['callback_query_id'=>$update->callback_query->id ?? '', 'text'=>__('auth_login_required'), 'show_alert'=>true]);
@@ -813,6 +834,14 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
         try {
             $reserved=cr7_free_gift_get_reservation($db,$token,(int)$from_id);
             if (!$reserved) throw new RuntimeException('RESERVATION_EXPIRED');
+            if (($reserved['product_key'] ?? '') === 'canva') {
+                $rshq['mode'][(int)$from_id] = 'cr7_free_gift_canva_email';
+                $rshq['free_gift_canva_email_token'][(int)$from_id] = $token;
+                SETJSON($rshq);
+                bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
+                bot('sendMessage',['chat_id'=>$chat_id,'text'=>"🎨 <b>إرسال بريد Canva</b>\n\nأرسل البريد الإلكتروني المرتبط بحساب Canva فقط.\n\nبعد استلام بريدك، ستقوم الإدارة بإرسال دعوة Canva الرسمية إليك.\n\nأرسل /cancel لإلغاء الطلب.",'parse_mode'=>'HTML']);
+                exit;
+            }
             if (!cr7_free_gift_begin_delivery($db,$token,(int)$from_id)) throw new RuntimeException('DELIVERY_ALREADY_CLAIMED');
             $payload=$reserved['payload']; $key=$reserved['product_key'];
             $delivery="🎁 <b>تم تفعيل طلبك بنجاح</b>\n\n";
@@ -2485,6 +2514,49 @@ if ($message !== null && $from_id) {
             exit;
         }
     }
+}
+if ($message !== null && $from_id && (string)($rshq['mode'][$from_id] ?? '') === 'cr7_free_gift_canva_email') {
+    $db->commit();
+    $token = (string)($rshq['free_gift_canva_email_token'][$from_id] ?? '');
+    $email = trim((string)($text ?? ''));
+    if ($email === '/cancel') {
+        if ($token !== '') cr7_free_gift_cancel_reservation($db,$token,(int)$from_id);
+        $rshq['mode'][$from_id] = null;
+        unset($rshq['free_gift_canva_email_token'][$from_id]);
+        SETJSON($rshq);
+        bot('sendMessage',['chat_id'=>$chat_id,'text'=>'تم إلغاء طلب Canva وإرجاع الدعوات إلى رصيدك.']);
+        exit;
+    }
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        bot('sendMessage',['chat_id'=>$chat_id,'text'=>'البريد غير صالح. أرسل بريد Canva الصحيح فقط، مثل name@example.com، أو /cancel للإلغاء.']);
+        exit;
+    }
+    try {
+        if ($token === '' || !cr7_free_gift_submit_canva_email($db,$token,(int)$from_id,$email)) {
+            throw new RuntimeException('CANVA_EMAIL_SUBMISSION_FAILED');
+        }
+        $rshq['mode'][$from_id] = null;
+        unset($rshq['free_gift_canva_email_token'][$from_id]);
+        SETJSON($rshq);
+        $safeEmail = htmlspecialchars($email,ENT_QUOTES,'UTF-8');
+        $adminText = "🎨 <b>طلب دعوة Canva جديد</b>\n\n👤 العميل: <a href=\"tg://user?id=".(int)$from_id."\">".htmlspecialchars((string)($name ?? 'عميل'),ENT_QUOTES,'UTF-8')."</a>\n🆔 ID: <code>".(int)$from_id."</code>\n📩 البريد: <code>".$safeEmail."</code>\n\nأرسل الدعوة يدوياً إلى هذا البريد من Canva، ثم اضغط تم إرسال الدعوة.";
+        $adminMarkup = json_encode(['inline_keyboard'=>[[['text'=>'✅ تم إرسال الدعوة للعميل','callback_data'=>'cr7fg|fulfill|'.$token]]]],JSON_UNESCAPED_UNICODE);
+        $adminIds = [];
+        $adminsResult = $kznn->query("SELECT user_id FROM admins");
+        if ($adminsResult) {
+            while ($adminRow = $adminsResult->fetch_assoc()) $adminIds[] = (int)$adminRow['user_id'];
+            $adminsResult->free();
+        }
+        if (defined('OWNER_ID')) $adminIds[] = (int)OWNER_ID;
+        foreach (array_unique(array_filter($adminIds)) as $adminId) {
+            bot('sendMessage',['chat_id'=>$adminId,'text'=>$adminText,'parse_mode'=>'HTML','reply_markup'=>$adminMarkup]);
+        }
+        bot('sendMessage',['chat_id'=>$chat_id,'text'=>"✅ تم استلام بريدك بنجاح.\n\n📩 البريد: <code>".$safeEmail."</code>\n\nسترسل لك الإدارة دعوة Canva يدوياً إلى هذا البريد. سنخبرك هنا بعد تأكيد إرسال الدعوة.",'parse_mode'=>'HTML']);
+    } catch (Throwable $e) {
+        error_log('Canva manual invitation request failed: '.get_class($e));
+        bot('sendMessage',['chat_id'=>$chat_id,'text'=>'تعذر تسجيل طلبك حالياً. حاول مرة أخرى أو أرسل /cancel.']);
+    }
+    exit;
 }
 if ($message !== null && $from_id) {
     $db->commit();
