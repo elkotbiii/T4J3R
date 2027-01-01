@@ -101,6 +101,7 @@ function cr7_free_gift_bootstrap(mysqli $db): void
             status VARCHAR(16) NOT NULL DEFAULT 'reserved',
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             delivered_at TIMESTAMP NULL,
+            expires_at TIMESTAMP NULL,
             UNIQUE KEY cr7_gift_request_unique (request_token),
             UNIQUE KEY cr7_gift_user_product_unique (user_id,product_key),
             KEY cr7_gift_redemption_stock (inventory_id,status),
@@ -312,6 +313,22 @@ function cr7_free_gift_record_verified_invite(mysqli $db, int $referrerId, int $
 }
 }
 
+if (!function_exists('cr7_free_gift_expire_reservations')) {
+function cr7_free_gift_expire_reservations(mysqli $db): int
+{
+    $result = $db->query("SELECT request_token,user_id FROM cr7_free_gift_redemptions
+        WHERE status='reserved' AND expires_at IS NOT NULL AND expires_at<NOW() LIMIT 100");
+    if (!$result) return 0;
+    $expired = $result->fetch_all(MYSQLI_ASSOC);
+    $result->free();
+    $count = 0;
+    foreach ($expired as $row) {
+        if (cr7_free_gift_cancel_reservation($db,(string)$row['request_token'],(int)$row['user_id'])) $count++;
+    }
+    return $count;
+}
+}
+
 if (!function_exists('cr7_free_gift_reserve')) {
 function cr7_free_gift_reserve(mysqli $db, int $userId, string $productKey): array
 {
@@ -358,7 +375,7 @@ function cr7_free_gift_reserve(mysqli $db, int $userId, string $productKey): arr
         $update->close();
 
         $insert = $db->prepare("INSERT INTO cr7_free_gift_redemptions
-            (request_token,user_id,product_key,inventory_id,invites_used,status) VALUES (?,?,?,?,?,'reserved')");
+            (request_token,user_id,product_key,inventory_id,invites_used,status,expires_at) VALUES (?,?,?,?,?,'reserved',DATE_ADD(NOW(), INTERVAL 10 MINUTE))");
         if (!$insert) throw new RuntimeException('تعذر إنشاء طلب الاستبدال.');
         $insert->bind_param('sissi', $token, $userId, $productKey, $inventoryId, $required);
         if (!$insert->execute()) { $insert->close(); throw new RuntimeException('تعذر إنشاء طلب الاستبدال.'); }
