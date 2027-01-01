@@ -181,7 +181,7 @@ function oneclickdz_mobile_dynamic_plans(array $data, string $operator, string $
     return $filtered;
 }
 
-/** Calculate a whole-DZD retail quote from the dynamic-plan wholesale coefficient. */
+/** Round the supplier cost up to the next 500-DZD retail price point. */
 function oneclickdz_mobile_customer_price_dzd(int $amount, $cost): int
 {
     $costText = trim((string) $cost);
@@ -195,14 +195,11 @@ function oneclickdz_mobile_customer_price_dzd(int $amount, $cost): int
     if ($costMicros <= 0 || $costMicros > 10000000) {
         throw new InvalidArgumentException('معامل تكلفة شحن الهاتف غير صالح.');
     }
-    $rawMarkup = defined('ONECLICKDZ_MOBILE_MARKUP_DZD')
-        ? trim((string) ONECLICKDZ_MOBILE_MARKUP_DZD)
-        : (getenv('ONECLICKDZ_MOBILE_MARKUP_DZD') !== false ? trim((string) getenv('ONECLICKDZ_MOBILE_MARKUP_DZD')) : '50');
-    if (!preg_match('/^(?:0|[1-9][0-9]{0,5})$/', $rawMarkup)) {
-        throw new RuntimeException('هامش ربح شحن الهاتف غير مضبوط.');
-    }
     $wholesaleDzd = intdiv(($amount * $costMicros) + 999999, 1000000);
-    return $wholesaleDzd + (int) $rawMarkup;
+    if ($wholesaleDzd > PHP_INT_MAX - 499) {
+        throw new InvalidArgumentException('سعر شحن الهاتف أكبر من الحد المسموح.');
+    }
+    return intdiv($wholesaleDzd + 499, 500) * 500;
 }
 
 /** Exact OneClickDZ v3 mobile send payload; amount is in DZD. */
