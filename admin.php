@@ -555,19 +555,20 @@ if (isset($data) && is_string($data) && preg_match('/^cr7fg\\|(admin|product|mod
         $key = $parts[2];
         $rows = [];
         if ($key === 'canva') {
-            $rows = [
-                [['text'=>'دعوة/رابط شخصي لكل عميل','callback_data'=>'cr7fg|mode|canva|personal_link']],
-                [['text'=>'كود Canva','callback_data'=>'cr7fg|mode|canva|code']],
-                [['text'=>'رابط مشترك بعدد استخدامات','callback_data'=>'cr7fg|mode|canva|shared_link']],
-            ];
+            // Canva invitations are sent manually by the admin after the
+            // customer submits their own email; no invitation stock is loaded.
+            $rows = [];
         } elseif ($key === 'netflix') {
             $rows = [[['text'=>'إضافة كود تفعيل','callback_data'=>'cr7fg|mode|netflix|code']]];
         } else {
             $rows = [[['text'=>'إضافة حساب Muse جاهز','callback_data'=>'cr7fg|mode|muse|single']]];
         }
         $rows[] = [['text'=>'⬅️ رجوع للمخزون','callback_data'=>'cr7fg|admin']];
+        $adminProductText = $key === 'canva'
+            ? "🎨 <b>Canva Pro</b>\\n\\nلا يلزم إضافة روابط أو أكواد إلى المخزون. يرسل العميل بريده الإلكتروني فقط، ثم تصلك بيانات الطلب لتقوم بإرسال دعوة Canva يدوياً."
+            : 'اختر طريقة التخزين للمنتج: <b>'.htmlspecialchars(cr7_free_gift_products()[$key]['title'], ENT_QUOTES, 'UTF-8').'</b>';
         bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,
-            'text'=>'اختر طريقة التخزين للمنتج: <b>'.htmlspecialchars(cr7_free_gift_products()[$key]['title'], ENT_QUOTES, 'UTF-8').'</b>',
+            'text'=>$adminProductText,
             'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows])]);
         exit;
     }
