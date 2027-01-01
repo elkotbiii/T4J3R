@@ -47,12 +47,12 @@ $invalidMobileRef = false;
 try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'bad'); }
 catch (InvalidArgumentException $e) { $invalidMobileRef = true; }
 $check($invalidMobileRef, 'mobile send rejects malformed reference before API access');
-$previousMobileMarkup = getenv('ONECLICKDZ_MOBILE_MARKUP_DZD');
-putenv('ONECLICKDZ_MOBILE_MARKUP_DZD=50');
-$check(oneclickdz_mobile_customer_price_dzd(1000, '0.98') === 1030, 'mobile price uses exact wholesale coefficient plus configured 50 DZD markup');
-$check(oneclickdz_mobile_customer_price_dzd(500, '0.995') === 548, 'mobile price rounds fractional wholesale DZD upward without float drift');
-if ($previousMobileMarkup === false) putenv('ONECLICKDZ_MOBILE_MARKUP_DZD');
-else putenv('ONECLICKDZ_MOBILE_MARKUP_DZD=' . $previousMobileMarkup);
+$check(oneclickdz_mobile_customer_price_dzd(500, '0.995') === 500, '498 DZD supplier cost rounds to 500 DZD with 2 DZD margin');
+$check(oneclickdz_mobile_customer_price_dzd(1000, '0.998') === 1000, '998 DZD supplier cost rounds to 1000 DZD with 2 DZD margin');
+$check(oneclickdz_mobile_customer_price_dzd(1000, '0.997') === 1000, '997 DZD supplier cost rounds to 1000 DZD with 3 DZD margin');
+$check(oneclickdz_mobile_customer_price_dzd(1000, '0.995') === 1000, '995 DZD supplier cost rounds to 1000 DZD with 5 DZD margin');
+$check(oneclickdz_mobile_customer_price_dzd(1000, '0.98') === 1000, '980 DZD supplier cost rounds to 1000 DZD');
+$check(oneclickdz_mobile_customer_price_dzd(500, '1.00') === 500, 'exact 500 DZD supplier cost has zero markup');
 $check(oneclickdz_dzd_to_usd_cents(250) === 100, '250 DZD equals $1.00');
 $check(oneclickdz_dzd_to_usd_cents(1000) === 400, '1000 DZD equals $4.00');
 $check(oneclickdz_dzd_to_usd_cents(578) === 232, 'fractional cent conversion rounds up safely');
