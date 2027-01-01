@@ -890,57 +890,6 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
     }
 }
 
-if ($data !== null && (string)$data === 'cr7level|home') {
-    if (!cr7_auth_is_logged_in($db, (int)$from_id)) {
-        bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '','text'=>__('auth_login_required'),'show_alert'=>true]);
-        cr7_auth_send_welcome((int)$chat_id);
-        exit;
-    }
-    $db->commit();
-    $eligibleSpendCents = 0;
-    $spendQuery = $db->prepare("SELECT COALESCE(SUM(amount_usd_cents),0) AS total FROM store_orders WHERE user_id=? AND status='completed' AND amount_usd_cents>0");
-    if ($spendQuery) {
-        $spendQuery->bind_param('i', $from_id);
-        if ($spendQuery->execute()) {
-            $spendRow = $spendQuery->get_result()->fetch_assoc();
-            $eligibleSpendCents = max(0, (int)($spendRow['total'] ?? 0));
-        }
-        $spendQuery->close();
-    }
-    // One PTS per fully accumulated USD spent on provider-confirmed completed purchases.
-    // Wallet top-ups and unfinished/refunded orders are excluded by this query.
-    $points = intdiv($eligibleSpendCents, 100);
-    $spentText = wallet_format_usd($eligibleSpendCents);
-    $levelText = "🏆 <b>نظام مستويات CR7 STORE</b>\n\n"
-        . "⭐ نقاطك: <b>".number_format($points)." PTS</b>\n"
-        . "💳 إنفاقك المؤهل: <b>".$spentText."</b>\n"
-        . "🎖 المستوى الحالي: <b>Default</b>\n\n"
-        . "<b>مسار المستويات</b>\n"
-        . "⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum\n\n"
-        . "تُحتسب نقطة واحدة عن كل دولار كامل متراكم من المشتريات الناجحة فقط. لا تُحتسب تعبئة المحفظة أو الطلبات غير المكتملة.\n\n"
-        . "⚙️ حدود الانتقال ومزايا كل مستوى لم تُعتمد بعد؛ لذلك لن نعرض ترقية أو خصماً غير مؤكد.";
-    if (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en') {
-        $levelText = "🏆 <b>CR7 STORE Levels</b>\n\n"
-            . "⭐ Your points: <b>".number_format($points)." PTS</b>\n"
-            . "💳 Eligible spend: <b>".$spentText."</b>\n"
-            . "🎖 Current level: <b>Default</b>\n\n"
-            . "<b>Level path</b>\n"
-            . "⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum\n\n"
-            . "Earn 1 PTS for each fully accumulated USD spent on successful purchases only. Wallet top-ups and incomplete orders do not count.\n\n"
-            . "⚙️ Promotion thresholds and level benefits are not approved yet, so no unconfirmed upgrade or discount is shown.";
-    }
-    bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '']);
-    bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>$levelText,'parse_mode'=>'HTML',
-        'reply_markup'=>json_encode(['inline_keyboard'=>[
-            [['text'=>($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '⬅️ Main menu' : '⬅️ القائمة الرئيسية','callback_data'=>'cr7level|back']]
-        ]],JSON_UNESCAPED_UNICODE)]);
-    exit;
-}
-if ($data !== null && (string)$data === 'cr7level|back') {
-    bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '']);
-    cr7_auth_send_main_menu((int)$chat_id,(int)$from_id);
-    exit;
-}
 if ($data !== null && !cr7_auth_is_logged_in($db, (int) $from_id)) {
     bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id ?? '', 'text' => __('auth_login_required'), 'show_alert' => true]);
     cr7_auth_send_welcome((int) $chat_id);
@@ -2652,6 +2601,58 @@ if ($message !== null && $from_id) {
 }
 store_bootstrap($db);
 store_tick($db, $rshq);
+if ($data !== null && (string)$data === 'cr7level|home') {
+    if (!cr7_auth_is_logged_in($db, (int)$from_id)) {
+        bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '','text'=>__('auth_login_required'),'show_alert'=>true]);
+        cr7_auth_send_welcome((int)$chat_id);
+        exit;
+    }
+    $db->commit();
+    $eligibleSpendCents = 0;
+    $spendQuery = $db->prepare("SELECT COALESCE(SUM(amount_usd_cents),0) AS total FROM store_orders WHERE user_id=? AND status='completed' AND amount_usd_cents>0");
+    if ($spendQuery) {
+        $spendQuery->bind_param('i', $from_id);
+        if ($spendQuery->execute()) {
+            $spendRow = $spendQuery->get_result()->fetch_assoc();
+            $eligibleSpendCents = max(0, (int)($spendRow['total'] ?? 0));
+        }
+        $spendQuery->close();
+    }
+    // One PTS per fully accumulated USD spent on provider-confirmed completed purchases.
+    // Wallet top-ups and unfinished/refunded orders are excluded by this query.
+    $points = intdiv($eligibleSpendCents, 100);
+    $spentText = wallet_format_usd($eligibleSpendCents);
+    $levelText = "🏆 <b>نظام مستويات CR7 STORE</b>\n\n"
+        . "⭐ نقاطك: <b>".number_format($points)." PTS</b>\n"
+        . "💳 إنفاقك المؤهل: <b>".$spentText."</b>\n"
+        . "🎖 المستوى الحالي: <b>Default</b>\n\n"
+        . "<b>مسار المستويات</b>\n"
+        . "⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum\n\n"
+        . "تُحتسب نقطة واحدة عن كل دولار كامل متراكم من المشتريات الناجحة فقط. لا تُحتسب تعبئة المحفظة أو الطلبات غير المكتملة.\n\n"
+        . "⚙️ حدود الانتقال ومزايا كل مستوى لم تُعتمد بعد؛ لذلك لن نعرض ترقية أو خصماً غير مؤكد.";
+    if (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en') {
+        $levelText = "🏆 <b>CR7 STORE Levels</b>\n\n"
+            . "⭐ Your points: <b>".number_format($points)." PTS</b>\n"
+            . "💳 Eligible spend: <b>".$spentText."</b>\n"
+            . "🎖 Current level: <b>Default</b>\n\n"
+            . "<b>Level path</b>\n"
+            . "⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum\n\n"
+            . "Earn 1 PTS for each fully accumulated USD spent on successful purchases only. Wallet top-ups and incomplete orders do not count.\n\n"
+            . "⚙️ Promotion thresholds and level benefits are not approved yet, so no unconfirmed upgrade or discount is shown.";
+    }
+    bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '']);
+    bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>$levelText,'parse_mode'=>'HTML',
+        'reply_markup'=>json_encode(['inline_keyboard'=>[
+            [['text'=>($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '⬅️ Main menu' : '⬅️ القائمة الرئيسية','callback_data'=>'cr7level|back']]
+        ]],JSON_UNESCAPED_UNICODE)]);
+    exit;
+}
+if ($data !== null && (string)$data === 'cr7level|back') {
+    bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '']);
+    cr7_auth_send_main_menu((int)$chat_id,(int)$from_id);
+    exit;
+}
+
 if ($data !== null && strpos((string) $data, "st|") === 0) {
     $GLOBALS['store_cq_id'] = $update->callback_query->id ?? '';
     store_callback($db, $rshq, $chat_id, $message_id, $from_id, (string) $data);
