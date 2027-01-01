@@ -718,6 +718,108 @@ if ($data !== null && strpos((string) $data, 'cr7auth|') === 0) {
     cr7_auth_handle_callback($db, (int) $chat_id, (int) $from_id, (string) $data);
     exit;
 }
+if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with((string)$data, 'cr7fg|admin')) {
+    $parts = explode('|', (string)$data);
+    $action = $parts[1] ?? '';
+    $products = cr7_free_gift_products();
+    $progress = cr7_free_gift_invite_progress($db, (int)$from_id);
+    $botCallbackId = (string)($update->callback_query->id ?? '');
+    if ($action === 'list') {
+        $lines = ["🎁 <b>التفعيل المجاني بالدعوات</b>", "🎯 دعواتك المتاحة تظهر لكل منتج بشكل مستقل.", ""];
+        $rows = [];
+        foreach ($products as $key => $product) {
+            $p = $progress[$key];
+            $ratio = min((int)$p['available'], (int)$p['required']);
+            $filled = min(10, (int)floor(($ratio / max(1,(int)$p['required'])) * 10));
+            $bar = str_repeat('🟩', $filled) . str_repeat('⬜', 10-$filled);
+            $lines[] = $product['title'] . " — {$p['required']} دعوة";
+            $lines[] = $bar . "  {$ratio}/{$p['required']}";
+            $lines[] = "المتاح: {$p['available']} دعوة";
+            $rows[] = [['text'=>$product['title'],'callback_data'=>'cr7fg|detail|'.$key]];
+        }
+        $lines[] = ""; $lines[] = "👇 اضغط على أي باقة للتفاصيل:";
+        $rows[] = [['text'=>'⬅️ القائمة الرئيسية','callback_data'=>'cr7fg|close']];
+        bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
+        bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>implode("\n",$lines),'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows],JSON_UNESCAPED_UNICODE)]);
+        exit;
+    }
+    if ($action === 'detail' && isset($products[$parts[2] ?? ''])) {
+        $key=$parts[2]; $product=$products[$key]; $p=$progress[$key];
+        $descriptions = [
+            'muse' => "✨ <b>حساب ميوز 1 مليار جاهز (Muse AI)</b>\n• حساب جاهز للاستخدام على muse.ai.\n• رصيد 1 مليار توكن (1B).\n• تستلم الإيميل ورابط الوصول للبريد.\n\n🔑 <b>طريقة الدخول</b>\n1. أدخل الإيميل في Muse واطلب كود الدخول.\n2. افتح رابط البريد المرفق وخذ كود التسجيل.\n3. أدخل الكود في Muse.\n\n⚠️ يُسلّم الحساب شغالاً عند الاستلام فقط، دون ضمان أو استرجاع.",
+            'netflix' => "🍿 <b>Netflix 4K مشترك — 7 أيام</b>\nحساب نتفلكس مشترك لمدة 7 أيام. يدعم أندرويد وآيفون والتلفزيون.\n\n🎬 <b>طريقة التفعيل</b>\n1. افتح https://niceflix.shop/\n2. أدخل الكود المستلم من البوت.\n3. اضغط طلب تسجيل الدخول ثم افتح الرابط والتطبيق.\n4. كل طلب دخول يفتح حساباً مختلفاً.\n\n🛡 ضمان شامل لمدة 7 أيام مع تعويض عند حدوث عطل.",
+            'canva' => "🎨 <b>Canva Pro Invite — شهر</b>\nاشتراك Canva Pro الرسمي لمدة شهر بدعوة إلى إيميلك الشخصي.\n\n✨ جميع القوالب والصور والفيديوهات والخطوط الاحترافية، إزالة الخلفية وأدوات Magic Studio، دون مشاركة كلمة المرور، ويعمل دون VPN.\n\n📌 أرسل إيميل Canva، استقبل الدعوة الرسمية، ثم اضغط Join Team.\n🛡 ضمان كامل لمدة 30 يوماً."
+        ];
+        $text=$descriptions[$key]."\n\n💵 السعر: $".number_format($product['price_cents']/100,2)."\n⭐ النجوم: ".$product['stars']." XTR\n🎯 المطلوب: ".$p['required']." دعوة\n✅ دعواتك المتاحة: ".$p['available']."\n💰 الاستبدال المجاني: ".($p['available'] >= $p['required'] ? 'متاح' : 'تحتاج '.($p['required']-$p['available']).' دعوة إضافية');
+        $rows=[];
+        if ($p['available'] >= $p['required']) $rows[]=[['text'=>'🎁 التفعيل المجاني','callback_data'=>'cr7fg|reserve|'.$key,'style'=>'success']];
+        else $rows[]=[['text'=>'🎁 التفعيل المجاني — غير متاح بعد','callback_data'=>'cr7fg|notready|'.$key]];
+        $rows[]=[['text'=>'⬅️ رجوع إلى الباقات','callback_data'=>'cr7fg|list']];
+        bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
+        bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>$text,'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows],JSON_UNESCAPED_UNICODE)]);
+        exit;
+    }
+    if ($action === 'notready') {
+        bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>'أكمل عدد الدعوات المطلوب أولاً.','show_alert'=>true]); exit;
+    }
+    if ($action === 'reserve' && isset($products[$parts[2] ?? ''])) {
+        try {
+            $reservation=cr7_free_gift_reserve($db,(int)$from_id,$parts[2]);
+            $token=$reservation['token']; $p=$reservation['product'];
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
+            bot('sendMessage',['chat_id'=>$chat_id,'text'=>"🎁 <b>تأكيد الاستبدال المجاني</b>\n\nالمنتج: ".htmlspecialchars($p['title'],ENT_QUOTES,'UTF-8')."\nالدعوات المستخدمة: ".$p['invites']."\nالمبلغ المطلوب: $0.00\nتكلفة الاستبدال: 0 PTS\n\nهل تريد تأكيد الاستبدال؟",'parse_mode'=>'HTML',
+                'reply_markup'=>json_encode(['inline_keyboard'=>[
+                    [['text'=>'✅ تأكيد الاستبدال','callback_data'=>'cr7fg|confirm|'.$token,'style'=>'success']],
+                    [['text'=>'❌ إلغاء','callback_data'=>'cr7fg|cancel|'.$token,'style'=>'danger']]
+                ]],JSON_UNESCAPED_UNICODE)]);
+        } catch (Throwable $e) {
+            $msg = $e->getMessage()==='FREE_GIFT_INVITES_INSUFFICIENT' ? 'دعواتك غير كافية.' : ($e->getMessage()==='FREE_GIFT_OUT_OF_STOCK' ? 'نفد المخزون حالياً.' : 'تعذر إنشاء طلب الاستبدال.');
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>$msg,'show_alert'=>true]);
+        }
+        exit;
+    }
+    if (($action === 'cancel' || $action === 'confirm') && isset($parts[2])) {
+        $token=(string)$parts[2];
+        if ($action === 'cancel') {
+            $cancelled=cr7_free_gift_cancel_reservation($db,$token,(int)$from_id);
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>$cancelled?'تم إلغاء الحجز.':'انتهت صلاحية الحجز.']);
+            bot('sendMessage',['chat_id'=>$chat_id,'text'=>'تم إلغاء الاستبدال وإرجاع الدعوات والمخزون إلى المتاح.']);
+            exit;
+        }
+        try {
+            $reserved=cr7_free_gift_get_reservation($db,$token,(int)$from_id);
+            if (!$reserved) throw new RuntimeException('RESERVATION_EXPIRED');
+            $payload=$reserved['payload']; $key=$reserved['product_key'];
+            $delivery="🎁 <b>تم تفعيل طلبك بنجاح</b>\n\n";
+            if ($key==='netflix') $delivery.="🔑 كود التفعيل: <code>".htmlspecialchars($payload['code'],ENT_QUOTES,'UTF-8')."</code>\n\nافتح https://niceflix.shop/ وأدخل الكود.";
+            elseif ($key==='muse') $delivery.="📩 البريد: <code>".htmlspecialchars($payload['email'],ENT_QUOTES,'UTF-8')."</code>\n🔗 رابط الوصول للبريد: ".htmlspecialchars($payload['inbox_url'],ENT_QUOTES,'UTF-8');
+            elseif (($reserved['delivery_mode']??'')==='personal_link') $delivery.="📩 البريد: <code>".htmlspecialchars($payload['email'],ENT_QUOTES,'UTF-8')."</code>\n🔗 رابط الدعوة: ".htmlspecialchars($payload['invite_url'],ENT_QUOTES,'UTF-8');
+            elseif (($reserved['delivery_mode']??'')==='code') $delivery.="🔑 كود Canva: <code>".htmlspecialchars($payload['code'],ENT_QUOTES,'UTF-8')."</code>";
+            else $delivery.="🔗 رابط Canva: ".htmlspecialchars($payload['shared_url'],ENT_QUOTES,'UTF-8');
+            $sent=bot('sendMessage',['chat_id'=>$chat_id,'text'=>$delivery,'parse_mode'=>'HTML']);
+            if (!($sent->ok ?? false)) {
+                cr7_free_gift_cancel_reservation($db,$token,(int)$from_id);
+                bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>'تعذر إرسال المنتج؛ أُعيد الحجز للمخزون.','show_alert'=>true]);
+                exit;
+            }
+            if (!cr7_free_gift_finalize_redemption($db,$token,(int)$from_id)) {
+                error_log('Free gift delivery finalization failed after Telegram accepted message.');
+                bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>'تم إرسال بيانات المنتج، لكن تعذر تحديث سجل التسليم. تواصل مع الدعم.','show_alert'=>true]);
+                exit;
+            }
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>'تم التسليم بنجاح.']);
+        } catch (Throwable $e) {
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>'تعذر إكمال التسليم. تواصل مع الدعم.','show_alert'=>true]);
+        }
+        exit;
+    }
+    if ($action === 'close') {
+        bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
+        cr7_auth_send_main_menu((int)$chat_id,(int)$from_id);
+        exit;
+    }
+}
+
 if ($data !== null && !cr7_auth_is_logged_in($db, (int) $from_id)) {
     bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id ?? '', 'text' => __('auth_login_required'), 'show_alert' => true]);
     cr7_auth_send_welcome((int) $chat_id);
