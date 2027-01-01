@@ -192,7 +192,7 @@ function cr7_free_gift_stock_stats(mysqli $db): array
             COALESCE(SUM(GREATEST(remaining_uses-reserved_uses,0)),0) AS available,
             COALESCE(SUM(reserved_uses),0) AS reserved,
             COALESCE(SUM(max_uses-remaining_uses),0) AS delivered
-            FROM cr7_free_gift_inventory WHERE product_key=?");
+            FROM cr7_free_gift_inventory WHERE product_key=? AND (product_key<>'canva' OR delivery_mode='single')");
         if (!$stmt) throw new RuntimeException('تعذر قراءة إحصاءات المخزون.');
         $stmt->bind_param('s', $key);
         if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة إحصاءات المخزون.'); }
