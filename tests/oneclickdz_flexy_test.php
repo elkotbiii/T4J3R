@@ -19,6 +19,31 @@ $check(oneclickdz_mobile_operator('0661234567') === 'MOBILIS', '06 maps to Mobil
 $check(oneclickdz_mobile_operator('0461234567') === null, 'unsupported prefix rejected');
 $check(oneclickdz_mobile_operator('061234567') === null, 'short number rejected');
 $check(oneclickdz_normalize_mobile('07 79-145-485') === '0779145485', 'mobile number normalized');
+$mobilePlanFixture = [
+    'dynamicPlans' => [
+        ['code' => 'PREPAID_DJEZZY', 'name' => 'Djezzy Prepaid', 'operator' => 'Djezzy', 'cost' => 0.995, 'isEnabled' => true, 'min_amount' => 100, 'max_amount' => 10000],
+        ['code' => 'FACTURE_DJEZZY', 'name' => 'Djezzy Bill', 'operator' => 'Djezzy', 'cost' => 0.995, 'isEnabled' => true, 'min_amount' => 100, 'max_amount' => 10000],
+        ['code' => 'PREPAID_OOREDOO', 'name' => 'Ooredoo Prepaid', 'operator' => 'Ooredoo', 'cost' => 0.98, 'isEnabled' => true, 'min_amount' => 100, 'max_amount' => 5000],
+        ['code' => 'PREPAID_MOBILIS_OFF', 'name' => 'Disabled Mobilis', 'operator' => 'Mobilis', 'cost' => 0.98, 'isEnabled' => false, 'min_amount' => 100, 'max_amount' => 5000],
+    ],
+];
+$regularMobilePlans = oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'DJEZZY', 'REGULAR');
+$check(count($regularMobilePlans) === 1 && $regularMobilePlans[0]['code'] === 'PREPAID_DJEZZY', 'mobile regular plans are filtered by operator and enabled status');
+$invoiceMobilePlans = oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'DJEZZY', 'INVOICE');
+$check(count($invoiceMobilePlans) === 1 && $invoiceMobilePlans[0]['code'] === 'FACTURE_DJEZZY', 'mobile invoice plans use FACTURE plan codes');
+$check(count(oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'OOREDOO', 'REGULAR')) === 1, 'mobile plan filtering supports Ooredoo');
+$check(count(oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'MOBILIS', 'REGULAR')) === 0, 'disabled mobile plans are never offered');
+$check(oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'CR7MOB-20270102120000-0123456789ABCDEF') === [
+    'plan_code' => 'PREPAID_DJEZZY', 'MSSIDN' => '0779145485', 'amount' => 500, 'ref' => 'CR7MOB-20270102120000-0123456789ABCDEF'
+], 'mobile send payload matches documented v3 contract');
+$invalidMobilePayload = false;
+try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 0, 'CR7MOB-20270102120000-0123456789ABCDEF'); }
+catch (InvalidArgumentException $e) { $invalidMobilePayload = true; }
+$check($invalidMobilePayload, 'mobile send rejects zero amount before API access');
+$invalidMobileRef = false;
+try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'bad'); }
+catch (InvalidArgumentException $e) { $invalidMobileRef = true; }
+$check($invalidMobileRef, 'mobile send rejects malformed reference before API access');
 $check(oneclickdz_dzd_to_usd_cents(250) === 100, '250 DZD equals $1.00');
 $check(oneclickdz_dzd_to_usd_cents(1000) === 400, '1000 DZD equals $4.00');
 $check(oneclickdz_dzd_to_usd_cents(578) === 232, 'fractional cent conversion rounds up safely');
