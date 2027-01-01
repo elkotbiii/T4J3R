@@ -2548,10 +2548,16 @@ if ($message !== null && $from_id && (string)($rshq['mode'][$from_id] ?? '') ===
             $adminsResult->free();
         }
         if (defined('OWNER_ID')) $adminIds[] = (int)OWNER_ID;
+        $adminNoticeCount = 0;
         foreach (array_unique(array_filter($adminIds)) as $adminId) {
-            bot('sendMessage',['chat_id'=>$adminId,'text'=>$adminText,'parse_mode'=>'HTML','reply_markup'=>$adminMarkup]);
+            $adminNotice = bot('sendMessage',['chat_id'=>$adminId,'text'=>$adminText,'parse_mode'=>'HTML','reply_markup'=>$adminMarkup]);
+            if ($adminNotice->ok ?? false) $adminNoticeCount++;
         }
-        bot('sendMessage',['chat_id'=>$chat_id,'text'=>"✅ تم استلام بريدك بنجاح.\n\n📩 البريد: <code>".$safeEmail."</code>\n\nسترسل لك الإدارة دعوة Canva يدوياً إلى هذا البريد. سنخبرك هنا بعد تأكيد إرسال الدعوة.",'parse_mode'=>'HTML']);
+        if ($adminNoticeCount > 0) {
+            bot('sendMessage',['chat_id'=>$chat_id,'text'=>"✅ تم استلام بريدك بنجاح.\n\n📩 البريد: <code>".$safeEmail."</code>\n\nسترسل لك الإدارة دعوة Canva يدوياً إلى هذا البريد. سنخبرك هنا بعد تأكيد إرسال الدعوة.",'parse_mode'=>'HTML']);
+        } else {
+            bot('sendMessage',['chat_id'=>$chat_id,'text'=>'⚠️ تم حفظ بريدك، لكن تعذر إيصال إشعار الطلب إلى الإدارة الآن. تواصل مع الدعم حتى لا يتأخر إرسال الدعوة.']);
+        }
     } catch (Throwable $e) {
         error_log('Canva manual invitation request failed: '.get_class($e));
         bot('sendMessage',['chat_id'=>$chat_id,'text'=>'تعذر تسجيل طلبك حالياً. حاول مرة أخرى أو أرسل /cancel.']);
