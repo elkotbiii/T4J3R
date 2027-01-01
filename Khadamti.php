@@ -2304,6 +2304,58 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
     exit;
 }
 
+if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_mobile_amount') {
+    $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+    $plan = $flow['selected_plan'] ?? [];
+    $rawAmount = trim((string) $text);
+    if (($flow['step'] ?? '') !== 'mobile_amount' || !is_array($plan)
+        || !preg_match('/^[0-9]{1,7}$/', $rawAmount)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ أرسل مبلغًا صحيحًا بالأرقام فقط.']);
+        exit;
+    }
+    $amount = (int) $rawAmount;
+    if ($amount < (int) ($plan['min_amount'] ?? 1) || $amount > (int) ($plan['max_amount'] ?? 0)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ المبلغ خارج حدود هذه الخطة. أرسل مبلغًا بين '
+            . (int) $plan['min_amount'] . ' و' . (int) $plan['max_amount'] . ' دج.']);
+        exit;
+    }
+    try {
+        $priceDzd = oneclickdz_mobile_customer_price_dzd($amount, $plan['cost'] ?? null);
+        $priceUsdCents = oneclickdz_dzd_to_usd_cents($priceDzd);
+    } catch (Throwable $e) {
+        $rshq['mode'][$from_id] = null;
+        SETJSON($rshq);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ تعذر حساب سعر التعبئة. حاول لاحقًا.']);
+        exit;
+    }
+    $flow['step'] = 'mobile_quote';
+    $flow['amount_dzd'] = $amount;
+    $flow['price_dzd'] = $priceDzd;
+    $flow['price_usd_cents'] = $priceUsdCents;
+    $flow['reference'] = oneclickdz_new_reference('CR7MOB');
+    $rshq['mode'][$from_id] = null;
+    $rshq['oneclickdz_flow'][$from_id] = $flow;
+    SETJSON($rshq);
+    $kindLabel = ($flow['kind'] ?? '') === 'INVOICE' ? 'فاتورة' : 'تعبئة عادية';
+    bot('sendMessage', [
+        'chat_id' => $chat_id,
+        'text' => "📱 <b>تأكيد تعبئة الهاتف</b>\n━━━━━━━━━━━━━━\n"
+            . "📡 الشبكة: <b>" . htmlspecialchars((string) $flow['operator'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
+            . "📞 الرقم: <code>" . htmlspecialchars((string) $flow['phone'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n"
+            . "🧾 النوع: <b>{$kindLabel}</b>\n"
+            . "💳 مبلغ التعبئة: <b>" . number_format($amount) . " دج</b>\n"
+            . "💰 السعر النهائي: <b>" . number_format($priceDzd) . " دج</b>\n"
+            . "👛 الخصم من المحفظة: <b>" . wallet_format_usd($priceUsdCents) . "</b>\n\nهل تؤكد العملية؟",
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => [
+            [['text' => '✅ تأكيد التعبئة', 'callback_data' => 'flexy|mobile_confirm']],
+            [['text' => '⬅️ تغيير المبلغ', 'callback_data' => 'flexy|mobile_plan|' . (int) ($flow['selected_plan_index'] ?? 0)]],
+            [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']],
+        ]]),
+    ]);
+    exit;
+}
+
 if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_internet_number') {
     $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
     $type = strtoupper((string) ($flow['type'] ?? ''));
