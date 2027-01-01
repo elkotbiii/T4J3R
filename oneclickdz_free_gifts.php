@@ -399,13 +399,27 @@ function cr7_free_gift_get_reservation(mysqli $db, string $token, int $userId): 
 }
 }
 
+if (!function_exists('cr7_free_gift_begin_delivery')) {
+function cr7_free_gift_begin_delivery(mysqli $db, string $token, int $userId): bool
+{
+    $stmt = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='delivering'
+        WHERE request_token=? AND user_id=? AND status='reserved'");
+    if (!$stmt) throw new RuntimeException('تعذر بدء التسليم.');
+    $stmt->bind_param('si', $token, $userId);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر بدء التسليم.'); }
+    $ok = $stmt->affected_rows === 1;
+    $stmt->close();
+    return $ok;
+}
+}
+
 if (!function_exists('cr7_free_gift_cancel_reservation')) {
 function cr7_free_gift_cancel_reservation(mysqli $db, string $token, int $userId): bool
 {
     $db->begin_transaction();
     try {
         $stmt = $db->prepare("SELECT id,product_key,inventory_id,invites_used FROM cr7_free_gift_redemptions
-            WHERE request_token=? AND user_id=? AND status='reserved' FOR UPDATE");
+            WHERE request_token=? AND user_id=? AND status IN ('reserved','delivering') FOR UPDATE");
         if (!$stmt) throw new RuntimeException('تعذر قراءة الحجز.');
         $stmt->bind_param('si', $token, $userId);
         if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة الحجز.'); }
@@ -422,7 +436,7 @@ function cr7_free_gift_cancel_reservation(mysqli $db, string $token, int $userId
         $invites->bind_param('is', $userId, $productKey);
         if (!$invites->execute()) throw new RuntimeException('تعذر تحرير الدعوات.');
         $invites->close();
-        $finish = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='cancelled' WHERE id=? AND status='reserved'");
+        $finish = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='cancelled' WHERE id=? AND status='delivering'");
         $redemptionId = (int)$row['id'];
         $finish->bind_param('i', $redemptionId);
         if (!$finish->execute()) throw new RuntimeException('تعذر إلغاء الحجز.');
