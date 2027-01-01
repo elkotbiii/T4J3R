@@ -118,6 +118,18 @@ function cr7_free_gift_bootstrap(mysqli $db): void
             throw new RuntimeException('تعذر تحديث مخطط طلبات Canva.');
         }
     }
+    $uniqueIndex = $db->query("SHOW INDEX FROM cr7_free_gift_redemptions WHERE Key_name='cr7_gift_user_product_unique'");
+    if ($uniqueIndex && $uniqueIndex->num_rows > 0) {
+        if (!$db->query("ALTER TABLE cr7_free_gift_redemptions DROP INDEX cr7_gift_user_product_unique")) {
+            throw new RuntimeException('تعذر تحديث فهرس طلبات التفعيل.');
+        }
+    }
+    $lookupIndex = $db->query("SHOW INDEX FROM cr7_free_gift_redemptions WHERE Key_name='cr7_gift_user_product_lookup'");
+    if ($lookupIndex && $lookupIndex->num_rows === 0) {
+        if (!$db->query("ALTER TABLE cr7_free_gift_redemptions ADD INDEX cr7_gift_user_product_lookup (user_id,product_key,status)")) {
+            throw new RuntimeException('تعذر إنشاء فهرس طلبات التفعيل.');
+        }
+    }
 }
 }
 
@@ -345,7 +357,8 @@ function cr7_free_gift_reserve(mysqli $db, int $userId, string $productKey): arr
     $token = bin2hex(random_bytes(16));
     $db->begin_transaction();
     try {
-        $existing = $db->prepare("SELECT id,status FROM cr7_free_gift_redemptions WHERE user_id=? AND product_key=? FOR UPDATE");
+        $existing = $db->prepare("SELECT id,status FROM cr7_free_gift_redemptions
+            WHERE user_id=? AND product_key=? AND status IN ('reserved','delivering','awaiting_admin','delivered') FOR UPDATE");
         if (!$existing) throw new RuntimeException('تعذر فحص طلب الاستبدال.');
         $existing->bind_param('is', $userId, $productKey);
         if (!$existing->execute()) { $existing->close(); throw new RuntimeException('تعذر فحص طلب الاستبدال.'); }
