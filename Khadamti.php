@@ -812,6 +812,7 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
         try {
             $reserved=cr7_free_gift_get_reservation($db,$token,(int)$from_id);
             if (!$reserved) throw new RuntimeException('RESERVATION_EXPIRED');
+            if (!cr7_free_gift_begin_delivery($db,$token,(int)$from_id)) throw new RuntimeException('DELIVERY_ALREADY_CLAIMED');
             $payload=$reserved['payload']; $key=$reserved['product_key'];
             $delivery="🎁 <b>تم تفعيل طلبك بنجاح</b>\n\n";
             if ($key==='netflix') $delivery.="🔑 كود التفعيل: <code>".htmlspecialchars($payload['code'],ENT_QUOTES,'UTF-8')."</code>\n\nافتح https://niceflix.shop/ وأدخل الكود.";
