@@ -6720,7 +6720,7 @@ if($isInviteLink || $isNormalStart) {
 // Reset wallet flow to ensure /start always returns to main menu
 $rshq['wallet_flow'][$from_id] = null;
 SETJSON($rshq);
-$inviter_id = $isInviteLink ? $invite_code : ($isNormalStart && isset($rshq['HACK'][$from_id]) ? $rshq['HACK'][$from_id] : null);
+$inviter_id = $isInviteLink ? $invite_code : (($isNormalStart && !$isFreeGiftInviteLink && isset($rshq['HACK'][$from_id])) ? $rshq['HACK'][$from_id] : null);
 $existingLang = $rshq['user_languages'][$from_id] ?? null;
 // Preserve referral attribution without sending any extra message before the
 // first-time language picker has been completed.
