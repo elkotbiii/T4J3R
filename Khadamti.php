@@ -2116,6 +2116,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         }
         $plan = $flow['plans'][$index];
         $flow['selected_plan'] = $plan;
+        $flow['selected_plan_index'] = (int) $index;
         $flow['step'] = 'mobile_amount';
         $rshq['oneclickdz_flow'][(int) $from_id] = $flow;
         $rshq['mode'][(int) $from_id] = 'oneclickdz_mobile_amount';
@@ -2279,21 +2280,32 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
         exit;
     }
     $providerId = (string) ($trackedOrder['provider_order_id'] ?? '');
-    $statusPath = match ($serviceKey) {
-        'mobile' => '/mobile/check-ref/' . rawurlencode($reference),
-        'internet' => $providerId !== ''
-            ? '/internet/check-id/' . rawurlencode($providerId)
-            : '/internet/check-ref/' . rawurlencode($reference),
-        'bill' => $providerId !== '' ? '/bills/transactions/' . rawurlencode($providerId) : '',
-        default => '',
-    };
-    $statusResult = $statusPath !== '' ? oneclickdz_api_request('GET', $statusPath) : ['ok' => false];
+    if ($serviceKey === 'mobile') {
+        $statusResult = $providerId !== ''
+            ? oneclickdz_mobile_check_by_id($providerId)
+            : oneclickdz_mobile_check_by_ref($reference);
+    } else {
+        $statusPath = match ($serviceKey) {
+            'internet' => $providerId !== ''
+                ? '/internet/check-id/' . rawurlencode($providerId)
+                : '/internet/check-ref/' . rawurlencode($reference),
+            'bill' => $providerId !== '' ? '/bills/transactions/' . rawurlencode($providerId) : '',
+            default => '',
+        };
+        $statusResult = $statusPath !== '' ? oneclickdz_api_request('GET', $statusPath) : ['ok' => false];
+    }
     if (!empty($statusResult['ok'])) {
         $supplierStatus = strtoupper((string) ($statusResult['data']['status'] ?? ''));
-        $allowedStatuses = ['PENDING', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN'];
+        $allowedStatuses = ['PENDING', 'HANDLING', 'QUEUED', 'PROCESSING', 'READY', 'SUCCESS', 'FULFILLED', 'PARTIALLY_FILLED', 'FAILED', 'REFUNDED', 'UNKNOWN', 'UNKNOWN_ERROR'];
         if (in_array($supplierStatus, $allowedStatuses, true)) {
-            oneclickdz_order_update_status($db, (int) $from_id, $reference, $supplierStatus, $providerId !== '' ? $providerId : null);
-            $trackedOrder['status'] = $supplierStatus;
+            if ($serviceKey === 'mobile') {
+                $providerId = $providerId !== '' ? $providerId : (string) ($statusResult['data']['topupId'] ?? $statusResult['data']['_id'] ?? '');
+                $trackedOrder['status'] = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
+                    $supplierStatus, $providerId !== '' ? $providerId : null);
+            } else {
+                oneclickdz_order_update_status($db, (int) $from_id, $reference, $supplierStatus, $providerId !== '' ? $providerId : null);
+                $trackedOrder['status'] = $supplierStatus;
+            }
         }
     }
     bot('sendMessage', [
