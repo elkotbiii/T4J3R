@@ -729,10 +729,10 @@ if ($data !== null && preg_match('/^cr7fg\\|(fulfill|notify)\\|([a-f0-9]{32})$/'
     $db->commit();
     try {
         if ($adminAction === 'fulfill') {
-            $request = cr7_free_gift_get_canva_request($db,$adminToken);
-            if (!$request) throw new RuntimeException('CANVA_REQUEST_NOT_FOUND');
+            // Idempotent: if fulfillment committed before a previous worker stopped,
+            // return the delivered user so the original admin button can retry notice.
             $completedUser = cr7_free_gift_complete_canva_request($db,$adminToken);
-            if (!$completedUser) throw new RuntimeException('CANVA_REQUEST_ALREADY_COMPLETED');
+            if (!$completedUser) throw new RuntimeException('CANVA_REQUEST_NOT_READY_OR_ALREADY_COMPLETED');
         }
         $notifyUser = cr7_free_gift_claim_canva_notification($db,$adminToken);
         if (!$notifyUser) {
