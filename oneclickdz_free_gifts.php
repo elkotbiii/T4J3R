@@ -260,9 +260,10 @@ function cr7_free_gift_reserve(mysqli $db, int $userId, string $productKey): arr
         $mark->bind_param('is', $userId, $productKey);
         if (!$mark->execute() || $mark->affected_rows !== $required) { $mark->close(); throw new RuntimeException('FREE_GIFT_INVITE_RACE'); }
         $mark->close();
+        $payload = cr7_free_gift_decrypt((string)$item['payload_cipher']);
         $db->commit();
         return ['token'=>$token,'product'=>$products[$productKey],'inventory_id'=>$inventoryId,
-            'delivery_mode'=>(string)$item['delivery_mode'],'payload'=>cr7_free_gift_decrypt((string)$item['payload_cipher'])];
+            'delivery_mode'=>(string)$item['delivery_mode'],'payload'=>$payload];
     } catch (Throwable $e) {
         $db->rollback();
         throw $e;
