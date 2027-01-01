@@ -2608,37 +2608,58 @@ if ($data !== null && (string)$data === 'cr7level|home') {
         exit;
     }
     $db->commit();
-    $eligibleSpendCents = 0;
-    $spendQuery = $db->prepare("SELECT COALESCE(SUM(amount_usd_cents),0) AS total FROM store_orders WHERE user_id=? AND status='completed' AND amount_usd_cents>0");
-    if ($spendQuery) {
-        $spendQuery->bind_param('i', $from_id);
-        if ($spendQuery->execute()) {
-            $spendRow = $spendQuery->get_result()->fetch_assoc();
-            $eligibleSpendCents = max(0, (int)($spendRow['total'] ?? 0));
-        }
-        $spendQuery->close();
+    try {
+        $levelStats = cr7_levels_get_summary($db, (int)$from_id);
+    } catch (Throwable $e) {
+        error_log('[cr7-levels] summary failed: ' . get_class($e));
+        bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '','text'=>($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? 'Levels are temporarily unavailable.' : 'نظام المستويات غير متاح مؤقتاً.','show_alert'=>true]);
+        cr7_auth_send_main_menu((int)$chat_id,(int)$from_id);
+        exit;
     }
-    // One PTS per fully accumulated USD spent on provider-confirmed completed purchases.
-    // Wallet top-ups and unfinished/refunded orders are excluded by this query.
-    $points = intdiv($eligibleSpendCents, 100);
-    $spentText = wallet_format_usd($eligibleSpendCents);
+    $currentLevel = $levelStats['level'];
+    $baseLevel = $levelStats['base_level'];
+    $spentText = wallet_format_usd((int)$levelStats['spend_cents']);
+    $points = number_format((int)$levelStats['total_points']);
+    $purchasePoints = number_format((int)$levelStats['purchase_points']);
+    $bonusPoints = number_format((int)$levelStats['bonus_points']);
+    $levelNames = '⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum';
+    $thresholdsAr = "Default: أقل من $20\nBronze: $20\nSilver: $100\nGold: $250\nPlatinum: $500";
+    $thresholdsEn = "Default: under $20\nBronze: $20\nSilver: $100\nGold: $250\nPlatinum: $500";
+    $inactiveDays = (int)$levelStats['inactive_days'];
+    $hasPurchase = (string)$levelStats['last_purchase'] !== '';
+    $downgradeAr = !$hasPurchase
+        ? "لم تسجل مشتريات مكتملة بعد."
+        : ($inactiveDays >= 30
+            ? "مرّ {$inactiveDays} يوماً منذ آخر شراء مكتمل؛ تم خفض المستوى درجة واحدة عن كل 30 يوماً من دون شراء."
+            : "آخر شراء مكتمل منذ {$inactiveDays} يوماً. يبدأ خفض المستوى بعد 30 يوماً دون شراء، ثم درجة واحدة كل 30 يوماً.");
+    $downgradeEn = !$hasPurchase
+        ? "No completed purchases have been recorded yet."
+        : ($inactiveDays >= 30
+            ? "{$inactiveDays} days have passed since your last completed purchase. Your rank drops by one tier for every 30 days without a purchase."
+            : "Your last completed purchase was {$inactiveDays} days ago. Downgrades start after 30 days without a purchase, then one tier every 30 days.");
     $levelText = "🏆 <b>نظام مستويات CR7 STORE</b>\n\n"
-        . "⭐ نقاطك: <b>".number_format($points)." PTS</b>\n"
-        . "💳 إنفاقك المؤهل: <b>".$spentText."</b>\n"
-        . "🎖 المستوى الحالي: <b>Default</b>\n\n"
-        . "<b>مسار المستويات</b>\n"
-        . "⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum\n\n"
-        . "تُحتسب نقطة واحدة عن كل دولار كامل متراكم من المشتريات الناجحة فقط. لا تُحتسب تعبئة المحفظة أو الطلبات غير المكتملة.\n\n"
-        . "⚙️ حدود الانتقال ومزايا كل مستوى لم تُعتمد بعد؛ لذلك لن نعرض ترقية أو خصماً غير مؤكد.";
+        . "🎖 مستواك الحالي: <b>".$currentLevel['emoji']." ".$currentLevel['name']."</b>\n"
+        . (($currentLevel['key'] !== $baseLevel['key']) ? "📊 مستواك حسب إجمالي الإنفاق قبل احتساب الخمول: <b>".$baseLevel['name']."</b>\n" : '')
+        . "💳 إجمالي المشتريات الناجحة: <b>".$spentText."</b>\n"
+        . "⭐ نقاط المشتريات: <b>".$purchasePoints." PTS</b>\n"
+        . "🎁 مكافآت الترقيات: <b>".$bonusPoints." PTS</b>\n"
+        . "✨ مجموع نقاطك: <b>".$points." PTS</b>\n\n"
+        . "<b>حدود المستويات حسب إجمالي المشتريات</b>\n".$thresholdsAr."\n\n"
+        . "<b>مكافأة الترقية لمرة واحدة لكل مستوى</b>\n🥉 Bronze: 100 PTS\n🥈 Silver: 250 PTS\n🥇 Gold: 500 PTS\n💎 Platinum: 1,000 PTS\n\n"
+        . $downgradeAr."\n"
+        . "النقاط دائمة ولا تنتهي صلاحيتها. تُحتسب نقطة واحدة عن كل دولار كامل متراكم من المشتريات المكتملة فقط؛ لا نقاط على شحن المحفظة أو الطلبات الفاشلة. مكافأة كل مستوى لا تتكرر بعد إعادة الوصول إليه.";
     if (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en') {
         $levelText = "🏆 <b>CR7 STORE Levels</b>\n\n"
-            . "⭐ Your points: <b>".number_format($points)." PTS</b>\n"
-            . "💳 Eligible spend: <b>".$spentText."</b>\n"
-            . "🎖 Current level: <b>Default</b>\n\n"
-            . "<b>Level path</b>\n"
-            . "⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum\n\n"
-            . "Earn 1 PTS for each fully accumulated USD spent on successful purchases only. Wallet top-ups and incomplete orders do not count.\n\n"
-            . "⚙️ Promotion thresholds and level benefits are not approved yet, so no unconfirmed upgrade or discount is shown.";
+            . "🎖 Current level: <b>".$currentLevel['emoji']." ".$currentLevel['name']."</b>\n"
+            . (($currentLevel['key'] !== $baseLevel['key']) ? "📊 Lifetime-spend level before inactivity: <b>".$baseLevel['name']."</b>\n" : '')
+            . "💳 Total successful purchases: <b>".$spentText."</b>\n"
+            . "⭐ Purchase points: <b>".$purchasePoints." PTS</b>\n"
+            . "🎁 Promotion rewards: <b>".$bonusPoints." PTS</b>\n"
+            . "✨ Total points: <b>".$points." PTS</b>\n\n"
+            . "<b>Level thresholds (lifetime successful spend)</b>\n".$thresholdsEn."\n\n"
+            . "<b>One-time promotion rewards per level</b>\n🥉 Bronze: 100 PTS\n🥈 Silver: 250 PTS\n🥇 Gold: 500 PTS\n💎 Platinum: 1,000 PTS\n\n"
+            . $downgradeEn."\n"
+            . "PTS never expire. Earn 1 PTS for each fully accumulated USD spent on completed purchases only; wallet top-ups and failed orders earn no points. Each level reward is granted only once, even if you reach that level again.";
     }
     bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '']);
     bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>$levelText,'parse_mode'=>'HTML',
