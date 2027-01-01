@@ -82,7 +82,7 @@ $check($invalidBillRejected, 'bill payment rejects empty bill id before any API 
 $check(oneclickdz_bill_payment_receipt('bad')['ok'] === false, 'receipt download rejects invalid transaction id');
 $refOne = oneclickdz_new_reference();
 $refTwo = oneclickdz_new_reference();
-$check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[a-f0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
+$check($refOne !== $refTwo && preg_match('/^CR7-[0-9]{14}-[A-F0-9]{16}$/', $refOne) === 1, 'unique unpredictable references generated');
 $invalidAdsl = oneclickdz_internet_check_number('ADSL', '0779145485');
 $check($invalidAdsl['ok'] === false && $invalidAdsl['error_code'] === 'ERR_PHONE', 'mobile number rejected for ADSL validation');
 $invalid4g = oneclickdz_internet_check_number('4G', '023456789');
