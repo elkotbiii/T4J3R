@@ -2361,7 +2361,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '✅ تأكيد التعبئة', 'callback_data' => 'flexy|mobile_confirm']],
-            [['text' => '⬅️ تغيير المبلغ', 'callback_data' => 'flexy|mobile_plan|' . (int) ($flow['selected_plan_index'] ?? 0)]],
+            [['text' => '⬅️ العودة إلى شحن الهاتف', 'callback_data' => 'flexy|mobile']],
             [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']],
         ]]),
     ]);
