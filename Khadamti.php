@@ -728,6 +728,7 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
     $db->commit();
     $parts = explode('|', (string)$data);
     $action = $parts[1] ?? '';
+    cr7_free_gift_expire_reservations($db);
     $products = cr7_free_gift_products();
     $progress = cr7_free_gift_invite_progress($db, (int)$from_id);
     $botCallbackId = (string)($update->callback_query->id ?? '');
