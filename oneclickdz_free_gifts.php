@@ -529,4 +529,86 @@ function cr7_free_gift_finalize_redemption(mysqli $db, string $token, int $userI
         throw $e;
     }
 }
+
+if (!function_exists('cr7_free_gift_submit_canva_email')) {
+function cr7_free_gift_submit_canva_email(mysqli $db, string $token, int $userId, string $email): bool
+{
+    $email = trim($email);
+    if ($userId <= 0 || !filter_var($email, FILTER_VALIDATE_EMAIL)) return false;
+    $cipher = cr7_free_gift_encrypt(['email'=>$email]);
+    $stmt = $db->prepare("UPDATE cr7_free_gift_redemptions
+        SET customer_email_cipher=?,status='awaiting_admin',expires_at=NULL
+        WHERE request_token=? AND user_id=? AND product_key='canva' AND status='reserved'");
+    if (!$stmt) throw new RuntimeException('تعذر حفظ بريد Canva.');
+    $stmt->bind_param('ssi', $cipher, $token, $userId);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حفظ بريد Canva.'); }
+    $ok = $stmt->affected_rows === 1;
+    $stmt->close();
+    return $ok;
+}
+}
+
+if (!function_exists('cr7_free_gift_get_canva_request')) {
+function cr7_free_gift_get_canva_request(mysqli $db, string $token): ?array
+{
+    $stmt = $db->prepare("SELECT user_id,customer_email_cipher FROM cr7_free_gift_redemptions
+        WHERE request_token=? AND product_key='canva' AND status='awaiting_admin' LIMIT 1");
+    if (!$stmt) return null;
+    $stmt->bind_param('s', $token);
+    if (!$stmt->execute()) { $stmt->close(); return null; }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    if (!$row || empty($row['customer_email_cipher'])) return null;
+    $payload = cr7_free_gift_decrypt((string)$row['customer_email_cipher']);
+    return ['user_id'=>(int)$row['user_id'],'email'=>(string)($payload['email']??'')];
+}
+}
+
+if (!function_exists('cr7_free_gift_complete_canva_request')) {
+function cr7_free_gift_complete_canva_request(mysqli $db, string $token): ?int
+{
+    $db->begin_transaction();
+    try {
+        $stmt = $db->prepare("SELECT id,user_id,inventory_id,invites_used FROM cr7_free_gift_redemptions
+            WHERE request_token=? AND product_key='canva' AND status='awaiting_admin' FOR UPDATE");
+        if (!$stmt) throw new RuntimeException('تعذر قراءة طلب Canva.');
+        $stmt->bind_param('s', $token);
+        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة طلب Canva.'); }
+        $row = $stmt->get_result()->fetch_assoc();
+        $stmt->close();
+        if (!$row) { $db->commit(); return null; }
+        $redemptionId = (int)$row['id'];
+        $userId = (int)$row['user_id'];
+        $inventoryId = (int)$row['inventory_id'];
+        $uses = (int)$row['invites_used'];
+        $claim = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='delivering' WHERE id=? AND status='awaiting_admin'");
+        if (!$claim) throw new RuntimeException('تعذر تثبيت طلب Canva.');
+        $claim->bind_param('i', $redemptionId);
+        if (!$claim->execute() || $claim->affected_rows !== 1) { $claim->close(); throw new RuntimeException('CANVA_REQUEST_ALREADY_CLAIMED'); }
+        $claim->close();
+        $consume = $db->prepare("UPDATE cr7_free_gift_inventory SET reserved_uses=reserved_uses-1,remaining_uses=remaining_uses-1,
+            status=IF(remaining_uses-1<=0,'depleted','available') WHERE id=? AND reserved_uses>0 AND remaining_uses>0");
+        if (!$consume) throw new RuntimeException('تعذر تحديث مخزون Canva.');
+        $consume->bind_param('i', $inventoryId);
+        if (!$consume->execute() || $consume->affected_rows !== 1) { $consume->close(); throw new RuntimeException('FREE_GIFT_STOCK_FINALIZE_FAILED'); }
+        $consume->close();
+        $invite = $db->prepare("UPDATE cr7_free_gift_invites SET status='used',used_at=NOW()
+            WHERE referrer_id=? AND product_key='canva' AND status='reserved' ORDER BY id ASC LIMIT " . $uses);
+        if (!$invite) throw new RuntimeException('تعذر تحديث دعوات Canva.');
+        $invite->bind_param('i', $userId);
+        if (!$invite->execute() || $invite->affected_rows !== $uses) { $invite->close(); throw new RuntimeException('FREE_GIFT_INVITE_FINALIZE_FAILED'); }
+        $invite->close();
+        $done = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='delivered',delivered_at=NOW() WHERE id=? AND status='delivering'");
+        if (!$done) throw new RuntimeException('تعذر إكمال طلب Canva.');
+        $done->bind_param('i', $redemptionId);
+        if (!$done->execute() || $done->affected_rows !== 1) { $done->close(); throw new RuntimeException('FREE_GIFT_REDEMPTION_FINALIZE_FAILED'); }
+        $done->close();
+        $db->commit();
+        return $userId;
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+}
+}
 }
