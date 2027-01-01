@@ -537,6 +537,7 @@ if (isset($data) && is_string($data) && preg_match('/^cr7fg\\|(admin|product|mod
     $parts = explode('|', $data);
     $action = $parts[1] ?? '';
     if ($action === 'admin') {
+        cr7_free_gift_clear_admin_session($kznn, (int)$from_id);
         $stats = cr7_free_gift_stock_stats($kznn);
         $products = cr7_free_gift_products();
         $rows = [];
