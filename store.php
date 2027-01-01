@@ -1077,6 +1077,22 @@ function store_custom_emoji_catalog(): array
     ];
 }
 
+
+/** Return the matching app custom-emoji ID for subscription category tiles. */
+function store_product_custom_emoji_id(string $name): string
+{
+    $normalized = mb_strtolower(trim($name), 'UTF-8');
+    // Only the app/product entries at the start of the catalogue are valid here.
+    foreach (array_slice(store_custom_emoji_catalog(), 0, 68) as [$emoji, $id, $needles]) {
+        foreach ($needles as $needle) {
+            if ($needle !== '' && mb_strpos($normalized, mb_strtolower($needle, 'UTF-8')) !== false) {
+                return (string) $id;
+            }
+        }
+    }
+    return '';
+}
+
 /** Wrap only a product/payment icon immediately followed by its matching name. */
 function store_apply_custom_emoji_html(string $text): string
 {
@@ -1908,26 +1924,66 @@ function store_show_provider_categories(mysqli $db, array $rshq, $chat_id, $mess
     $total = (int) ($totalRow['c'] ?? 0);
     $scope = $provider === 'smm' ? 'smm' : 'subscriptions';
     $cats = store_categories($db, true, $scope);
-    $rows = [[['text' => '🗂 كل الاشتراكات (' . $total . ')', 'callback_data' => 'st|cball|' . $provider . '|0', 'style' => 'primary']]];
+
+    $rows = [];
     $row = [];
     foreach ($cats as $cat) {
         $countRow = store_one($db, "SELECT COUNT(*) AS c FROM store_services WHERE provider=? AND category_id=? AND active=1 AND {$verifiedSql}", 'si', [$provider, (int) $cat['id']]);
         $count = (int) ($countRow['c'] ?? 0);
         if ($count <= 0) continue;
-        $row[] = ['text' => trim(($cat['emoji'] ?? '') . ' ' . store_display_name((string) $cat['name'])) . ' (' . $count . ')',
-            'callback_data' => 'st|cbc|' . $provider . '|' . (int) $cat['id'] . '|0', 'style' => 'primary'];
-        if (count($row) === 2) { $rows[] = $row; $row = []; }
+
+        $categoryName = (string) $cat['name'];
+        $label = store_display_name($categoryName);
+        $button = [
+            'text' => $label,
+            'callback_data' => 'st|cbc|' . $provider . '|' . (int) $cat['id'] . '|0',
+            'style' => 'primary',
+        ];
+
+        // The three-column branded app grid is specific to digital subscriptions.
+        // Keep SMM's existing two-column category labels and counts unchanged.
+        if ($provider === 'canboso') {
+            $customEmojiId = store_product_custom_emoji_id($categoryName);
+            if ($customEmojiId !== '') {
+                $button['icon_custom_emoji_id'] = $customEmojiId;
+                // Telegram renders the custom icon separately; avoid a duplicate Unicode icon.
+                $button['text'] = preg_replace('/^\S+\s+/u', '', $label, 1) ?? $label;
+            } else {
+                $button['text'] = trim((string) ($cat['emoji'] ?? '') . ' ' . $label);
+            }
+        } else {
+            $button['text'] = trim((string) ($cat['emoji'] ?? '') . ' ' . $label) . ' (' . $count . ')';
+        }
+
+        $row[] = $button;
+        $columns = $provider === 'canboso' ? 3 : 2;
+        if (count($row) === $columns) { $rows[] = $row; $row = []; }
     }
     if ($row) $rows[] = $row;
-    $rows[] = [['text' => '🔎 البحث عن اشتراك', 'callback_data' => 'st|findp|' . $provider . '|0', 'style' => 'success']];
-    $rows[] = [['text' => '🧾 طلباتي من الاشتراكات', 'callback_data' => 'st|ord', 'style' => 'success']];
+
+    if ($provider === 'smm') {
+        array_unshift($rows, [[
+            'text' => '🗂 كل الخدمات (' . $total . ')',
+            'callback_data' => 'st|cball|' . $provider . '|0',
+            'style' => 'primary',
+        ]]);
+    }
+    $rows[] = [['text' => $provider === 'canboso' ? '🔎 البحث عن اشتراك' : '🔎 البحث عن خدمة',
+        'callback_data' => 'st|findp|' . $provider . '|0', 'style' => 'success']];
+    if ($provider === 'canboso') {
+        $rows[] = [['text' => '🧾 طلباتي من الاشتراكات', 'callback_data' => 'st|ord', 'style' => 'success']];
+    }
     $rows[] = [['text' => '🔙 رجوع', 'callback_data' => 'tobot', 'style' => 'danger']];
-    $body = ($provider === 'canboso' ? "💎 <b>قسم الاشتراكات الرقمية</b>" : "📈 <b>قسم خدمات الرشق SMM</b>") . "\n━━━━━━━━━━━━━━━━━━\n"
-        . "📦 المنتجات المتاحة: <b>{$total}</b>\n"
-        . ($total > 0 ? "اختر القسم أو اعرض كل المنتجات من الأزرار بالأسفل." : ($provider === 'canboso'
-            ? "لا توجد منتجات متاحة حاليًا. تحقق من مفتاح Canboso ومزامنة الكتالوج."
-            : "لا توجد خدمات SMM متاحة حاليًا. تحقق من إعدادات المزود ومزامنة الكتالوج."))
-        . "\n━━━━━━━━━━━━━━━━━━\n💵 الأسعار بالدولار من المورد مع هامش الربح المعتمد.";
+
+    if ($provider === 'canboso') {
+        $body = "💎 <b>الاشتراكات الرقمية</b>\n━━━━━━━━━━━━━━━━━━\n"
+            . "اختر التطبيق لعرض العروض المتاحة:";
+    } else {
+        $body = "📈 <b>قسم خدمات الرشق SMM</b>\n━━━━━━━━━━━━━━━━━━\n"
+            . "الخدمات المتاحة: <b>{$total}</b>\n"
+            . ($total > 0 ? "اختر القسم أو اعرض كل الخدمات من الأزرار بالأسفل." : "لا توجد خدمات SMM متاحة حاليًا. تحقق من إعدادات المزود ومزامنة الكتالوج.")
+            . "\n━━━━━━━━━━━━━━━━━━\n💵 الأسعار بالدولار من المورد مع هامش الربح المعتمد.";
+    }
     bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $body,
         'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
 }
