@@ -16,7 +16,7 @@ $check = static function (bool $condition, string $label) use (&$checks): void {
 $check(oneclickdz_mobile_operator('0779145485') === 'DJEZZY', '07 maps to Djezzy');
 $check(oneclickdz_mobile_refund_message(['refund_message' => '  سبب الإرجاع  ']) === 'سبب الإرجاع', 'mobile refund message is trimmed and preserved');
 $check(oneclickdz_mobile_refund_message([]) === 'لم تكتمل التعبئة وأعاد المزود المبلغ إلى محفظتك.', 'mobile refund message has a safe Arabic fallback');
-$check(strlen(oneclickdz_mobile_refund_message(['refund_message' => str_repeat('a', 600)])) <= 1600, 'mobile refund message is bounded to 400 UTF-8 characters');
+$check(mb_strlen(oneclickdz_mobile_refund_message(['refund_message' => str_repeat('a', 600)]), 'UTF-8') === 400, 'mobile refund message is bounded to 400 UTF-8 characters');
 $check(oneclickdz_mobile_operator('0551234567') === 'OOREDOO', '05 maps to Ooredoo');
 $check(oneclickdz_mobile_operator('0661234567') === 'MOBILIS', '06 maps to Mobilis');
 $check(oneclickdz_mobile_operator('0461234567') === null, 'unsupported prefix rejected');
