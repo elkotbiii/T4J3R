@@ -2522,12 +2522,12 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     $rshq['mode'][$from_id] = null;
     $rshq['oneclickdz_flow'][$from_id] = ['step' => 'mobile_type', 'phone' => $phone, 'operator' => $operator];
     SETJSON($rshq);
+    // Only expose the regular and invoice plan types backed by documented v3 dynamicPlans.
+    // GetMenu offers and international top-ups stay hidden until their exact supplier contracts are verified.
     $rows = [
         [['text' => __('flexy_mobile_regular'), 'callback_data' => 'flexy|mobile_regular']],
         [['text' => __('flexy_mobile_invoice'), 'callback_data' => 'flexy|mobile_invoice']],
-        [['text' => __('flexy_mobile_offers'), 'callback_data' => 'flexy|mobile_offers']],
     ];
-    if ($operator === 'MOBILIS') $rows[] = [['text' => __('flexy_mobile_international'), 'callback_data' => 'flexy|mobile_international']];
     $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']];
     bot('sendMessage', [
         'chat_id' => $chat_id,
