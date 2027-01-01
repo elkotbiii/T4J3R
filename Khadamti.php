@@ -2229,7 +2229,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $resultText = '✅ تمت تعبئة الهاتف بنجاح.';
             $rows = [];
         } elseif ($state === 'REFUNDED') {
-            $resultText = '❌ لم تكتمل التعبئة. أعاد المزود المبلغ إلى محفظتك.';
+            $resultText = '❌ ' . htmlspecialchars(oneclickdz_mobile_refund_message($topup), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             $rows = [];
         } else {
             $resultText = '⏳ تم تسجيل طلب التعبئة، لكن النتيجة لم تُحسم بعد. لا تعاود الشراء؛ يمكنك متابعة المرجع أدناه.';
@@ -2264,7 +2264,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $resultText = '✅ تمت تعبئة الهاتف بنجاح.';
                 $rows = [];
             } elseif ($state === 'REFUNDED') {
-                $resultText = '❌ تمت إعادة المبلغ إلى محفظتك.';
+                $resultText = '❌ ' . htmlspecialchars(oneclickdz_mobile_refund_message($topup), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                 $rows = [];
             } else {
                 $resultText = '⏳ حالة طلبك: ' . $state . '. لا تعاود الشراء قبل حسم النتيجة.';
