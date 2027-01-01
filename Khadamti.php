@@ -719,6 +719,11 @@ if ($data !== null && strpos((string) $data, 'cr7auth|') === 0) {
     exit;
 }
 if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with((string)$data, 'cr7fg|admin')) {
+    if (!cr7_auth_is_logged_in($db, (int)$from_id)) {
+        bot('answerCallbackQuery', ['callback_query_id'=>$update->callback_query->id ?? '', 'text'=>__('auth_login_required'), 'show_alert'=>true]);
+        cr7_auth_send_welcome((int)$chat_id);
+        exit;
+    }
     // Gift inventory operations own their short, atomic DB transactions.
     $db->commit();
     $parts = explode('|', (string)$data);
