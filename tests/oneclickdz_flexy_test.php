@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../oneclickdz_flexy.php';
 require_once __DIR__ . '/../oneclickdz_gifts.php';
 require_once __DIR__ . '/../oneclickdz_free_gifts.php';
+require_once __DIR__ . '/../cr7_levels.php';
 
 $checks = 0;
 $check = static function (bool $condition, string $label) use (&$checks): void {
@@ -159,4 +160,18 @@ $check(cr7_free_gift_canva_completion_action('awaiting_admin') === 'finalize', '
 $check(cr7_free_gift_canva_completion_action('delivered') === 'notify', 'Canva original admin button retries notification after delivery already committed');
 $check(cr7_free_gift_canva_completion_action('delivering') === 'reject', 'Canva in-progress delivery cannot be finalized twice');
 $check(cr7_free_gift_canva_completion_action('cancelled') === 'reject', 'Canva cancelled request cannot be fulfilled');
+$check(cr7_levels_base_index(1999) === 0, 'less than $20 stays Default');
+$check(cr7_levels_base_index(2000) === 1, '$20 reaches Bronze');
+$check(cr7_levels_base_index(9999) === 1, 'below $100 stays Bronze');
+$check(cr7_levels_base_index(10000) === 2, '$100 reaches Silver');
+$check(cr7_levels_base_index(25000) === 3, '$250 reaches Gold');
+$check(cr7_levels_base_index(50000) === 4, '$500 reaches Platinum');
+$check(cr7_levels_effective_index(25000, 29) === 3, 'no downgrade before 30 inactive days');
+$check(cr7_levels_effective_index(25000, 30) === 2, 'Gold drops one tier after 30 inactive days');
+$check(cr7_levels_effective_index(25000, 60) === 1, 'Gold drops one additional tier after 60 inactive days');
+$check(cr7_levels_effective_index(50000, 120) === 0, 'Platinum drops one tier per 30-day inactive period');
+$check(cr7_levels_effective_index(50000, 0) === 4, 'new purchase activity restores spend-earned rank');
+$check(cr7_levels_purchase_points(1999) === 19, 'purchase points accumulate by completed whole USD');
+$check(cr7_levels_purchase_points(2000) === 20, '$20 completed spend earns 20 purchase PTS');
+$check(array_column(cr7_levels_config(), 'reward_pts') === [0,100,250,500,1000], 'promotion rewards match agreed one-time PTS values');
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
