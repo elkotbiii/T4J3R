@@ -102,6 +102,7 @@ function cr7_free_gift_bootstrap(mysqli $db): void
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             delivered_at TIMESTAMP NULL,
             expires_at TIMESTAMP NULL,
+            customer_email_cipher MEDIUMTEXT NULL,
             UNIQUE KEY cr7_gift_request_unique (request_token),
             UNIQUE KEY cr7_gift_user_product_unique (user_id,product_key),
             KEY cr7_gift_redemption_stock (inventory_id,status),
@@ -110,6 +111,12 @@ function cr7_free_gift_bootstrap(mysqli $db): void
     ];
     foreach ($queries as $sql) {
         if (!$db->query($sql)) throw new RuntimeException('تعذر تجهيز جداول التفعيل المجاني.');
+    }
+    $column = $db->query("SHOW COLUMNS FROM cr7_free_gift_redemptions LIKE 'customer_email_cipher'");
+    if ($column && $column->num_rows === 0) {
+        if (!$db->query("ALTER TABLE cr7_free_gift_redemptions ADD COLUMN customer_email_cipher MEDIUMTEXT NULL AFTER expires_at")) {
+            throw new RuntimeException('تعذر تحديث مخطط طلبات Canva.');
+        }
     }
 }
 }
