@@ -402,6 +402,8 @@ if($text == "/start"){
                 [['text' => "الاشتراك الاجباري", 'callback_data' => "ijbare"], ['text' => "الاذاعه", 'callback_data' => "broadcast"]],
                 [['text' => "النسخ الاحتياطيه", 'callback_data' => "Nsxa"],['text' => "نقل الملكيه", 'callback_data' => "thoilmlk"]],
                 [['text' => "🎁 تسعير بطاقات الهدايا", 'callback_data' => "giftpricing"]],
+                [['text' => "🎁 مخزون التفعيل المجاني", 'callback_data' => "cr7fg|admin"]],
+
                 [['text' => "• اعدادات البوت •", 'callback_data' => "rshqG"]],
             ]
         ];
@@ -524,6 +526,70 @@ if($data == "check_subscription"){
         ]);
     }
     exit; 
+}
+
+if (isset($data) && is_string($data) && strpos($data, 'cr7fg|') === 0) {
+    if (!isAdmin($kznn, $from_id)) {
+        bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id ?? '', 'text' => 'هذا القسم للإدارة فقط.', 'show_alert' => true]);
+        exit;
+    }
+    cr7_free_gift_bootstrap($kznn);
+    $parts = explode('|', $data);
+    $action = $parts[1] ?? '';
+    if ($action === 'admin') {
+        $stats = cr7_free_gift_stock_stats($kznn);
+        $products = cr7_free_gift_products();
+        $rows = [];
+        foreach ($products as $key => $product) {
+            $s = $stats[$key];
+            $rows[] = [['text' => $product['title'] . ' | متاح ' . (int)$s['available'] . ' | محجوز ' . (int)$s['reserved'] . ' | مسلّم ' . (int)$s['delivered'], 'callback_data' => 'cr7fg|product|' . $key]];
+        }
+        $rows[] = [['text' => '⬅️ رجوع', 'callback_data' => 'setting']];
+        bot('EditMessageText', ['chat_id'=>$chat_id, 'message_id'=>$message_id,
+            'text'=>"🎁 <b>مخزون التفعيل المجاني</b>\n\nاختر المنتج لإضافة حسابات أو أكواد أو روابط يدوياً.", 'parse_mode'=>'HTML',
+            'reply_markup'=>json_encode(['inline_keyboard'=>$rows])]);
+        exit;
+    }
+    if ($action === 'product' && isset(cr7_free_gift_products()[$parts[2] ?? ''])) {
+        $key = $parts[2];
+        $rows = [];
+        if ($key === 'canva') {
+            $rows = [
+                [['text'=>'دعوة/رابط شخصي لكل عميل','callback_data'=>'cr7fg|mode|canva|personal_link']],
+                [['text'=>'كود Canva','callback_data'=>'cr7fg|mode|canva|code']],
+                [['text'=>'رابط مشترك بعدد استخدامات','callback_data'=>'cr7fg|mode|canva|shared_link']],
+            ];
+        } elseif ($key === 'netflix') {
+            $rows = [[['text'=>'إضافة كود تفعيل','callback_data'=>'cr7fg|mode|netflix|code']]];
+        } else {
+            $rows = [[['text'=>'إضافة حساب Muse جاهز','callback_data'=>'cr7fg|mode|muse|single']]];
+        }
+        $rows[] = [['text'=>'⬅️ رجوع للمخزون','callback_data'=>'cr7fg|admin']];
+        bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,
+            'text'=>'اختر طريقة التخزين للمنتج: <b>'.htmlspecialchars(cr7_free_gift_products()[$key]['title'], ENT_QUOTES, 'UTF-8').'</b>',
+            'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows])]);
+        exit;
+    }
+    if ($action === 'mode' && isset(cr7_free_gift_products()[$parts[2] ?? ''])) {
+        $key = $parts[2]; $mode = $parts[3] ?? '';
+        try {
+            cr7_free_gift_set_admin_session($kznn, (int)$from_id, $key, $mode);
+        } catch (Throwable $e) {
+            bot('answerCallbackQuery',['callback_query_id'=>$update->callback_query->id ?? '', 'text'=>'تعذر بدء إضافة المخزون.','show_alert'=>true]);
+            exit;
+        }
+        $instructions = [
+            'muse' => "أرسل بيانات الحساب بهذا الشكل:\n<code>email | رابط الوصول للبريد</code>",
+            'netflix' => "أرسل كود Netflix كما هو. كل رسالة تضيف كوداً واحداً.",
+            'personal_link' => "أرسل بيانات الدعوة الشخصية بهذا الشكل:\n<code>email | رابط الدعوة</code>",
+            'code' => "أرسل كود Canva كما هو.",
+            'shared_link' => "أرسل عدد الاستخدامات ثم | ثم الرابط:\n<code>100 | https://...</code>",
+        ];
+        bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,
+            'text'=>"📥 <b>إضافة مخزون</b>\n\n".($instructions[$mode] ?? 'أرسل بيانات المنتج.') ."\n\nأرسل /cancel للإلغاء.",
+            'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>[[['text'=>'إلغاء','callback_data'=>'cr7fg|admin']]]])]);
+        exit;
+    }
 }
 
 if($data == "setting" && isAdmin($kznn, $from_id)){
