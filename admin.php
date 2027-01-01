@@ -547,7 +547,7 @@ if (isset($data) && is_string($data) && preg_match('/^cr7fg\\|(admin|product|mod
         }
         $rows[] = [['text' => '⬅️ رجوع', 'callback_data' => 'setting']];
         bot('EditMessageText', ['chat_id'=>$chat_id, 'message_id'=>$message_id,
-            'text'=>"🎁 <b>مخزون التفعيل المجاني</b>\n\nاختر المنتج لإضافة حسابات أو أكواد أو روابط يدوياً.", 'parse_mode'=>'HTML',
+            'text'=>"🎁 <b>مخزون التفعيل المجاني</b>\n\nاختر المنتج لإدارة المخزون وطلبات التفعيل اليدوي.", 'parse_mode'=>'HTML',
             'reply_markup'=>json_encode(['inline_keyboard'=>$rows])]);
         exit;
     }
@@ -565,7 +565,7 @@ if (isset($data) && is_string($data) && preg_match('/^cr7fg\\|(admin|product|mod
         }
         $rows[] = [['text'=>'⬅️ رجوع للمخزون','callback_data'=>'cr7fg|admin']];
         $adminProductText = $key === 'canva'
-            ? "🎨 <b>Canva Pro</b>\\n\\nلا يلزم إضافة روابط أو أكواد إلى المخزون. يرسل العميل بريده الإلكتروني فقط، ثم تصلك بيانات الطلب لتقوم بإرسال دعوة Canva يدوياً."
+            ? "🎨 <b>Canva Pro</b>\n\nلا يلزم إضافة روابط أو أكواد إلى المخزون. يرسل العميل بريده الإلكتروني فقط، ثم تصلك بيانات الطلب لتقوم بإرسال دعوة Canva يدوياً."
             : 'اختر طريقة التخزين للمنتج: <b>'.htmlspecialchars(cr7_free_gift_products()[$key]['title'], ENT_QUOTES, 'UTF-8').'</b>';
         bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,
             'text'=>$adminProductText,
