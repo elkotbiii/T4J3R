@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../oneclickdz_flexy.php';
 require_once __DIR__ . '/../oneclickdz_gifts.php';
+require_once __DIR__ . '/../oneclickdz_free_gifts.php';
 
 $checks = 0;
 $check = static function (bool $condition, string $label) use (&$checks): void {
@@ -154,4 +155,8 @@ try { oneclickdz_gift_check_order('../bad'); }
 catch (InvalidArgumentException $e) { $invalidGiftOrderId = true; }
 $check($invalidGiftOrderId, 'gift order status rejects unsafe order identifier');
 
+$check(cr7_free_gift_canva_completion_action('awaiting_admin') === 'finalize', 'Canva admin confirmation finalizes a pending manual invitation');
+$check(cr7_free_gift_canva_completion_action('delivered') === 'notify', 'Canva original admin button retries notification after delivery already committed');
+$check(cr7_free_gift_canva_completion_action('delivering') === 'reject', 'Canva in-progress delivery cannot be finalized twice');
+$check(cr7_free_gift_canva_completion_action('cancelled') === 'reject', 'Canva cancelled request cannot be fulfilled');
 echo "OK: {$checks} OneClickDZ helper checks passed.\n";
