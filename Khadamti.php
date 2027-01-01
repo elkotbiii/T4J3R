@@ -747,7 +747,7 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
         $lines[] = ""; $lines[] = "👇 اضغط على أي باقة للتفاصيل:";
         $botUsername = ltrim((string)($GLOBALS['usrbot'] ?? ''), '@');
         if ($botUsername === '') $botUsername = ltrim((string)($GLOBALS['bot_username'] ?? ''), '@');
-        if ($botUsername !== '') {
+        if ($botUsername !== '' && strcasecmp($botUsername, 'UnknownBot') !== 0) {
             $rows[] = [['text'=>'🔗 رابط دعوة صديق','url'=>'https://t.me/'.$botUsername.'?start=fgref_'.(int)$from_id]];
         }
         $rows[] = [['text'=>'🔄 تحقق من دعوات الأصدقاء','callback_data'=>'cr7fg|verify']];
