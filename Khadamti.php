@@ -6696,7 +6696,16 @@ $isUserStart = ($text_clean == "/stat");
 
 if($isInviteLink || $isNormalStart) {
  // Only a Telegram user with no earlier bot registration can qualify as a new invite.
- $isFirstBotVisit = empty($rshq['registered_at'][$from_id]);
+ $isFirstBotVisit = empty($rshq['registered_at'][$from_id]) && empty($rshq['invited_users'][$from_id]);
+ // Existing store accounts are never eligible as newly invited users.
+ if ($isFirstBotVisit) {
+     $existingAccount = $db->prepare('SELECT telegram_id FROM cr7_accounts WHERE telegram_id=? LIMIT 1');
+     if ($existingAccount) {
+         $existingAccount->bind_param('i', $from_id);
+         if ($existingAccount->execute() && $existingAccount->get_result()->fetch_assoc()) $isFirstBotVisit = false;
+         $existingAccount->close();
+     }
+ }
  // Persist the first date this account was seen by the current bot version.
  if ($isFirstBotVisit) {
      $rshq['registered_at'][$from_id] = time();
