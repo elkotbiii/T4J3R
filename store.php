@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/cr7_levels.php';
 require_once __DIR__ . '/store_pricing.php';
 require_once __DIR__ . '/store_smm.php';
 /**
@@ -498,6 +499,8 @@ function store_bootstrap(mysqli $db): void
     store_add_column($db, 'store_services', 'price_usd_cents', 'price_usd_cents INT NOT NULL DEFAULT 0');
     store_add_column($db, 'store_offers', 'price_usd_cents', 'price_usd_cents INT NOT NULL DEFAULT 0');
     store_add_column($db, 'store_orders', 'amount_usd_cents', 'amount_usd_cents INT NOT NULL DEFAULT 0');
+    store_add_column($db, 'store_orders', 'completed_at', 'completed_at DATETIME NULL DEFAULT NULL');
+    cr7_levels_bootstrap($db);
     store_add_column($db, 'store_orders', 'wallet_ledger_key', "wallet_ledger_key VARCHAR(120) NOT NULL DEFAULT ''");
     // A checkout idempotency key must be unique at the database boundary. This
     // prevents two concurrent Telegram callbacks from creating two provider orders
@@ -3000,13 +3003,33 @@ function store_mark_order_completed(mysqli $db, int $orderId): bool
     if ($orderId <= 0) {
         return false;
     }
-    $stmt = $db->prepare("UPDATE store_orders SET status='completed', proof_sent=0 WHERE id=? AND status IN ('pending','processing','review')");
+    $stmt = $db->prepare("UPDATE store_orders SET status='completed', completed_at=NOW(), proof_sent=0 WHERE id=? AND status IN ('pending','processing','review')");
     if (!$stmt) {
         return false;
     }
     $stmt->bind_param('i', $orderId);
     $ok = $stmt->execute() && $stmt->affected_rows === 1;
     $stmt->close();
+    if ($ok) {
+        $owner = $db->prepare("SELECT user_id FROM store_orders WHERE id=? LIMIT 1");
+        if ($owner) {
+            $owner->bind_param('i', $orderId);
+            if ($owner->execute()) {
+                $order = $owner->get_result()->fetch_assoc();
+                $telegramId = (int) ($order['user_id'] ?? 0);
+                if ($telegramId > 0) {
+                    try {
+                        cr7_levels_sync_user($db, $telegramId);
+                    } catch (Throwable $e) {
+                        // The completed order remains authoritative; the next levels
+                        // screen safely retries the idempotent reward synchronization.
+                        error_log('[cr7-levels] reward sync failed: ' . get_class($e));
+                    }
+                }
+            }
+            $owner->close();
+        }
+    }
     return $ok;
 }
 
