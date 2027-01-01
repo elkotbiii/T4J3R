@@ -2234,6 +2234,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'لم يتم العثور على طلب الشحن.', 'show_alert' => true]);
             exit;
         }
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
         $providerId = (string) ($order['provider_order_id'] ?? '');
         $statusResult = $providerId !== '' ? oneclickdz_mobile_check_by_id($providerId) : oneclickdz_mobile_check_by_ref($reference);
         if (empty($statusResult['ok'])) {
