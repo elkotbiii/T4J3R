@@ -1016,6 +1016,17 @@ function oneclickdz_mobile_apply_status(mysqli $db, int $userId, string $referen
     return $status;
 }
 
+
+/** Return a bounded supplier-provided Arabic explanation for a confirmed refund. */
+function oneclickdz_mobile_refund_message(array $topup): string
+{
+    $message = $topup['refund_message'] ?? null;
+    if (!is_string($message)) return 'لم تكتمل التعبئة وأعاد المزود المبلغ إلى محفظتك.';
+    $message = trim(preg_replace('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]/u', '', $message) ?? '');
+    if ($message === '') return 'لم تكتمل التعبئة وأعاد المزود المبلغ إلى محفظتك.';
+    return mb_substr($message, 0, 400, 'UTF-8');
+}
+
 function oneclickdz_order_find(mysqli $db, int $userId, string $reference): ?array
 {
     $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_dzd_centimes,
