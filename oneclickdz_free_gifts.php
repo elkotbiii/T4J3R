@@ -220,6 +220,75 @@ function cr7_free_gift_invite_progress(mysqli $db, int $userId): array
 }
 }
 
+if (!function_exists('cr7_free_gift_record_pending_invite')) {
+function cr7_free_gift_record_pending_invite(mysqli $db, int $referrerId, int $invitedUserId): bool
+{
+    if ($referrerId <= 0 || $invitedUserId <= 0 || $referrerId === $invitedUserId) return false;
+    foreach (array_keys(cr7_free_gift_products()) as $productKey) {
+        $stmt = $db->prepare("INSERT IGNORE INTO cr7_free_gift_invites
+            (referrer_id,invited_user_id,product_key,status) VALUES (?,?,?,'pending')");
+        if (!$stmt) throw new RuntimeException('تعذر حفظ الدعوة.');
+        $stmt->bind_param('iis', $referrerId, $invitedUserId, $productKey);
+        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حفظ الدعوة.'); }
+        $affected = $stmt->affected_rows;
+        $stmt->close();
+        if ($affected !== 1) return false;
+    }
+    return true;
+}
+}
+
+if (!function_exists('cr7_free_gift_verify_pending_invites')) {
+function cr7_free_gift_verify_pending_invites(mysqli $db, int $referrerId): array
+{
+    if ($referrerId <= 0) return ['verified'=>0,'revoked'=>0,'pending'=>0];
+    $channels = [];
+    $channelResult = $db->query("SELECT channel_id FROM forced_channels WHERE is_active=1 AND channel_id<>''");
+    if ($channelResult) {
+        while ($row = $channelResult->fetch_assoc()) $channels[] = (string)$row['channel_id'];
+        $channelResult->free();
+    }
+    $stmt = $db->prepare("SELECT DISTINCT invited_user_id FROM cr7_free_gift_invites
+        WHERE referrer_id=? AND status IN ('pending','available')");
+    if (!$stmt) throw new RuntimeException('تعذر قراءة الدعوات.');
+    $stmt->bind_param('i', $referrerId);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة الدعوات.'); }
+    $users = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+    $stmt->close();
+    $verified = 0; $revoked = 0; $pending = 0;
+    foreach ($users as $userRow) {
+        $invitee = (int)$userRow['invited_user_id'];
+        $joined = true;
+        foreach ($channels as $channelId) {
+            $member = bot('getChatMember', ['chat_id'=>$channelId,'user_id'=>$invitee]);
+            $status = (string)($member->result->status ?? '');
+            if (!($member->ok ?? false) || !in_array($status,['member','administrator','creator'],true)) {
+                $joined = false; break;
+            }
+        }
+        if ($joined) {
+            $update = $db->prepare("UPDATE cr7_free_gift_invites SET status='available'
+                WHERE referrer_id=? AND invited_user_id=? AND status='pending'");
+            if (!$update) throw new RuntimeException('تعذر اعتماد الدعوة.');
+            $update->bind_param('ii',$referrerId,$invitee);
+            if (!$update->execute()) { $update->close(); throw new RuntimeException('تعذر اعتماد الدعوة.'); }
+            if ($update->affected_rows > 0) $verified++;
+            $update->close();
+        } else {
+            $update = $db->prepare("UPDATE cr7_free_gift_invites SET status='revoked'
+                WHERE referrer_id=? AND invited_user_id=? AND status='available'");
+            if (!$update) throw new RuntimeException('تعذر تحديث حالة الدعوة.');
+            $update->bind_param('ii',$referrerId,$invitee);
+            if (!$update->execute()) { $update->close(); throw new RuntimeException('تعذر تحديث حالة الدعوة.'); }
+            if ($update->affected_rows > 0) $revoked++;
+            $update->close();
+            $pending++;
+        }
+    }
+    return ['verified'=>$verified,'revoked'=>$revoked,'pending'=>$pending];
+}
+}
+
 if (!function_exists('cr7_free_gift_record_verified_invite')) {
 function cr7_free_gift_record_verified_invite(mysqli $db, int $referrerId, int $invitedUserId): bool
 {
