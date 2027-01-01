@@ -745,6 +745,12 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
             $rows[] = [['text'=>$product['title'],'callback_data'=>'cr7fg|detail|'.$key]];
         }
         $lines[] = ""; $lines[] = "👇 اضغط على أي باقة للتفاصيل:";
+        $botUsername = ltrim((string)($GLOBALS['usrbot'] ?? ''), '@');
+        if ($botUsername === '') $botUsername = ltrim((string)($GLOBALS['bot_username'] ?? ''), '@');
+        if ($botUsername !== '') {
+            $rows[] = [['text'=>'🔗 رابط دعوة صديق','url'=>'https://t.me/'.$botUsername.'?start=fgref_'.(int)$from_id]];
+        }
+        $rows[] = [['text'=>'🔄 تحقق من دعوات الأصدقاء','callback_data'=>'cr7fg|verify']];
         $rows[] = [['text'=>'⬅️ القائمة الرئيسية','callback_data'=>'cr7fg|close']];
         bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
         bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>implode("\n",$lines),'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows],JSON_UNESCAPED_UNICODE)]);
@@ -764,6 +770,16 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
         $rows[]=[['text'=>'⬅️ رجوع إلى الباقات','callback_data'=>'cr7fg|list']];
         bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
         bot('EditMessageText',['chat_id'=>$chat_id,'message_id'=>$message_id,'text'=>$text,'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows],JSON_UNESCAPED_UNICODE)]);
+        exit;
+    }
+    if ($action === 'verify') {
+        try {
+            $result = cr7_free_gift_verify_pending_invites($db, (int)$from_id);
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId]);
+            bot('sendMessage',['chat_id'=>$chat_id,'text'=>"🔄 <b>نتيجة التحقق</b>\n\n✅ دعوات جديدة مؤكدة: ".$result['verified']."\n↩️ دعوات أُلغيت لمغادرة القنوات: ".$result['revoked']."\n⏳ دعوات لم تكتمل شروطها: ".$result['pending']."\n\nتأكد أن أصدقاءك انضموا إلى جميع قنوات الاشتراك المطلوبة.",'parse_mode'=>'HTML']);
+        } catch (Throwable $e) {
+            bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>'تعذر التحقق من الدعوات حالياً.','show_alert'=>true]);
+        }
         exit;
     }
     if ($action === 'notready') {
