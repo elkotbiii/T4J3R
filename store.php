@@ -949,6 +949,98 @@ function store_category_emoji(string $name): string
  * Keep the provider's official product name while adding an Arabic label for
  * widely recognized services. Unknown names remain unchanged; never guess.
  */
+/**
+ * CR7 STORE premium Telegram emoji catalogue.
+ * IDs are applied to HTML message text; keyboard buttons keep Unicode icons
+ * because Telegram keyboard button labels do not accept custom-emoji entities.
+ */
+function store_custom_emoji_catalog(): array
+{
+    return [
+        ['💳','6039883573446584060',['redotpay','ريدوت باي','ريدوتباي']],
+        ['🟡','6039582908555992947',['binance','بايننس','بينانس']],
+        ['📮','6042014083383828495',['baridimob','بريدي موب','بريديموب']],
+        ['💵','6039754827506918138',['usdt']],
+        ['🔶','6039801591110837135',['bybit','بايبيت']],
+        ['🤖','6039449841879228393',['chatgpt','شات جبتي','شات جي بي تي']],
+        ['✨','6039524497000767282',['gemini','جيميناي']],
+        ['⚡','6039843041840209509',['grok','جروك']],
+        ['🎬','6041785475159563756',['capcut','كاب كت']],
+        ['🎵','6039425034148127030',['spotify','سبوتيفاي']],
+        ['📺','6039416869415297229',['youtube','يوتيوب']],
+        ['🍥','6041656832299113858',['crunchyroll','crunchyrool']],
+        ['🍿','6039504203280296029',['amazon prime video','amazon prime','امازون برايم']],
+        ['👻','6039695947800256643',['snapchat','سناب شات']],
+        ['🎨','6039719024659542735',['canva','كانفا']],
+        ['🌈','6039465647358878362',['picsart','بيسكارت']],
+        ['🔺','6039403172764589545',['adobe','ادوبي']],
+        ['🔺','6039617843819977804',['adobe express','ادوبي اكسبراس']],
+        ['🧩','6039330931414670538',['figma','فيڨما','فيغما']],
+        ['📝','6039334676626155763',['notion','نوشن']],
+        ['📹','6039441732980973278',['zoom','زووم']],
+        ['💼','6039439452353339970',['linkedin','ليندينك','لينكدإن']],
+        ['🎓','6039430518821362916',['coursera','كورسيرا']],
+        ['📚','6039328388794031848',['udemy','يوديمي']],
+        ['🦉','6039599465654918993',['duolingo','دولينجو']],
+        ['💻','6039365909628330651',['jetbrains','jetbraine','jetbrains edu']],
+        ['💻','6039752826052158218',['replit','ريبلايت']],
+        ['💗','6039566377226870814',['lovable','لوفابل']],
+        ['📖','6039673120049079788',['elevenlabs reader','eleven labs reader','ايلافن لابس ريادر']],
+        ['🧠','6039691506804071829',['muse ai','muse','ميوز']],
+        ['📄','6039753878319144456',['ilovepdf','i love pdf','اي لوف بي دي اف']],
+        ['🔒','6039389647912575012',['nordvpn','nord vpn','نورد في بي ان']],
+        ['🦈','6039503971352059456',['surfshark','سيرف شارك']],
+        ['🔐','6039865547468840880',['protonvpn','proton vpn','بروتون في بي ان']],
+        ['📽','5773965999074188332',['gamma','كاما gamma']],
+        ['🎥','5771650663809295221',['kling','كلينغ']],
+        ['⚡','5773751839119909083',['bolt.new','bolt new','بولت. نيو']],
+        ['✳','5798399307811922055',['claude','كلاود اي']],
+        ['💻','5798713493259559634',['chatgpt plus','شاتجبتي']],
+        ['🎵','5852442447505812822',['suno']],
+        ['🎬','5852499798204096747',['higgsfield','هيكس فيلد']],
+        ['🎬','5852645260156477961',['veo 3','فيو 3']],
+        ['🤖','5852798448755025762',['mous ai','mouse ai','ماوس اي']],
+        ['🎙','5852635003774575407',['wispr flow pro','wisper flow pro']],
+        ['💻','5852977557481202226',['langsmith']],
+        ['🔍','5852626431019853070',['pangram professional','pangram']],
+        ['🌙','5850725409775165659',['kimi ai','kimi','كيمي اي']],
+        ['🚂','5852457475596361993',['railway']],
+        ['🛡','5852499970002789312',['sentry']],
+        ['🦔','5852543886043390737',['posthog scale','posthog']],
+        ['🐱','5852935818989020162',['github']],
+        ['📩','5852865720827781711',['customer.io','customer io']],
+        ['💬','5850255613367428606',['fin ai agent','fin ai']],
+        ['🍓','5852584619513225402',['jam team','jam']],
+        ['🎥','5852553996396405076',['supercut pro','supercut']],
+        ['⌨','5852486715733712887',['text expander']],
+        ['💳','5852738813134119002',['stripe atlas']],
+        ['🏦','5852603294031028568',['mercury']],
+        ['🎨','5852840230196880172',['framer pro','framer']],
+        ['📱','5852592449238606047',['mobbin team','mobbin']],
+        ['📖','5852667405007856404',['readwise']],
+        ['🏟','5852466061235987599',['dazn']],
+        ['📚','5850363086334076295',['scribd']],
+        ['🎲','5852650865088799112',['wordwall pro','wordwall']],
+        ['🛡','5852971140800062345',['expressvpn','express vpn']],
+        ['🌐','5850345275104699954',['hostinger']],
+        ['🐳','5852778593121215328',['deepseek']],
+    ];
+}
+
+/** Wrap only a product/payment icon immediately followed by its matching name. */
+function store_apply_custom_emoji_html(string $text): string
+{
+    foreach (store_custom_emoji_catalog() as [$emoji, $id, $names]) {
+        foreach ($names as $name) {
+            $pattern = '/(' . preg_quote($emoji, '/') . ')(?=\\s*[^\\n<]{0,90}?' . preg_quote($name, '/') . ')/iu';
+            $text = preg_replace_callback($pattern, static function ($m) use ($id) {
+                return '<tg-emoji emoji-id="' . $id . '">' . $m[1] . '</tg-emoji>';
+            }, $text, 1) ?? $text;
+        }
+    }
+    return $text;
+}
+
 function store_display_name(string $name): string
 {
     $name = trim($name);
@@ -1016,6 +1108,15 @@ function store_display_name(string $name): string
                     return $name;
                 }
                 return $arabic . ' | ' . $name;
+            }
+        }
+    }
+    // Prefix the matching catalogue icon while preserving the provider's original name.
+    foreach (store_custom_emoji_catalog() as [$emoji, $customId, $needles]) {
+        foreach ($needles as $needle) {
+            if (mb_strpos($normalized, mb_strtolower($needle, 'UTF-8')) !== false) {
+                if (mb_strpos($name, $emoji, 0, 'UTF-8') !== 0) $name = $emoji . ' ' . $name;
+                break 2;
             }
         }
     }
