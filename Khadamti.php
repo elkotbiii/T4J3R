@@ -6645,11 +6645,14 @@ return true;
 }
 
 $invite_code = null;
+$freeGiftInviterId = null;
 $text_clean = trim($text);
 if (strpos($text_clean, "/start") === 0) {
     $parts = preg_split('/\\s+/', $text_clean);
     $payload = (string) ($parts[1] ?? '');
-    if (preg_match('/^ref_([A-Z0-9]{8})$/i', $payload, $match)) {
+    if (preg_match('/^fgref_([0-9]{1,20})$/', $payload, $match)) {
+        $freeGiftInviterId = (int)$match[1];
+    } elseif (preg_match('/^ref_([A-Z0-9]{8})$/i', $payload, $match)) {
         $invite_code = wallet_referral_resolve_code($db, $match[1]);
     } elseif (preg_match('/^[0-9]+$/', $payload)) {
         $invite_code = (int) $payload;
@@ -6671,13 +6674,23 @@ if ($invite_code === null && isset($update->message->entities)) {
     }
 }
 $isInviteLink = ($invite_code !== null && $invite_code > 0);
-$isNormalStart = ($text_clean == "/start" || $text_clean == "/start ");
+$isFreeGiftInviteLink = ($freeGiftInviterId !== null && $freeGiftInviterId > 0);
+$isNormalStart = ($text_clean == "/start" || $text_clean == "/start " || $isFreeGiftInviteLink);
 $isUserStart = ($text_clean == "/stat");
 
 if($isInviteLink || $isNormalStart) {
+ // Only a Telegram user with no earlier bot registration can qualify as a new invite.
+ $isFirstBotVisit = empty($rshq['registered_at'][$from_id]);
  // Persist the first date this account was seen by the current bot version.
- if (empty($rshq['registered_at'][$from_id])) {
+ if ($isFirstBotVisit) {
      $rshq['registered_at'][$from_id] = time();
+ }
+ if ($isFreeGiftInviteLink && $isFirstBotVisit && $freeGiftInviterId !== (int)$from_id) {
+     try {
+         cr7_free_gift_record_pending_invite($db, (int)$freeGiftInviterId, (int)$from_id);
+     } catch (Throwable $e) {
+         error_log('Free gift referral attribution failed: '.get_class($e));
+     }
  }
 // Reset wallet flow to ensure /start always returns to main menu
 $rshq['wallet_flow'][$from_id] = null;
