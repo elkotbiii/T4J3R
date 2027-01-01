@@ -804,7 +804,7 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
     if (($action === 'cancel' || $action === 'confirm') && isset($parts[2])) {
         $token=(string)$parts[2];
         if ($action === 'cancel') {
-            $cancelled=cr7_free_gift_cancel_reservation($db,$token,(int)$from_id);
+            $cancelled=cr7_free_gift_cancel_reservation($db,$token,(int)$from_id, true);
             bot('answerCallbackQuery',['callback_query_id'=>$botCallbackId,'text'=>$cancelled?'تم إلغاء الحجز.':'انتهت صلاحية الحجز.']);
             bot('sendMessage',['chat_id'=>$chat_id,'text'=>'تم إلغاء الاستبدال وإرجاع الدعوات والمخزون إلى المتاح.']);
             exit;
