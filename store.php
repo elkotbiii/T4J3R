@@ -1189,6 +1189,34 @@ function store_display_name(string $name): string
     return $name;
 }
 
+/** Return an English-only label for digital subscription app categories. */
+function store_subscription_english_name(string $name): string
+{
+    $display = trim(store_display_name($name));
+    $parts = preg_split('/\\s*\\|\\s*/u', $display) ?: [];
+    foreach ($parts as $part) {
+        $part = trim($part);
+        if ($part !== '' && preg_match('/[A-Za-z]/', $part)) {
+            $part = preg_replace('/[\\x{0600}-\\x{06FF}\\x{0750}-\\x{077F}\\x{08A0}-\\x{08FF}]+/u', '', $part) ?? $part;
+            return trim(preg_replace('/\\s{2,}/u', ' ', $part) ?? $part);
+        }
+    }
+
+    $known = [
+        'شات جي بي تي' => 'ChatGPT', 'تشات جي بي تي' => 'ChatGPT',
+        'كلاود' => 'Claude', 'جيميني' => 'Gemini', 'جروك' => 'Grok',
+        'كاب كت' => 'CapCut', 'كانفا' => 'Canva', 'أدوبي' => 'Adobe',
+        'جيم سباارك' => 'Genspark', 'جنس بارك' => 'Genspark',
+        'جيميل' => 'Gmail', 'لينكدإن' => 'LinkedIn', 'لينكد ان' => 'LinkedIn',
+        'فيسبوك' => 'Facebook', 'تيك توك' => 'TikTok', 'تيليجرام' => 'Telegram',
+        'يوتيوب' => 'YouTube', 'نتفلكس' => 'Netflix', 'سبوتيفاي' => 'Spotify',
+        'أمازون' => 'Amazon', 'مايكروسوفت' => 'Microsoft', 'آبل' => 'Apple',
+        'ديسكورد' => 'Discord', 'نوشن' => 'Notion', 'زوم' => 'Zoom',
+    ];
+    $key = mb_strtolower(trim($name), 'UTF-8');
+    return $known[$key] ?? $display;
+}
+
 /** Pull the official S7SH categories and keep their ids on the local rows. */
 function store_sync_categories(mysqli $db, StoreS7SH $client): array
 {
@@ -1940,16 +1968,15 @@ function store_show_provider_categories(mysqli $db, array $rshq, $chat_id, $mess
             'style' => 'primary',
         ];
 
-        // The three-column branded app grid is specific to digital subscriptions.
-        // Keep SMM's existing two-column category labels and counts unchanged.
+        // Digital subscription app tiles use English-only labels and a three-column layout.
         if ($provider === 'canboso') {
             $customEmojiId = store_product_custom_emoji_id($categoryName);
+            $englishLabel = store_subscription_english_name($categoryName);
             if ($customEmojiId !== '') {
                 $button['icon_custom_emoji_id'] = $customEmojiId;
-                // Telegram renders the custom icon separately; avoid a duplicate Unicode icon.
-                $button['text'] = preg_replace('/^\S+\s+/u', '', $label, 1) ?? $label;
+                $button['text'] = $englishLabel;
             } else {
-                $button['text'] = trim((string) ($cat['emoji'] ?? '') . ' ' . $label);
+                $button['text'] = trim((string) ($cat['emoji'] ?? '') . ' ' . $englishLabel);
             }
         } else {
             $button['text'] = trim((string) ($cat['emoji'] ?? '') . ' ' . $label) . ' (' . $count . ')';
