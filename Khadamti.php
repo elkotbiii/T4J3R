@@ -2198,18 +2198,32 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $send = oneclickdz_mobile_send((string) $freshPlan['code'], (string) $flow['phone'], $amountDzd, $reference);
         $providerData = !empty($send['ok']) ? ($send['data'] ?? []) : [];
         $providerId = (string) ($providerData['topupId'] ?? '');
-        $statusResult = $providerId !== ''
-            ? oneclickdz_mobile_check_by_id($providerId)
-            : oneclickdz_mobile_check_by_ref($reference);
-        if (empty($statusResult['ok'])) {
+        $statusResult = null;
+        $topup = [];
+        $state = 'UNKNOWN';
+        // The provider documents 5–10 second polling. Retry briefly while the
+        // order is unresolved; never resend the top-up from this loop.
+        for ($pollAttempt = 0; $pollAttempt < 3; $pollAttempt++) {
+            $statusResult = $providerId !== ''
+                ? oneclickdz_mobile_check_by_id($providerId)
+                : oneclickdz_mobile_check_by_ref($reference);
+            if (!empty($statusResult['ok'])) {
+                $topup = $statusResult['data'] ?? [];
+                $providerId = $providerId !== '' ? $providerId : (string) ($topup['topupId'] ?? $topup['_id'] ?? '');
+                $providerStatus = strtoupper((string) ($topup['status'] ?? 'UNKNOWN_ERROR'));
+                $state = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
+                    $providerStatus, $providerId !== '' ? $providerId : null);
+                if (in_array($state, ['FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR', 'UNKNOWN'], true)) {
+                    break;
+                }
+            } else {
+                $state = 'UNKNOWN';
+            }
+            if ($pollAttempt < 2) usleep(5000000);
+        }
+        if ($state === 'UNKNOWN') {
             oneclickdz_order_update_status($db, (int) $from_id, $reference, 'UNKNOWN',
                 $providerId !== '' ? $providerId : null);
-            $state = 'UNKNOWN';
-        } else {
-            $topup = $statusResult['data'] ?? [];
-            $providerId = $providerId !== '' ? $providerId : (string) ($topup['topupId'] ?? $topup['_id'] ?? '');
-            $state = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
-                (string) ($topup['status'] ?? 'UNKNOWN_ERROR'), $providerId !== '' ? $providerId : null);
         }
         if ($state === 'FULFILLED') {
             $resultText = '✅ تمت تعبئة الهاتف بنجاح.';
