@@ -363,16 +363,31 @@ function cr7_free_gift_reserve(mysqli $db, int $userId, string $productKey): arr
         $invites->close();
         if (count($inviteRows) < $required) throw new RuntimeException('FREE_GIFT_INVITES_INSUFFICIENT');
 
-        $stock = $db->prepare("SELECT id,delivery_mode,payload_cipher,remaining_uses,reserved_uses
-            FROM cr7_free_gift_inventory
-            WHERE product_key=? AND status='available' AND remaining_uses>reserved_uses
-            ORDER BY id ASC LIMIT 1 FOR UPDATE");
-        if (!$stock) throw new RuntimeException('تعذر حجز المنتج من المخزون.');
-        $stock->bind_param('s', $productKey);
-        if (!$stock->execute()) { $stock->close(); throw new RuntimeException('تعذر حجز المنتج من المخزون.'); }
-        $item = $stock->get_result()->fetch_assoc();
-        $stock->close();
-        if (!$item) throw new RuntimeException('FREE_GIFT_OUT_OF_STOCK');
+        if ($productKey === 'canva') {
+            // Canva is fulfilled manually by the store owner; create one internal
+            // reservation slot instead of requiring a preloaded invitation link.
+            $manualCipher = cr7_free_gift_encrypt(['manual_invite'=>'1']);
+            $manual = $db->prepare("INSERT INTO cr7_free_gift_inventory
+                (product_key,delivery_mode,payload_cipher,max_uses,remaining_uses,added_by)
+                VALUES ('canva','single',?,1,1,0)");
+            if (!$manual) throw new RuntimeException('تعذر تجهيز طلب دعوة Canva.');
+            $manual->bind_param('s', $manualCipher);
+            if (!$manual->execute()) { $manual->close(); throw new RuntimeException('تعذر تجهيز طلب دعوة Canva.'); }
+            $manualId = (int)$manual->insert_id;
+            $manual->close();
+            $item = ['id'=>$manualId,'delivery_mode'=>'manual_invite','payload_cipher'=>$manualCipher];
+        } else {
+            $stock = $db->prepare("SELECT id,delivery_mode,payload_cipher,remaining_uses,reserved_uses
+                FROM cr7_free_gift_inventory
+                WHERE product_key=? AND status='available' AND remaining_uses>reserved_uses
+                ORDER BY id ASC LIMIT 1 FOR UPDATE");
+            if (!$stock) throw new RuntimeException('تعذر حجز المنتج من المخزون.');
+            $stock->bind_param('s', $productKey);
+            if (!$stock->execute()) { $stock->close(); throw new RuntimeException('تعذر حجز المنتج من المخزون.'); }
+            $item = $stock->get_result()->fetch_assoc();
+            $stock->close();
+            if (!$item) throw new RuntimeException('FREE_GIFT_OUT_OF_STOCK');
+        }
 
         $update = $db->prepare("UPDATE cr7_free_gift_inventory SET reserved_uses=reserved_uses+1 WHERE id=? AND remaining_uses>reserved_uses");
         if (!$update) throw new RuntimeException('تعذر تثبيت حجز المخزون.');
