@@ -6717,6 +6717,8 @@ if($isInviteLink || $isNormalStart) {
  if ($isFreeGiftInviteLink && $isFirstBotVisit && $freeGiftInviterId !== (int)$from_id) {
      try {
          cr7_free_gift_record_pending_invite($db, (int)$freeGiftInviterId, (int)$from_id);
+         // Commit the attribution before the language-picker branch can exit.
+         $db->commit();
      } catch (Throwable $e) {
          error_log('Free gift referral attribution failed: '.get_class($e));
      }
