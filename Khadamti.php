@@ -7058,8 +7058,8 @@ $reply_markup[] = $currentRow;
 }
 }
 // These CR7 STORE features must also appear in the actual legacy /start keyboard.
-$reply_markup[] = [['text' => '🎁 التفعيل المجاني بالدعوات', 'callback_data' => 'cr7fg|list', 'style' => 'success']];
-$reply_markup[] = [['text' => '🏆 نظام المستويات والنقاط', 'callback_data' => 'cr7level|home', 'style' => 'primary']];
+$reply_markup[] = [['text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '🎁 Free Gift Activation' : '🎁 التفعيل المجاني بالدعوات', 'callback_data' => 'cr7fg|list', 'style' => 'success']];
+$reply_markup[] = [['text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '🏆 Levels & Points' : '🏆 نظام المستويات والنقاط', 'callback_data' => 'cr7level|home', 'style' => 'primary']];
 $reply_markup = json_encode(['inline_keyboard' => $reply_markup]);
 bot('sendMessage',[
 'chat_id' => $chat_id,
