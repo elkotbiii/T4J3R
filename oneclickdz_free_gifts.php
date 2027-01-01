@@ -85,6 +85,12 @@ function cr7_free_gift_bootstrap(mysqli $db): void
             KEY cr7_gift_invite_progress (referrer_id,product_key,status),
             KEY cr7_gift_invite_user (invited_user_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS cr7_free_gift_admin_sessions (
+            admin_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+            product_key VARCHAR(20) NOT NULL,
+            delivery_mode VARCHAR(20) NOT NULL,
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS cr7_free_gift_redemptions (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             request_token CHAR(32) NOT NULL,
@@ -104,6 +110,41 @@ function cr7_free_gift_bootstrap(mysqli $db): void
     foreach ($queries as $sql) {
         if (!$db->query($sql)) throw new RuntimeException('تعذر تجهيز جداول التفعيل المجاني.');
     }
+}
+}
+
+if (!function_exists('cr7_free_gift_set_admin_session')) {
+function cr7_free_gift_set_admin_session(mysqli $db, int $adminId, string $productKey, string $mode): void
+{
+    if (!isset(cr7_free_gift_products()[$productKey])) throw new InvalidArgumentException('FREE_GIFT_PRODUCT_INVALID');
+    $allowed = $productKey === 'canva' ? ['personal_link','code','shared_link'] : ['single','code'];
+    if (!in_array($mode, $allowed, true)) throw new InvalidArgumentException('FREE_GIFT_MODE_INVALID');
+    $stmt = $db->prepare("REPLACE INTO cr7_free_gift_admin_sessions (admin_id,product_key,delivery_mode) VALUES (?,?,?)");
+    if (!$stmt) throw new RuntimeException('تعذر حفظ جلسة إضافة المخزون.');
+    $stmt->bind_param('iss', $adminId, $productKey, $mode);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حفظ جلسة إضافة المخزون.'); }
+    $stmt->close();
+}
+}
+
+if (!function_exists('cr7_free_gift_get_admin_session')) {
+function cr7_free_gift_get_admin_session(mysqli $db, int $adminId): ?array
+{
+    $stmt = $db->prepare("SELECT product_key,delivery_mode FROM cr7_free_gift_admin_sessions WHERE admin_id=? LIMIT 1");
+    if (!$stmt) return null;
+    $stmt->bind_param('i', $adminId);
+    if (!$stmt->execute()) { $stmt->close(); return null; }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    return $row;
+}
+}
+
+if (!function_exists('cr7_free_gift_clear_admin_session')) {
+function cr7_free_gift_clear_admin_session(mysqli $db, int $adminId): void
+{
+    $stmt = $db->prepare("DELETE FROM cr7_free_gift_admin_sessions WHERE admin_id=?");
+    if ($stmt) { $stmt->bind_param('i', $adminId); $stmt->execute(); $stmt->close(); }
 }
 }
 
