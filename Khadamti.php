@@ -2127,7 +2127,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 . (int) $plan['min_amount'] . ' و' . (int) $plan['max_amount'] . ' دج.',
             'reply_markup' => json_encode(['inline_keyboard' => [[
                 ['text' => __('flexy_cancel'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']
-            ]])]);
+            ]]])]);
         exit;
     }
     if ($action === 'mobile_confirm') {
