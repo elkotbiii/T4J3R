@@ -2070,8 +2070,193 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
         exit;
     }
-    if (in_array($action, ['mobile_regular', 'mobile_invoice', 'mobile_offers', 'mobile_international'], true)) {
-        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_mobile_pending'), 'show_alert' => true]);
+    if (in_array($action, ['mobile_regular', 'mobile_invoice'], true)) {
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'mobile_type' || empty($flow['phone']) || empty($flow['operator'])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة شحن الهاتف. أعد إدخال الرقم.', 'show_alert' => true]);
+            exit;
+        }
+        if (oneclickdz_api_key() === '') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => __('flexy_mobile_pending'), 'show_alert' => true]);
+            exit;
+        }
+        $kind = $action === 'mobile_regular' ? 'REGULAR' : 'INVOICE';
+        $catalog = oneclickdz_mobile_plans();
+        $plans = !empty($catalog['ok'])
+            ? oneclickdz_mobile_dynamic_plans($catalog['data'], (string) $flow['operator'], $kind)
+            : [];
+        if (!$plans) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId,
+                'text' => 'لا توجد باقات ديناميكية متاحة لهذا النوع والشبكة حاليًا.', 'show_alert' => true]);
+            exit;
+        }
+        $flow['step'] = 'mobile_choose_plan';
+        $flow['kind'] = $kind;
+        $flow['plans'] = $plans;
+        $rshq['oneclickdz_flow'][(int) $from_id] = $flow;
+        SETJSON($rshq);
+        $rows = [];
+        foreach ($plans as $i => $plan) {
+            $rows[] = [['text' => mb_substr((string) $plan['name'], 0, 45, 'UTF-8')
+                . ' · ' . (int) $plan['min_amount'] . '–' . (int) $plan['max_amount'] . ' دج',
+                'callback_data' => 'flexy|mobile_plan|' . $i]];
+        }
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => '📱 اختر نوع الخطة المناسبة. ستظهر قيمة التعبئة بعد اختيار الخطة.',
+            'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (str_starts_with($action, 'mobile_plan|')) {
+        $index = filter_var(substr($action, strlen('mobile_plan|')), FILTER_VALIDATE_INT);
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'mobile_choose_plan' || $index === false || !isset($flow['plans'][$index])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت جلسة اختيار الخطة.', 'show_alert' => true]);
+            exit;
+        }
+        $plan = $flow['plans'][$index];
+        $flow['selected_plan'] = $plan;
+        $flow['step'] = 'mobile_amount';
+        $rshq['oneclickdz_flow'][(int) $from_id] = $flow;
+        $rshq['mode'][(int) $from_id] = 'oneclickdz_mobile_amount';
+        SETJSON($rshq);
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => '💳 أرسل مبلغ التعبئة بالدينار الجزائري كرقم صحيح بين '
+                . (int) $plan['min_amount'] . ' و' . (int) $plan['max_amount'] . ' دج.',
+            'reply_markup' => json_encode(['inline_keyboard' => [[
+                ['text' => __('flexy_cancel'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']
+            ]])]);
+        exit;
+    }
+    if ($action === 'mobile_confirm') {
+        $flow = $rshq['oneclickdz_flow'][(int) $from_id] ?? [];
+        if (($flow['step'] ?? '') !== 'mobile_quote' || empty($flow['selected_plan'])
+            || empty($flow['amount_dzd']) || empty($flow['price_dzd']) || empty($flow['price_usd_cents'])
+            || empty($flow['reference'])) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'انتهت صلاحية عرض السعر. أعد المحاولة.', 'show_alert' => true]);
+            exit;
+        }
+        if (!defined('ONECLICKDZ_ORDERS_ENABLED') || (string) ONECLICKDZ_ORDERS_ENABLED !== '1'
+            || oneclickdz_api_environment() !== 'SANDBOX') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'الشحن التجريبي غير مفعّل أو أن مفتاح المزود ليس Sandbox.', 'show_alert' => true]);
+            exit;
+        }
+        $catalog = oneclickdz_mobile_plans();
+        $freshPlans = !empty($catalog['ok'])
+            ? oneclickdz_mobile_dynamic_plans($catalog['data'], (string) $flow['operator'], (string) $flow['kind'])
+            : [];
+        $freshPlan = null;
+        foreach ($freshPlans as $candidate) {
+            if (hash_equals((string) $flow['selected_plan']['code'], (string) $candidate['code'])) {
+                $freshPlan = $candidate;
+                break;
+            }
+        }
+        $amountDzd = (int) $flow['amount_dzd'];
+        if (!$freshPlan || $amountDzd < (int) $freshPlan['min_amount'] || $amountDzd > (int) $freshPlan['max_amount']) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تغيّرت الخطة أو لم تعد متاحة. أعد اختيارها.', 'show_alert' => true]);
+            exit;
+        }
+        try {
+            $priceDzd = oneclickdz_mobile_customer_price_dzd($amountDzd, $freshPlan['cost']);
+            $priceUsdCents = oneclickdz_dzd_to_usd_cents($priceDzd);
+        } catch (Throwable $e) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حساب سعر التعبئة.', 'show_alert' => true]);
+            exit;
+        }
+        $reference = (string) $flow['reference'];
+        try {
+            $db->begin_transaction();
+            wallet_apply_in_transaction($db, (int) $from_id, $priceUsdCents, 'debit',
+                'ocdz-mobile-debit:' . substr(hash('sha256', $reference), 0, 48),
+                'oneclickdz_mobile', $reference, 'Mobile top-up wallet reservation');
+            oneclickdz_order_record($db, (int) $from_id, 'mobile', $reference, null, 'PENDING',
+                $priceDzd * 100, $priceUsdCents, (string) $flow['phone'] . ' · ' . $flow['operator'] . ' · ' . $amountDzd . ' DZD');
+            $db->commit();
+        } catch (DomainException $e) {
+            $db->rollback();
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'رصيد محفظتك غير كافٍ.', 'show_alert' => true]);
+            exit;
+        } catch (Throwable $e) {
+            $db->rollback();
+            error_log('OneClickDZ mobile wallet reservation failed: ' . get_class($e));
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حجز المبلغ بأمان. لم يُرسل طلب الشحن.', 'show_alert' => true]);
+            exit;
+        }
+        $flow['step'] = 'mobile_wait';
+        $flow['price_dzd'] = $priceDzd;
+        $flow['price_usd_cents'] = $priceUsdCents;
+        $rshq['oneclickdz_flow'][(int) $from_id] = $flow;
+        SETJSON($rshq);
+        $send = oneclickdz_mobile_send((string) $freshPlan['code'], (string) $flow['phone'], $amountDzd, $reference);
+        $providerData = !empty($send['ok']) ? ($send['data'] ?? []) : [];
+        $providerId = (string) ($providerData['topupId'] ?? '');
+        $statusResult = $providerId !== ''
+            ? oneclickdz_mobile_check_by_id($providerId)
+            : oneclickdz_mobile_check_by_ref($reference);
+        if (empty($statusResult['ok'])) {
+            $state = 'UNKNOWN';
+        } else {
+            $topup = $statusResult['data'] ?? [];
+            $providerId = $providerId !== '' ? $providerId : (string) ($topup['topupId'] ?? $topup['_id'] ?? '');
+            $state = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
+                (string) ($topup['status'] ?? 'UNKNOWN_ERROR'), $providerId !== '' ? $providerId : null);
+        }
+        if ($state === 'FULFILLED') {
+            $resultText = '✅ تمت تعبئة الهاتف بنجاح.';
+            $rows = [];
+        } elseif ($state === 'REFUNDED') {
+            $resultText = '❌ لم تكتمل التعبئة. أعاد المزود المبلغ إلى محفظتك.';
+            $rows = [];
+        } else {
+            $resultText = '⏳ تم تسجيل طلب التعبئة، لكن النتيجة لم تُحسم بعد. لا تعاود الشراء؛ يمكنك متابعة المرجع أدناه.';
+            $rows = [[['text' => '🔄 متابعة الشحن', 'callback_data' => 'flexy|mobile_poll|' . $reference]]];
+        }
+        $rows[] = [['text' => __('flexy_history_mobile'), 'callback_data' => 'flexy|history_mobile']];
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $resultText . "\n🔖 المرجع: <code>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (str_starts_with($action, 'mobile_poll|')) {
+        $reference = substr($action, strlen('mobile_poll|'));
+        $order = oneclickdz_order_find($db, (int) $from_id, $reference);
+        if (!$order || ($order['service'] ?? '') !== 'mobile') {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'لم يتم العثور على طلب الشحن.', 'show_alert' => true]);
+            exit;
+        }
+        $providerId = (string) ($order['provider_order_id'] ?? '');
+        $statusResult = $providerId !== '' ? oneclickdz_mobile_check_by_id($providerId) : oneclickdz_mobile_check_by_ref($reference);
+        if (empty($statusResult['ok'])) {
+            $resultText = 'تعذر جلب الحالة الآن. حاول التحديث لاحقًا.';
+            $rows = [[['text' => '🔄 إعادة المحاولة', 'callback_data' => 'flexy|mobile_poll|' . $reference]]];
+        } else {
+            $topup = $statusResult['data'] ?? [];
+            $providerId = $providerId !== '' ? $providerId : (string) ($topup['topupId'] ?? $topup['_id'] ?? '');
+            $state = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
+                (string) ($topup['status'] ?? 'UNKNOWN_ERROR'), $providerId !== '' ? $providerId : null);
+            if ($state === 'FULFILLED') {
+                $resultText = '✅ تمت تعبئة الهاتف بنجاح.';
+                $rows = [];
+            } elseif ($state === 'REFUNDED') {
+                $resultText = '❌ تمت إعادة المبلغ إلى محفظتك.';
+                $rows = [];
+            } else {
+                $resultText = '⏳ حالة طلبك: ' . $state . '. لا تعاود الشراء قبل حسم النتيجة.';
+                $rows = [[['text' => '🔄 تحديث الحالة', 'callback_data' => 'flexy|mobile_poll|' . $reference]]];
+            }
+        }
+        $rows[] = [['text' => __('flexy_history_mobile'), 'callback_data' => 'flexy|history_mobile']];
+        $rows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|mobile', 'style' => 'danger']];
+        bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
+            'text' => $resultText . "\n🔖 المرجع: <code>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
+            'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
+        exit;
+    }
+    if (in_array($action, ['mobile_offers', 'mobile_international'], true)) {
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId,
+            'text' => 'هذا النوع يحتاج واجهة مستقلة موثقة من المزود، ولم يتم تفعيله حتى لا يتم إرسال طلب غير صحيح.', 'show_alert' => true]);
         exit;
     }
 }
