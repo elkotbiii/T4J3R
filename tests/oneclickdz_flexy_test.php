@@ -44,6 +44,12 @@ $invalidMobileRef = false;
 try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'bad'); }
 catch (InvalidArgumentException $e) { $invalidMobileRef = true; }
 $check($invalidMobileRef, 'mobile send rejects malformed reference before API access');
+$previousMobileMarkup = getenv('ONECLICKDZ_MOBILE_MARKUP_DZD');
+putenv('ONECLICKDZ_MOBILE_MARKUP_DZD=50');
+$check(oneclickdz_mobile_customer_price_dzd(1000, '0.98') === 1030, 'mobile price uses exact wholesale coefficient plus configured 50 DZD markup');
+$check(oneclickdz_mobile_customer_price_dzd(500, '0.995') === 548, 'mobile price rounds fractional wholesale DZD upward without float drift');
+if ($previousMobileMarkup === false) putenv('ONECLICKDZ_MOBILE_MARKUP_DZD');
+else putenv('ONECLICKDZ_MOBILE_MARKUP_DZD=' . $previousMobileMarkup);
 $check(oneclickdz_dzd_to_usd_cents(250) === 100, '250 DZD equals $1.00');
 $check(oneclickdz_dzd_to_usd_cents(1000) === 400, '1000 DZD equals $4.00');
 $check(oneclickdz_dzd_to_usd_cents(578) === 232, 'fractional cent conversion rounds up safely');
