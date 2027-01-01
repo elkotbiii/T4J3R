@@ -103,6 +103,7 @@ function cr7_free_gift_bootstrap(mysqli $db): void
             delivered_at TIMESTAMP NULL,
             expires_at TIMESTAMP NULL,
             customer_email_cipher MEDIUMTEXT NULL,
+            notification_status VARCHAR(12) NOT NULL DEFAULT 'pending',
             UNIQUE KEY cr7_gift_request_unique (request_token),
             UNIQUE KEY cr7_gift_user_product_unique (user_id,product_key),
             KEY cr7_gift_redemption_stock (inventory_id,status),
@@ -111,6 +112,12 @@ function cr7_free_gift_bootstrap(mysqli $db): void
     ];
     foreach ($queries as $sql) {
         if (!$db->query($sql)) throw new RuntimeException('تعذر تجهيز جداول التفعيل المجاني.');
+    }
+    $notifyColumn = $db->query("SHOW COLUMNS FROM cr7_free_gift_redemptions LIKE 'notification_status'");
+    if ($notifyColumn && $notifyColumn->num_rows === 0) {
+        if (!$db->query("ALTER TABLE cr7_free_gift_redemptions ADD COLUMN notification_status VARCHAR(12) NOT NULL DEFAULT 'pending' AFTER customer_email_cipher")) {
+            throw new RuntimeException('تعذر تحديث حالة إشعار طلبات Canva.');
+        }
     }
     $column = $db->query("SHOW COLUMNS FROM cr7_free_gift_redemptions LIKE 'customer_email_cipher'");
     if ($column && $column->num_rows === 0) {
@@ -574,6 +581,41 @@ function cr7_free_gift_get_canva_request(mysqli $db, string $token): ?array
     if (!$row || empty($row['customer_email_cipher'])) return null;
     $payload = cr7_free_gift_decrypt((string)$row['customer_email_cipher']);
     return ['user_id'=>(int)$row['user_id'],'email'=>(string)($payload['email']??'')];
+}
+}
+
+if (!function_exists('cr7_free_gift_claim_canva_notification')) {
+function cr7_free_gift_claim_canva_notification(mysqli $db, string $token): ?int
+{
+    $stmt = $db->prepare("UPDATE cr7_free_gift_redemptions SET notification_status='sending'
+        WHERE request_token=? AND product_key='canva' AND status='delivered' AND notification_status='pending'");
+    if (!$stmt) throw new RuntimeException('تعذر حجز إشعار Canva.');
+    $stmt->bind_param('s', $token);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر حجز إشعار Canva.'); }
+    $claimed = $stmt->affected_rows === 1;
+    $stmt->close();
+    if (!$claimed) return null;
+    $read = $db->prepare("SELECT user_id FROM cr7_free_gift_redemptions WHERE request_token=? AND product_key='canva' AND status='delivered' AND notification_status='sending' LIMIT 1");
+    if (!$read) throw new RuntimeException('تعذر قراءة مستلم إشعار Canva.');
+    $read->bind_param('s', $token);
+    if (!$read->execute()) { $read->close(); throw new RuntimeException('تعذر قراءة مستلم إشعار Canva.'); }
+    $row = $read->get_result()->fetch_assoc();
+    $read->close();
+    return $row ? (int)$row['user_id'] : null;
+}
+}
+
+if (!function_exists('cr7_free_gift_finish_canva_notification')) {
+function cr7_free_gift_finish_canva_notification(mysqli $db, string $token, bool $sent): bool
+{
+    $status = $sent ? 'sent' : 'pending';
+    $stmt = $db->prepare("UPDATE cr7_free_gift_redemptions SET notification_status=?
+        WHERE request_token=? AND product_key='canva' AND status='delivered' AND notification_status='sending'");
+    if (!$stmt) throw new RuntimeException('تعذر تحديث حالة إشعار Canva.');
+    $stmt->bind_param('ss', $status, $token);
+    $ok = $stmt->execute() && $stmt->affected_rows === 1;
+    $stmt->close();
+    return $ok;
 }
 }
 
