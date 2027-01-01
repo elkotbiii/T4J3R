@@ -436,7 +436,7 @@ function cr7_free_gift_cancel_reservation(mysqli $db, string $token, int $userId
         $invites->bind_param('is', $userId, $productKey);
         if (!$invites->execute()) throw new RuntimeException('تعذر تحرير الدعوات.');
         $invites->close();
-        $finish = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='cancelled' WHERE id=? AND status='delivering'");
+        $finish = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='cancelled' WHERE id=? AND status IN ('reserved','delivering')");
         $redemptionId = (int)$row['id'];
         $finish->bind_param('i', $redemptionId);
         if (!$finish->execute()) throw new RuntimeException('تعذر إلغاء الحجز.');
@@ -477,7 +477,7 @@ function cr7_free_gift_finalize_redemption(mysqli $db, string $token, int $userI
         $invite->bind_param('is', $userId, $productKey);
         if (!$invite->execute() || $invite->affected_rows !== $uses) throw new RuntimeException('FREE_GIFT_INVITE_FINALIZE_FAILED');
         $invite->close();
-        $done = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='delivered',delivered_at=NOW() WHERE id=? AND status='reserved'");
+        $done = $db->prepare("UPDATE cr7_free_gift_redemptions SET status='delivered',delivered_at=NOW() WHERE id=? AND status='delivering'");
         $done->bind_param('i', $redemptionId);
         if (!$done->execute() || $done->affected_rows !== 1) throw new RuntimeException('FREE_GIFT_REDEMPTION_FINALIZE_FAILED');
         $done->close();
