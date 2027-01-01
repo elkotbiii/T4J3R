@@ -1450,15 +1450,18 @@ function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
 
     $rows = [];
     if (!empty($enabled['bybit'])) {
-        $rows[] = [['text' => 'Bybit', 'callback_data' => 'w|method|bybit']];
+        $rows[] = [['text' => '🔶 Bybit', 'callback_data' => 'w|method|bybit']];
     }
     if (!empty($enabled['binance_pay'])) {
-        $rows[] = [['text' => 'Binance Pay', 'callback_data' => 'w|method|binance_pay']];
+        $rows[] = [['text' => '🟡 Binance Pay', 'callback_data' => 'w|method|binance_pay']];
+    }
+    if (!empty($enabled['usdt_trc20'])) {
+        $rows[] = [['text' => '💵 USDT TRC20', 'callback_data' => 'w|method|usdt_trc20']];
     }
     if (!empty($enabled['chargily_cib']) && chargily_is_configured()) {
         $rows[] = [['text' => '💳 CIB / SATIM', 'callback_data' => 'w|method|chargily_cib']];
     }
-    $rows[] = [['text' => '🏦 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
+    $rows[] = [['text' => '📮 CCP / BaridiMob', 'callback_data' => 'w|support_ccp']];
     $rows[] = [['text' => '⭐ شحن عبر نجوم Telegram', 'callback_data' => 'w|stars']];
     $rows[] = [['text' => '🔙 القائمة الرئيسية', 'callback_data' => 'tobot']];
 
