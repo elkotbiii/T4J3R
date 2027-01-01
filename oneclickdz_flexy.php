@@ -981,6 +981,33 @@ function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $refer
     return $status;
 }
 
+
+/** Apply a definitive mobile provider state; UNKNOWN_ERROR remains reserved until the provider resolves it. */
+function oneclickdz_mobile_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null): string
+{
+    $status = strtoupper(trim($providerStatus));
+    if (!in_array($status, ['PENDING', 'HANDLING', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) {
+        $status = 'UNKNOWN';
+    }
+    $order = oneclickdz_order_find($db, $userId, $reference);
+    if (!$order || ($order['service'] ?? '') !== 'mobile') {
+        throw new RuntimeException('عملية شحن الهاتف غير موجودة.');
+    }
+    $current = strtoupper((string) $order['status']);
+    if (in_array($current, ['FULFILLED', 'REFUNDED'], true)) return $current;
+    if ($status === 'REFUNDED') {
+        $amount = (int) ($order['amount_usd_cents'] ?? 0);
+        if ($amount > 0) {
+            wallet_change($db, $userId, $amount, 'refund',
+                'ocdz-mobile-refund:' . substr(hash('sha256', $reference), 0, 48),
+                'oneclickdz_mobile', $reference, 'Mobile top-up provider refund');
+        }
+    }
+    oneclickdz_order_update_status($db, $userId, $reference, $status,
+        $providerOrderId ?? (isset($order['provider_order_id']) ? (string) $order['provider_order_id'] : null));
+    return $status;
+}
+
 function oneclickdz_order_find(mysqli $db, int $userId, string $reference): ?array
 {
     $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_dzd_centimes,
