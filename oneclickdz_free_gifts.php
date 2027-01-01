@@ -458,7 +458,7 @@ function cr7_free_gift_finalize_redemption(mysqli $db, string $token, int $userI
     $db->begin_transaction();
     try {
         $stmt = $db->prepare("SELECT id,product_key,inventory_id,invites_used FROM cr7_free_gift_redemptions
-            WHERE request_token=? AND user_id=? AND status='reserved' FOR UPDATE");
+            WHERE request_token=? AND user_id=? AND status='delivering' FOR UPDATE");
         if (!$stmt) throw new RuntimeException('تعذر قراءة طلب التسليم.');
         $stmt->bind_param('si', $token, $userId);
         if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة طلب التسليم.'); }
