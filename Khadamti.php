@@ -2423,6 +2423,10 @@ if ($data !== null && strpos((string) $data, 'w|') === 0) {
 }
 if ($message !== null && $from_id) {
     $giftAdminSession = cr7_free_gift_get_admin_session($db, (int)$from_id);
+    if ($giftAdminSession !== null && !isAdmin($kznn, $from_id)) {
+        cr7_free_gift_clear_admin_session($db, (int)$from_id);
+        $giftAdminSession = null;
+    }
     if ($giftAdminSession !== null) {
         $incomingStock = trim((string)($text ?? ''));
         if ($incomingStock === '/cancel') {
