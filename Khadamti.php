@@ -718,8 +718,9 @@ if ($data !== null && strpos((string) $data, 'cr7auth|') === 0) {
     cr7_auth_handle_callback($db, (int) $chat_id, (int) $from_id, (string) $data);
     exit;
 }
-if ($data !== null && preg_match('/^cr7fg\\|fulfill\\|([a-f0-9]{32})$/', (string)$data, $fulfillMatch)) {
-    $adminToken = $fulfillMatch[1];
+if ($data !== null && preg_match('/^cr7fg\\|(fulfill|notify)\\|([a-f0-9]{32})$/', (string)$data, $fulfillMatch)) {
+    $adminAction = $fulfillMatch[1];
+    $adminToken = $fulfillMatch[2];
     $adminCallbackId = (string)($update->callback_query->id ?? '');
     if (!isAdmin($kznn, $from_id) && !(defined('OWNER_ID') && (int)$from_id === (int)OWNER_ID)) {
         bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'هذا الإجراء للإدارة فقط.','show_alert'=>true]);
@@ -727,15 +728,30 @@ if ($data !== null && preg_match('/^cr7fg\\|fulfill\\|([a-f0-9]{32})$/', (string
     }
     $db->commit();
     try {
-        $request = cr7_free_gift_get_canva_request($db,$adminToken);
-        if (!$request) throw new RuntimeException('CANVA_REQUEST_NOT_FOUND');
-        $completedUser = cr7_free_gift_complete_canva_request($db,$adminToken);
-        if (!$completedUser) throw new RuntimeException('CANVA_REQUEST_ALREADY_COMPLETED');
-        bot('sendMessage',['chat_id'=>$completedUser,'text'=>'🎨 تم تأكيد إرسال دعوة Canva إلى بريدك الإلكتروني. تحقق من صندوق الوارد والبريد غير المرغوب فيه، ثم اقبل الدعوة.']);
-        bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تم إغلاق الطلب وتسجيل التسليم.']);
-        bot('editMessageReplyMarkup',['chat_id'=>$chat_id,'message_id'=>$message_id,'reply_markup'=>json_encode(['inline_keyboard'=>[]])]);
+        if ($adminAction === 'fulfill') {
+            $request = cr7_free_gift_get_canva_request($db,$adminToken);
+            if (!$request) throw new RuntimeException('CANVA_REQUEST_NOT_FOUND');
+            $completedUser = cr7_free_gift_complete_canva_request($db,$adminToken);
+            if (!$completedUser) throw new RuntimeException('CANVA_REQUEST_ALREADY_COMPLETED');
+        }
+        $notifyUser = cr7_free_gift_claim_canva_notification($db,$adminToken);
+        if (!$notifyUser) {
+            bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'الإشعار أُرسل سابقاً أو توجد محاولة إرسال قيد التنفيذ.','show_alert'=>true]);
+            exit;
+        }
+        $notice = bot('sendMessage',['chat_id'=>$notifyUser,'text'=>'🎨 تم إرسال دعوة Canva إلى بريدك الإلكتروني. تحقق من صندوق الوارد والبريد غير المرغوب فيه، ثم اقبل الدعوة.']);
+        $sent = is_object($notice) && !empty($notice->ok);
+        cr7_free_gift_finish_canva_notification($db,$adminToken,$sent);
+        if ($sent) {
+            bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تم تسجيل التسليم وإرسال إشعار العميل.']);
+            bot('editMessageReplyMarkup',['chat_id'=>$chat_id,'message_id'=>$message_id,'reply_markup'=>json_encode(['inline_keyboard'=>[]])]);
+        } else {
+            bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تم تسجيل التسليم، لكن تعذر إشعار العميل. استخدم زر إعادة الإشعار.','show_alert'=>true]);
+            bot('editMessageReplyMarkup',['chat_id'=>$chat_id,'message_id'=>$message_id,'reply_markup'=>json_encode(['inline_keyboard'=>[[['text'=>'🔔 إعادة إرسال إشعار العميل','callback_data'=>'cr7fg|notify|'.$adminToken]]]],JSON_UNESCAPED_UNICODE)]);
+        }
     } catch (Throwable $e) {
-        bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تعذر إغلاق الطلب أو أنه أُغلق سابقاً.','show_alert'=>true]);
+        error_log('Canva admin fulfillment callback failed: '.get_class($e));
+        bot('answerCallbackQuery',['callback_query_id'=>$adminCallbackId,'text'=>'تعذر إكمال الإجراء أو أنه نُفّذ سابقاً.','show_alert'=>true]);
     }
     exit;
 }
