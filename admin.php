@@ -528,7 +528,7 @@ if($data == "check_subscription"){
     exit; 
 }
 
-if (isset($data) && is_string($data) && strpos($data, 'cr7fg|') === 0) {
+if (isset($data) && is_string($data) && preg_match('/^cr7fg\\|(admin|product|mode)(\\||$)/', $data)) {
     if (!isAdmin($kznn, $from_id)) {
         bot('answerCallbackQuery', ['callback_query_id' => $update->callback_query->id ?? '', 'text' => 'هذا القسم للإدارة فقط.', 'show_alert' => true]);
         exit;
