@@ -184,6 +184,13 @@ $sonelgaz1200Quote = oneclickdz_bill_quote(['billId' => 'SONELGAZ-1200', 'amount
 $check($sonelgaz1200Quote['provider_fee_centimes'] === 4000 && $sonelgaz1200Quote['store_margin_centimes'] === 5000, 'SONELGAZ 1200 DZD example keeps 40 DZD supplier fee and 50 DZD store margin distinct');
 $check($sonelgaz1200Quote['service_fee_centimes'] === 9000 && $sonelgaz1200Quote['total_centimes'] === 129000, 'SONELGAZ 1200 DZD quote displays 90 DZD combined service fee and 1290 DZD total');
 $check($sonelgaz1200Quote['wallet_usd_cents'] === 516, 'SONELGAZ 1290 DZD quote reserves exactly 516 wallet cents at 250 DZD/USD');
+$check(oneclickdz_bill_normalize_payment_status('SUCCESS') === 'SUCCESS', 'explicit bill payment success remains success');
+$check(oneclickdz_bill_normalize_payment_status('FAILED') === 'FAILED', 'explicit bill payment failure remains definitive');
+$check(oneclickdz_bill_normalize_payment_status('REFUNDED') === 'REFUNDED', 'explicit bill refund remains definitive');
+$check(oneclickdz_bill_normalize_payment_status('PROCESSING') === 'PROCESSING', 'processing bill payment remains reserved');
+$check(oneclickdz_bill_normalize_payment_status('PENDING') === 'PENDING', 'pending bill payment remains unresolved');
+$check(oneclickdz_bill_normalize_payment_status('READY') === 'UNKNOWN', 'unexpected READY bill payment state never triggers refund');
+$check(oneclickdz_bill_normalize_payment_status('PAYMENT_DECLINED_PENDING') === 'UNKNOWN', 'unrecognized bill payment state never triggers refund');
 $check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '100001', 'code_contrat' => '446563']), 'valid SEAAL codes accepted');
 $check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '142384', 'code_contrat' => '140127']), 'previously supplied SEAAL invoice sample codes accepted');
 $seaalSamplePayload = oneclickdz_bill_account_payload('SEAAL', ['code_client' => '142384', 'code_contrat' => '140127']);
