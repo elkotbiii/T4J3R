@@ -151,6 +151,9 @@ $check($billQuote['service_fee_centimes'] === 20302 && $billQuote['total_centime
 $check($billQuote['wallet_usd_cents'] === 7733, 'DZD total converted to USD wallet cents using ceiling');
 $check(!str_contains(json_encode($billQuote), 'رسوم CR7 STORE'), 'quote contains no customer-visible store-fee label');
 $check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '100001', 'code_contrat' => '446563']), 'valid SEAAL codes accepted');
+$check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '142384', 'code_contrat' => '140127']), 'previously supplied SEAAL invoice sample codes accepted');
+$seaalSamplePayload = oneclickdz_bill_account_payload('SEAAL', ['code_client' => '142384', 'code_contrat' => '140127']);
+$check($seaalSamplePayload === ['seaal' => ['code_client' => '142384', 'code_contrat' => '140127']], 'previously supplied SEAAL sample maps to exact provider payload');
 $check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '1', 'code_contrat' => '446563']), 'short SEAAL client code rejected');
 $check(oneclickdz_bill_account_is_valid('AADL', ['codeloc' => '1112223334']), 'valid AADL housing code accepted');
 $check(!oneclickdz_bill_account_is_valid('AADL', ['codeloc' => '12345']), 'short AADL housing code rejected');
