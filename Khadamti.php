@@ -881,7 +881,9 @@ if ($data !== null && strpos((string)$data, 'cr7fg|') === 0 && !str_starts_with(
             'netflix' => "🍿 <b>Netflix 4K مشترك — 7 أيام</b>\nحساب نتفلكس مشترك لمدة 7 أيام. يدعم أندرويد وآيفون والتلفزيون.\n\n🎬 <b>طريقة التفعيل</b>\n1. افتح https://niceflix.shop/\n2. أدخل الكود المستلم من البوت.\n3. اضغط طلب تسجيل الدخول ثم افتح الرابط والتطبيق.\n4. كل طلب دخول يفتح حساباً مختلفاً.\n\n🛡 ضمان شامل لمدة 7 أيام مع تعويض عند حدوث عطل.",
             'canva' => "🎨 <b>Canva Pro Invite — شهر</b>\nاشتراك Canva Pro الرسمي لمدة شهر بدعوة إلى إيميلك الشخصي.\n\n✨ جميع القوالب والصور والفيديوهات والخطوط الاحترافية، إزالة الخلفية وأدوات Magic Studio، دون مشاركة كلمة المرور، ويعمل دون VPN.\n\n📌 أرسل إيميل Canva، استقبل الدعوة الرسمية، ثم اضغط Join Team.\n🛡 ضمان كامل لمدة 30 يوماً."
         ];
-        $text=$descriptions[$key]."\n\n💵 السعر: $".number_format($product['price_cents']/100,2)."\n⭐ النجوم: ".$product['stars']." XTR\n🎯 المطلوب: ".$p['required']." دعوة\n✅ دعواتك المتاحة: ".$p['available']."\n💰 الاستبدال المجاني: ".($p['available'] >= $p['required'] ? 'متاح' : 'تحتاج '.($p['required']-$p['available']).' دعوة إضافية');
+        $giftPriceCents = (int) ($product['price_cents'] ?? 0);
+        $giftStars = intdiv(($giftPriceCents * 150) + 99, 100); // 150 Telegram Stars = 1 USD; round up to a whole XTR.
+        $text=$descriptions[$key]."\n\n💵 السعر: ".wallet_format_display_currency($giftPriceCents)."\n⭐ النجوم: ".$giftStars." XTR\n🎯 المطلوب: ".$p['required']." دعوة\n✅ دعواتك المتاحة: ".$p['available']."\n💰 الاستبدال المجاني: ".($p['available'] >= $p['required'] ? 'متاح' : 'تحتاج '.($p['required']-$p['available']).' دعوة إضافية');
         $rows=[];
         if ($p['available'] >= $p['required']) $rows[]=[['text'=>'🎁 التفعيل المجاني','callback_data'=>'cr7fg|reserve|'.$key,'style'=>'success']];
         else $rows[]=[['text'=>'🎁 التفعيل المجاني — غير متاح بعد','callback_data'=>'cr7fg|notready|'.$key]];
