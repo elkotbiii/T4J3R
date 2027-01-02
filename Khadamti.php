@@ -690,6 +690,7 @@ if (!function_exists('cr7_send_currency_picker')) {
 }
 
 // Currency preference selection and one-tap toggle.
+// The selected unit is a per-user presentation setting, never a wallet-ledger denomination.
 if ($data !== null && strpos((string) $data, 'currency|') === 0) {
     $parts = explode('|', (string) $data);
     $action = $parts[1] ?? '';
