@@ -2603,6 +2603,64 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     exit;
 }
 
+if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_bill_input'
+    && isset($message->photo) && is_array($message->photo)) {
+    $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
+    $partner = (string) ($flow['partner'] ?? '');
+    if (!in_array($partner, ['SONELGAZ', 'SEAAL', 'ADE'], true)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '📷 مسح QR متاح لفواتير سونلغاز وSEAAL وADE فقط. أرسل البيانات يدويًا.']);
+        exit;
+    }
+    $photos = $message->photo;
+    $photo = is_array($photos) ? end($photos) : null;
+    $fileId = is_object($photo) ? (string) ($photo->file_id ?? '') : '';
+    $fileSize = is_object($photo) ? (int) ($photo->file_size ?? 0) : 0;
+    if ($fileId === '' || $fileSize < 1 || $fileSize > 10 * 1024 * 1024) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ صورة QR غير صالحة أو يتجاوز حجمها 10 MB. أرسل صورة واضحة أو أدخل البيانات يدويًا.']);
+        exit;
+    }
+    $fileInfo = bot('getFile', ['file_id' => $fileId]);
+    $remotePath = is_object($fileInfo) && !empty($fileInfo->ok) ? (string) ($fileInfo->result->file_path ?? '') : '';
+    if ($remotePath === '' || str_contains($remotePath, '..') || preg_match('/[^A-Za-z0-9_\\/.\\-]/', $remotePath)) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ تعذر الوصول إلى صورة QR. حاول إرسالها كصورة واضحة أو أدخل البيانات يدويًا.']);
+        exit;
+    }
+    $downloadUrl = 'https://api.telegram.org/file/bot' . API_KEY . '/' . $remotePath;
+    $curl = curl_init($downloadUrl);
+    curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 20, CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS]);
+    $bytes = curl_exec($curl);
+    $httpCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+    $downloadedSize = is_string($bytes) ? strlen($bytes) : 0;
+    curl_close($curl);
+    if (!is_string($bytes) || $httpCode !== 200 || $downloadedSize < 1 || $downloadedSize > 10 * 1024 * 1024) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ تعذر تحميل صورة QR. أعد إرسالها أو أدخل البيانات يدويًا.']);
+        exit;
+    }
+    $tempPath = tempnam(sys_get_temp_dir(), 'cr7qr_');
+    $payload = null;
+    try {
+        if ($tempPath !== false && file_put_contents($tempPath, $bytes, LOCK_EX) === $downloadedSize) {
+            @chmod($tempPath, 0600);
+            $payload = oneclickdz_qr_decode_file($tempPath);
+        }
+    } finally {
+        if (is_string($tempPath) && is_file($tempPath)) @unlink($tempPath);
+    }
+    if ($payload === null) {
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ لم أتمكن من قراءة QR. تأكد أن الرمز كامل وواضح وغير مقصوص، أو أدخل بيانات الفاتورة يدويًا.']);
+        exit;
+    }
+    $flow['qr_payload'] = $payload;
+    $rshq['oneclickdz_flow'][$from_id] = $flow;
+    SETJSON($rshq);
+    bot('sendMessage', ['chat_id' => $chat_id,
+        'text' => "✅ تم فك رمز QR بنجاح.\n\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\nلم أرسل هذه البيانات إلى OneClickDZ بعد؛ صيغة QR الخاصة بهذه الفاتورة تحتاج مطابقة موثوقة قبل تحويلها إلى حقول الحساب. أرسل البيانات يدويًا الآن أو احتفظ بالنص المستخرج لإكمال ربط الصيغة.",
+        'parse_mode' => 'HTML']);
+    exit;
+}
+
 if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_bill_input') {
     $flow = $rshq['oneclickdz_flow'][$from_id] ?? [];
     $partner = (string) ($flow['partner'] ?? '');
