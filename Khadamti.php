@@ -2669,9 +2669,23 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         }
         // ADE QR payload is the printed electronic payment key; reuse manual validation and discovery.
         $text = $epk;
+    } elseif ($partner === 'SEAAL') {
+        $seaalAccount = oneclickdz_seaal_qr_parse($payload);
+        if ($seaalAccount === null) {
+            bot('sendMessage', ['chat_id' => $chat_id,
+                'text' => "⚠️ تم فك QR لكن الرابط لا يطابق صيغة SEAAL المعروفة. أدخل رمز الزبون ورمز العقد يدويًا.",
+                'parse_mode' => 'HTML']);
+            exit;
+        }
+        // SEAAL QR path is /<client-code>/<contract-code>; reuse the existing input validator and discovery flow.
+        $flow['account']['code_client'] = $seaalAccount['code_client'];
+        $flow['index'] = 1;
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $text = $seaalAccount['code_contrat'];
     } else {
         bot('sendMessage', ['chat_id' => $chat_id,
-            'text' => "✅ تم فك رمز QR بنجاح.\\n\\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n\\nلم أرسل هذه البيانات إلى OneClickDZ بعد؛ صيغة QR الخاصة بهذه الفاتورة تحتاج مطابقة موثوقة قبل تحويلها إلى حقول الحساب. أرسل البيانات يدويًا الآن أو احتفظ بالنص المستخرج لإكمال ربط الصيغة.",
+            'text' => "✅ تم فك رمز QR بنجاح.\\n\\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n\\nلم أرسل هذه البيانات إلى OneClickDZ بعد؛ صيغة QR الخاصة بهذه الفاتورة تحتاج مطابقة موثوقة قبل تحويلها إلى حقول الحساب. أدخل البيانات يدويًا لإكمال الاستعلام.",
             'parse_mode' => 'HTML']);
         exit;
     }
