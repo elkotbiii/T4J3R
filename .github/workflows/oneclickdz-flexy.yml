@@ -9,6 +9,9 @@ on:
       - 'config.php'
       - 'languages.php'
       - 'oneclickdz_flexy.php'
+      - 'wallet.php'
+      - 'wallet_codes_referrals.php'
+      - 'tests/wallet_codes_referrals_test.php'
       - 'oneclickdz_gifts.php'
       - 'oneclickdz_free_gifts.php'
       - 'admin.php'
@@ -22,6 +25,9 @@ on:
       - 'config.php'
       - 'languages.php'
       - 'oneclickdz_flexy.php'
+      - 'wallet.php'
+      - 'wallet_codes_referrals.php'
+      - 'tests/wallet_codes_referrals_test.php'
       - 'oneclickdz_free_gifts.php'
       - 'tests/oneclickdz_flexy_test.php'
       - '.github/workflows/oneclickdz-flexy.yml'
@@ -29,6 +35,19 @@ on:
 jobs:
   php-checks:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: kilwa_wallet_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -47,3 +66,11 @@ jobs:
           php -l tests/oneclickdz_flexy_test.php
       - name: OneClickDZ helper tests
         run: php tests/oneclickdz_flexy_test.php
+      - name: Wallet recharge code and referral integration tests
+        env:
+          WALLET_TEST_DB_HOST: 127.0.0.1
+          WALLET_TEST_DB_USER: root
+          WALLET_TEST_DB_PASSWORD: root
+          WALLET_TEST_DB_NAME: kilwa_wallet_test
+          WALLET_TEST_DB_PORT: 3306
+        run: php tests/wallet_codes_referrals_test.php
