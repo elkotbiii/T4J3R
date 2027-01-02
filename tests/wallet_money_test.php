@@ -103,6 +103,8 @@ $GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
 $check(wallet_format_display_currency(100) === '250 دج', 'DZD wallet currency converts one dollar to 250 DZD');
 $check(wallet_format_display_currency(400) === '1,000 دج', 'DZD wallet currency converts four dollars to one thousand dinars');
 $check(wallet_format_display_currency(123) === '307.50 دج', 'DZD price display preserves half-dinar precision');
+$check(wallet_format_display_currency(-400) === '-1,000 دج', 'negative DZD balance conversion preserves its sign');
+$check(wallet_parse_display_amount_to_usd_cents('255', 'DZD') === 102, 'five-dinar increments convert exactly to USD cents');
 $check(wallet_format_display_currency(400, 'USD') === '$4.00', 'USD switch restores the exact original dollar balance');
 $check(wallet_parse_display_amount_to_usd_cents('1000', 'DZD') === 400, 'DZD top-up input converts one thousand dinars into four USD');
 $check(wallet_parse_display_amount_to_usd_cents('250', 'DZD') === 100, 'DZD top-up minimum converts into one USD');
