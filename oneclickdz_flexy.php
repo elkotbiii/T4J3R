@@ -256,11 +256,20 @@ function oneclickdz_internet_products(string $type): array
     }
     $before = count($products);
     $availableTrue = 0;
+    $availableTypes = [];
+    $availableSamples = [];
     $validValue = 0;
     $validCost = 0;
     foreach ($products as $product) {
         if (!is_array($product)) continue;
-        if (($product['available'] ?? null) === true) $availableTrue++;
+        $availability = $product['available'] ?? null;
+        if ($availability === true) $availableTrue++;
+        $availabilityType = gettype($availability);
+        $availableTypes[$availabilityType] = ($availableTypes[$availabilityType] ?? 0) + 1;
+        if (count($availableSamples) < 4) {
+            $sample = is_scalar($availability) || $availability === null ? (string) var_export($availability, true) : $availabilityType;
+            $availableSamples[] = substr(preg_replace('/[^A-Za-z0-9_ -]/', '', $sample), 0, 24);
+        }
         if (is_numeric($product['value'] ?? null) && (float) $product['value'] > 0) $validValue++;
         if (is_numeric($product['cost'] ?? null) && (float) $product['cost'] > 0) $validCost++;
     }
@@ -271,6 +280,8 @@ function oneclickdz_internet_products(string $type): array
     }));
     error_log('OneClickDZ internet catalog diagnostic: type=' . $type
         . ' raw=' . $before . ' available_true=' . $availableTrue
+        . ' available_types=' . json_encode($availableTypes)
+        . ' available_samples=' . json_encode($availableSamples)
         . ' positive_value=' . $validValue . ' positive_cost=' . $validCost
         . ' kept=' . count($filtered));
     $result['data']['products'] = $filtered;
