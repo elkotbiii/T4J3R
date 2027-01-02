@@ -1477,6 +1477,16 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'deposit_admin_review' => 'سيتم تثبيت سعر الصرف وإضافة الرصيد بعد مراجعة الإدارة.',
             'deposit_customer_approved' => '✅ تمت الموافقة على طلب الشحن #{id}. تمت إضافة {amount} إلى محفظتك. رصيدك الحالي: {balance}',
             'deposit_customer_rejected' => '❌ تم رفض طلب الشحن #{id}. إذا كنت تعتقد أن هناك خطأ، تواصل مع الدعم: @T4J_3R.',
+            'admin_approved_notified' => '✅ تم اعتماد طلب الشحن #{id} وإضافة الرصيد مرة واحدة، وتم إشعار العميل.',
+            'admin_approved_notify_failed' => '✅ تم اعتماد طلب الشحن #{id} وإضافة الرصيد مرة واحدة، لكن تعذر إرسال إشعار Telegram للعميل. يرجى إبلاغه يدويًا.',
+            'admin_approved_duplicate' => 'هذا الطلب معتمد سابقًا. لم تتم إضافة أي رصيد جديد.',
+            'admin_rejected_notified' => 'تم رفض طلب الشحن #{id} وتم إشعار العميل.',
+            'admin_rejected_notify_failed' => 'تم رفض طلب الشحن #{id}، لكن تعذر إرسال إشعار Telegram للعميل. يرجى إبلاغه يدويًا.',
+            'admin_callback_approved' => 'تمت مراجعة طلب الشحن واعتماده.',
+            'admin_callback_rejected' => 'تم رفض طلب الشحن.',
+            'admin_final_approved' => 'تم اعتماد هذا الطلب بالفعل؛ لم تتم إضافة رصيد جديد من هذه المحاولة.',
+            'admin_final_rejected' => 'تم رفض هذا الطلب بالفعل؛ لا يمكن تغيير حالته.',
+            'admin_action_failed' => 'تعذر تنفيذ الإجراء. تحقق من حالة الطلب قبل إعادة المحاولة.',
             'deposit_created_failed' => '⚠️ تعذر تسجيل طلب الشحن. لم تتم إضافة أي رصيد؛ أعد المحاولة من زر الإقرار.',
             'deposit_session_expired' => 'انتهت جلسة طلب الشحن. ابدأ من جديد.',
             'deposit_cancelled' => 'تم إلغاء طلب الشحن.',
@@ -1571,6 +1581,16 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'deposit_admin_review' => 'The exchange rate will be finalized and the balance added after admin review.',
             'deposit_customer_approved' => '✅ Your top-up request #{id} was approved. {amount} has been added to your wallet. Current balance: {balance}',
             'deposit_customer_rejected' => '❌ Your top-up request #{id} was rejected. If you believe this is a mistake, contact support: @T4J_3R.',
+            'admin_approved_notified' => '✅ Top-up request #{id} was approved and credited once. The customer was notified.',
+            'admin_approved_notify_failed' => '✅ Top-up request #{id} was approved and credited once, but Telegram could not notify the customer. Please inform them manually.',
+            'admin_approved_duplicate' => 'This request was already approved. No additional balance was added.',
+            'admin_rejected_notified' => 'Top-up request #{id} was rejected. The customer was notified.',
+            'admin_rejected_notify_failed' => 'Top-up request #{id} was rejected, but Telegram could not notify the customer. Please inform them manually.',
+            'admin_callback_approved' => 'Top-up request review completed and approved.',
+            'admin_callback_rejected' => 'Top-up request rejected.',
+            'admin_final_approved' => 'This request was already approved. No additional balance was added by this attempt.',
+            'admin_final_rejected' => 'This request was already rejected and cannot be changed.',
+            'admin_action_failed' => 'Could not complete the action. Check the request status before trying again.',
             'deposit_created_failed' => '⚠️ Could not submit the top-up request. No balance was added. Please retry using the confirmation button.',
             'deposit_session_expired' => 'Your top-up session has expired. Please start again.',
             'deposit_cancelled' => 'Top-up request cancelled.',
@@ -2472,12 +2492,12 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                     $customerNotified = is_object($customerNotice) && !empty($customerNotice->ok);
                     bot('sendMessage', [
                         'chat_id' => $chatId,
-                        'text' => $customerNotified
-                            ? 'تم اعتماد طلب الشحن #' . $depositId . ' وإضافة الرصيد مرة واحدة، وتم إشعار العميل.'
-                            : 'تم اعتماد طلب الشحن #' . $depositId . ' وإضافة الرصيد مرة واحدة، لكن تعذر إرسال إشعار Telegram للعميل. يرجى إبلاغه يدويًا.',
+                        'text' => str_replace('{id}', (string) $depositId, wallet_ui_text(
+                            $customerNotified ? 'admin_approved_notified' : 'admin_approved_notify_failed'
+                        )),
                     ]);
                 } else {
-                    bot('sendMessage', ['chat_id' => $chatId, 'text' => 'هذا الطلب معتمد سابقًا. لم تتم إضافة أي رصيد جديد.']);
+                    bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_approved_duplicate')]);
                 }
             } else {
                 wallet_reject_deposit($db, $depositId, $userId);
@@ -2493,15 +2513,15 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 }
                 bot('sendMessage', [
                     'chat_id' => $chatId,
-                    'text' => $customerNotified
-                        ? 'تم رفض طلب الشحن #' . $depositId . ' وتم إشعار العميل.'
-                        : 'تم رفض طلب الشحن #' . $depositId . '، لكن تعذر إرسال إشعار Telegram للعميل. يرجى إبلاغه يدويًا.',
+                    'text' => str_replace('{id}', (string) $depositId, wallet_ui_text(
+                        $customerNotified ? 'admin_rejected_notified' : 'admin_rejected_notify_failed'
+                    )),
                 ]);
             }
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
                     'callback_query_id' => $callbackId,
-                    'text' => $action === 'approve' ? 'تمت مراجعة طلب الشحن.' : 'تم رفض طلب الشحن.',
+                    'text' => wallet_ui_text($action === 'approve' ? 'admin_callback_approved' : 'admin_callback_rejected'),
                 ]);
             }
             $actionMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
@@ -2520,10 +2540,10 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             }
             $latestStatus = (string) ($latestDeposit['status'] ?? '');
             $finalMessages = [
-                'approved' => 'تم اعتماد هذا الطلب بالفعل؛ لم تتم إضافة رصيد جديد من هذه المحاولة.',
-                'rejected' => 'تم رفض هذا الطلب بالفعل؛ لا يمكن تغيير حالته.',
+                'approved' => wallet_ui_text('admin_final_approved'),
+                'rejected' => wallet_ui_text('admin_final_rejected'),
             ];
-            $callbackMessage = $finalMessages[$latestStatus] ?? 'تعذر تنفيذ الإجراء. تحقق من حالة الطلب قبل إعادة المحاولة.';
+            $callbackMessage = $finalMessages[$latestStatus] ?? wallet_ui_text('admin_action_failed');
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
                     'callback_query_id' => $callbackId,
