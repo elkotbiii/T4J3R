@@ -783,7 +783,7 @@ function wallet_apply_in_transaction(
         throw new InvalidArgumentException('مفتاح منع التكرار غير صالح.');
     }
 
-    $existing = $db->prepare("SELECT user_id, amount_cents, entry_type, balance_after_cents FROM wallet_ledger WHERE idempotency_key=? LIMIT 1");
+    $existing = $db->prepare("SELECT user_id, amount_cents, entry_type FROM wallet_ledger WHERE idempotency_key=? LIMIT 1");
     if (!$existing) throw new RuntimeException('تعذر فحص حركة المحفظة.');
     $existing->bind_param('s', $idempotencyKey);
     $existing->execute();
@@ -793,7 +793,16 @@ function wallet_apply_in_transaction(
         if ((int) $prior['user_id'] !== $userId || (int) $prior['amount_cents'] !== $amountCents || $prior['entry_type'] !== $entryType) {
             throw new RuntimeException('تعارض مفتاح عملية مالية مكرر.');
         }
-        return ['duplicate' => true, 'balance_cents' => (int) $prior['balance_after_cents']];
+        // A replay reports the live account balance, not the historical
+        // balance_after_cents captured when the original entry was written.
+        $current = $db->prepare("SELECT balance_cents FROM wallet_accounts WHERE user_id=? FOR UPDATE");
+        if (!$current) throw new RuntimeException('تعذر قراءة رصيد المحفظة الحالي.');
+        $current->bind_param('s', $userId);
+        if (!$current->execute()) throw new RuntimeException('تعذر قراءة رصيد المحفظة الحالي.');
+        $currentRow = $current->get_result()->fetch_assoc();
+        $current->close();
+        if (!$currentRow) throw new RuntimeException('حركة المحفظة موجودة دون حساب رصيد مطابق.');
+        return ['duplicate' => true, 'balance_cents' => (int) $currentRow['balance_cents']];
     }
 
     $create = $db->prepare("INSERT IGNORE INTO wallet_accounts (user_id, balance_cents) VALUES (?, 0)");
@@ -807,6 +816,21 @@ function wallet_apply_in_transaction(
     $row = $lock->get_result()->fetch_assoc();
     $lock->close();
     if (!$row) throw new RuntimeException('محفظة العميل غير موجودة.');
+
+    // Recheck after acquiring the account lock. Another transaction may
+    // have inserted this idempotency key while this request waited for the lock.
+    $existing = $db->prepare("SELECT user_id, amount_cents, entry_type FROM wallet_ledger WHERE idempotency_key=? LIMIT 1 FOR UPDATE");
+    if (!$existing) throw new RuntimeException('تعذر إعادة فحص حركة المحفظة.');
+    $existing->bind_param('s', $idempotencyKey);
+    if (!$existing->execute()) throw new RuntimeException('تعذر إعادة فحص حركة المحفظة.');
+    $prior = $existing->get_result()->fetch_assoc();
+    $existing->close();
+    if ($prior) {
+        if ((int) $prior['user_id'] !== $userId || (int) $prior['amount_cents'] !== $amountCents || $prior['entry_type'] !== $entryType) {
+            throw new RuntimeException('تعارض مفتاح عملية مالية مكرر.');
+        }
+        return ['duplicate' => true, 'balance_cents' => (int) $row['balance_cents']];
+    }
 
     $before = (int) $row['balance_cents'];
     $after = $entryType === 'debit' ? $before - $amountCents : $before + $amountCents;
