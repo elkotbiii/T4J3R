@@ -2074,7 +2074,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $state = strtoupper((string) ($topup['status'] ?? 'UNKNOWN_ERROR'));
             $providerId = $providerId !== '' ? $providerId : (string) ($topup['_id'] ?? '');
             $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state,
-                $providerId !== '' ? $providerId : null);
+                $providerId !== '' ? $providerId : null, false);
             // Poll callbacks run inside the webhook transaction; persist before replying.
             if (!$db->commit()) {
                 error_log('OneClickDZ internet poll status commit failed.');
@@ -2285,7 +2285,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $topup = $statusResult['data'] ?? [];
             $providerId = $providerId !== '' ? $providerId : (string) ($topup['topupId'] ?? $topup['_id'] ?? '');
             $state = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
-                (string) ($topup['status'] ?? 'UNKNOWN_ERROR'), $providerId !== '' ? $providerId : null);
+                (string) ($topup['status'] ?? 'UNKNOWN_ERROR'), $providerId !== '' ? $providerId : null, false);
             // Callback updates run inside the webhook's long-lived transaction.
             // Commit the provider state before exiting so the history view can read it.
             $db->commit();
