@@ -923,9 +923,11 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
         'accounts_checked' => 0,
         'ledger_entries_checked' => 0,
         'chain_mismatches' => 0,
+        'invalid_ledger_entries' => 0,
         'current_balance_mismatches' => 0,
         'nonzero_accounts_without_ledger' => 0,
         'orphan_ledger_entries' => 0,
+        'inferred_opening_balances' => [],
         'issues' => [],
     ];
     $addIssue = static function (array &$report, int $limit, array $issue): void {
@@ -979,33 +981,81 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
 
         if ($row['ledger_id'] === null) continue;
         $report['ledger_entries_checked']++;
+        $ledgerId = (int) $row['ledger_id'];
         $entryType = (string) $row['entry_type'];
         $amount = (int) $row['amount_cents'];
         $recordedAfter = (int) $row['balance_after_cents'];
-        $delta = $entryType === 'debit' ? -$amount : $amount;
 
-        if ($lastLedgerBalance !== null && $lastLedgerBalance + $delta !== $recordedAfter) {
-            $report['chain_mismatches']++;
+        if (!in_array($entryType, ['credit', 'debit', 'refund', 'adjustment'], true) || $amount <= 0 || $recordedAfter < 0) {
+            $report['invalid_ledger_entries']++;
             $addIssue($report, $issueLimit, [
-                'type' => 'ledger_chain_mismatch',
+                'type' => 'invalid_ledger_entry',
                 'user_id' => $userId,
-                'ledger_id' => (int) $row['ledger_id'],
-                'previous_ledger_id' => $previousLedgerId,
-                'expected_balance_cents' => $lastLedgerBalance + $delta,
-                'recorded_balance_cents' => $recordedAfter,
+                'ledger_id' => $ledgerId,
+                'entry_type' => $entryType,
+                'amount_cents' => $amount,
+                'balance_after_cents' => $recordedAfter,
             ]);
-        } elseif ($lastLedgerBalance === null && $recordedAfter - $delta < 0) {
-            $report['chain_mismatches']++;
-            $addIssue($report, $issueLimit, [
-                'type' => 'invalid_inferred_opening_balance',
-                'user_id' => $userId,
-                'ledger_id' => (int) $row['ledger_id'],
-                'inferred_opening_balance_cents' => $recordedAfter - $delta,
-            ]);
+            // The recorded balance remains the only available anchor for the next row.
+            $lastLedgerBalance = $recordedAfter;
+            $previousLedgerId = $ledgerId;
+            continue;
+        }
+
+        $isDebit = $entryType === 'debit';
+        if ($lastLedgerBalance === null) {
+            if ($isDebit) {
+                if ($amount > PHP_INT_MAX - $recordedAfter) {
+                    $report['chain_mismatches']++;
+                    $addIssue($report, $issueLimit, [
+                        'type' => 'opening_balance_overflow',
+                        'user_id' => $userId,
+                        'ledger_id' => $ledgerId,
+                    ]);
+                } else {
+                    $openingBalance = $recordedAfter + $amount;
+                    if (count($report['inferred_opening_balances']) < $issueLimit) {
+                        $report['inferred_opening_balances'][] = [
+                            'user_id' => $userId,
+                            'balance_cents' => $openingBalance,
+                        ];
+                    }
+                }
+            } elseif ($recordedAfter < $amount) {
+                $report['chain_mismatches']++;
+                $addIssue($report, $issueLimit, [
+                    'type' => 'invalid_inferred_opening_balance',
+                    'user_id' => $userId,
+                    'ledger_id' => $ledgerId,
+                    'inferred_opening_balance_cents' => $recordedAfter - $amount,
+                ]);
+            } else {
+                $openingBalance = $recordedAfter - $amount;
+                if (count($report['inferred_opening_balances']) < $issueLimit) {
+                    $report['inferred_opening_balances'][] = [
+                        'user_id' => $userId,
+                        'balance_cents' => $openingBalance,
+                    ];
+                }
+            }
+        } else {
+            $overflow = !$isDebit && $amount > PHP_INT_MAX - $lastLedgerBalance;
+            $expected = $isDebit ? $lastLedgerBalance - $amount : ($overflow ? null : $lastLedgerBalance + $amount);
+            if ($overflow || $expected !== $recordedAfter) {
+                $report['chain_mismatches']++;
+                $addIssue($report, $issueLimit, [
+                    'type' => $overflow ? 'ledger_balance_overflow' : 'ledger_chain_mismatch',
+                    'user_id' => $userId,
+                    'ledger_id' => $ledgerId,
+                    'previous_ledger_id' => $previousLedgerId,
+                    'expected_balance_cents' => $expected,
+                    'recorded_balance_cents' => $recordedAfter,
+                ]);
+            }
         }
 
         $lastLedgerBalance = $recordedAfter;
-        $previousLedgerId = (int) $row['ledger_id'];
+        $previousLedgerId = $ledgerId;
     }
     $result->free();
     $finishAccount();
@@ -1023,10 +1073,15 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
         ]);
     }
     $orphans->free();
+    $report['inferred_opening_balances_truncated'] = max(
+        0,
+        $report['accounts_checked'] - count($report['inferred_opening_balances'])
+        - $report['nonzero_accounts_without_ledger']
+    );
     $report['issues_truncated'] = max(0,
-        $report['chain_mismatches'] + $report['current_balance_mismatches']
-        + $report['nonzero_accounts_without_ledger'] + $report['orphan_ledger_entries']
-        - count($report['issues']));
+        $report['chain_mismatches'] + $report['invalid_ledger_entries']
+        + $report['current_balance_mismatches'] + $report['nonzero_accounts_without_ledger']
+        + $report['orphan_ledger_entries'] - count($report['issues']));
     return $report;
 }
 
