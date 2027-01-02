@@ -64,16 +64,16 @@ register_shutdown_function(static function () use ($db, &$scanStateBeforeCleanup
         store_bootstrap($db);
 
         $cleanupSql = [
-            "DELETE g FROM wallet_deposit_reference_guard g JOIN wallet_deposits d ON d.id=g.deposit_id WHERE d.user_id BETWEEN 910000 AND 910099",
-            "DELETE FROM wallet_ledger WHERE user_id BETWEEN 910000 AND 910099",
-            "DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 910000 AND 910099",
-            "DELETE FROM wallet_chargily_checkouts WHERE user_id BETWEEN 910000 AND 910099",
-            "DELETE FROM wallet_chargily_checkouts WHERE user_id BETWEEN 910000 AND 910099",
-            "DELETE FROM wallet_deposits WHERE user_id BETWEEN 910000 AND 910099",
-            "DELETE FROM wallet_accounts WHERE user_id BETWEEN 910000 AND 910099",
+            "DELETE g FROM wallet_deposit_reference_guard g JOIN wallet_deposits d ON d.id=g.deposit_id WHERE d.user_id BETWEEN 910000 AND 919999",
+            "DELETE FROM wallet_ledger WHERE user_id BETWEEN 910000 AND 919999",
+            "DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 910000 AND 919999",
+            "DELETE FROM wallet_chargily_checkouts WHERE user_id BETWEEN 910000 AND 919999",
+            "DELETE FROM wallet_chargily_checkouts WHERE user_id BETWEEN 910000 AND 919999",
+            "DELETE FROM wallet_deposits WHERE user_id BETWEEN 910000 AND 919999",
+            "DELETE FROM wallet_accounts WHERE user_id BETWEEN 910000 AND 919999",
             "UPDATE wallet_payment_methods SET enabled=0 WHERE method_key='chargily_cib'",
             "UPDATE wallet_payment_methods SET enabled=0 WHERE method_key='chargily_cib'",
-            "DELETE FROM store_orders WHERE user_id BETWEEN 910000 AND 910099",
+            "DELETE FROM store_orders WHERE user_id BETWEEN 910000 AND 919999",
             "DELETE o FROM store_offers o JOIN store_services s ON s.id=o.service_id WHERE s.name LIKE 'CI %'",
             "DELETE FROM store_services WHERE name LIKE 'CI %'",
             "DELETE FROM wallet_payment_methods WHERE method_key='test_usdt'",
@@ -248,7 +248,7 @@ $finalStateCleanup->close();
 
 // Manual completion must never turn a refunded order back into a completed one.
 $refundedOrderKey = 'ci-manual-complete-refunded-' . bin2hex(random_bytes(8));
-$refundedOrderInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key,status) VALUES (910099,1,1,?,'refunded')");
+$refundedOrderInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key,status) VALUES (919999,1,1,?,'refunded')");
 $refundedOrderInsert->bind_param('s', $refundedOrderKey);
 $refundedOrderInsert->execute();
 $refundedOrderId = (int) $refundedOrderInsert->insert_id;
@@ -322,7 +322,7 @@ $deliveryLeaseCleanup->execute();
 $deliveryLeaseCleanup->close();
 
 $checkoutKeyProbe = 'ci-store-key-' . bin2hex(random_bytes(8));
-$checkoutKeyInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key) VALUES (910099,1,1,?)");
+$checkoutKeyInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key) VALUES (919999,1,1,?)");
 $checkoutKeyInsert->bind_param('s', $checkoutKeyProbe);
 $checkoutKeyInsert->execute();
 $checkoutKeyFirstId = (int) $checkoutKeyInsert->insert_id;
@@ -472,9 +472,9 @@ foreach ($walletPromptKeys as $promptKey) {
 $chargilyMethodUpdate = $db->prepare("UPDATE wallet_payment_methods SET enabled=1,account_info='CI-only destination' WHERE method_key='chargily_cib'");
 if (!$chargilyMethodUpdate || !$chargilyMethodUpdate->execute()) throw new RuntimeException('Could not enable CIB fixture for integration tests.');
 $chargilyMethodUpdate->close();
-$cibOrder = 'KILWA-910071-' . substr(bin2hex(random_bytes(8)), 0, 12);
+$cibOrder = 'KILWA-919071-' . substr(bin2hex(random_bytes(8)), 0, 12);
 $cibCheckout = 'CI-CHARGILY-' . strtoupper(bin2hex(random_bytes(5)));
-wallet_chargily_checkout_intent_create($db, 910071, $cibOrder, 500, 200, 'cib');
+wallet_chargily_checkout_intent_create($db, 919071, $cibOrder, 500, 200, 'cib');
 $cibVerified = ['ok'=>true,'checkout_id'=>$cibCheckout,'status'=>'paid','amount'=>500,'currency'=>'DZD','payment_method'=>'cib',
     'paid_at'=>date('c'),'raw'=>['metadata'=>['order_id'=>$cibOrder]]];
 $cibRecorded = wallet_chargily_record_verified_payment($db, $cibCheckout, $cibVerified);
@@ -488,7 +488,7 @@ $check(!empty($cibRecorded['ok']) && empty($cibRecorded['credited'])
     && $cibCheckoutData && $cibCheckoutData['status']==='payment_received'
     && hash_equals($cibCheckout,(string)$cibCheckoutData['checkout_id'])
     && (int)$cibCheckoutData['deposit_id']===$cibDepositId
-    && wallet_balance($db,910071)===0,
+    && wallet_balance($db,919071)===0,
     'verified CIB webhook creates one pending admin-review deposit without wallet credit');
 wallet_chargily_checkout_attach($db,$cibOrder,$cibCheckout);
 $cibWrongMethod=$cibVerified;$cibWrongMethod['payment_method']='edahabia';
@@ -497,7 +497,7 @@ $check(empty($cibWrongMethodResult['ok']),
     'CIB webhook rejects a verified checkout paid through a different payment method');
 $cibDuplicate=wallet_chargily_record_verified_payment($db,$cibCheckout,$cibVerified);
 $check(!empty($cibDuplicate['duplicate']) && (int)$cibDuplicate['deposit_id']===$cibDepositId
-    && wallet_balance($db,910071)===0,
+    && wallet_balance($db,919071)===0,
     'early CIB webhook attach race and duplicate delivery remain idempotent');
 $cibApproved=wallet_approve_deposit($db,$cibDepositId,900041);
 $cibApprovedAgain=wallet_approve_deposit($db,$cibDepositId,900042);
@@ -505,12 +505,12 @@ $cibLedger=$db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempoten
 $cibLedgerKey='deposit:'.$cibDepositId;$cibLedger->bind_param('s',$cibLedgerKey);$cibLedger->execute();
 $cibLedgerCount=(int)($cibLedger->get_result()->fetch_assoc()['n']??0);$cibLedger->close();
 $check(empty($cibApproved['duplicate']) && !empty($cibApprovedAgain['duplicate'])
-    && wallet_balance($db,910071)===200 && $cibLedgerCount===1,
+    && wallet_balance($db,919071)===200 && $cibLedgerCount===1,
     'CIB wallet credit occurs exactly once and only after explicit admin approval');
 
-$cibRejectOrder='KILWA-910072-'.substr(bin2hex(random_bytes(8)),0,12);
+$cibRejectOrder='KILWA-919072-'.substr(bin2hex(random_bytes(8)),0,12);
 $cibRejectCheckout='CI-CHARGILY-'.strtoupper(bin2hex(random_bytes(5)));
-wallet_chargily_checkout_intent_create($db,910072,$cibRejectOrder,750,300,'edahabia');
+wallet_chargily_checkout_intent_create($db,919072,$cibRejectOrder,750,300,'edahabia');
 $cibRejectVerified=$cibVerified;$cibRejectVerified['checkout_id']=$cibRejectCheckout;
 $cibRejectVerified['amount']=750;$cibRejectVerified['payment_method']='edahabia';
 $cibRejectVerified['raw']['metadata']['order_id']=$cibRejectOrder;
@@ -520,7 +520,7 @@ wallet_reject_deposit($db,$cibRejectDepositId,900041);
 $cibRejectedState=$db->prepare("SELECT status FROM wallet_chargily_checkouts WHERE order_id=?");
 $cibRejectedState->bind_param('s',$cibRejectOrder);$cibRejectedState->execute();
 $cibRejectedStatus=(string)($cibRejectedState->get_result()->fetch_assoc()['status']??'');$cibRejectedState->close();
-$check($cibRejectedStatus==='rejected' && wallet_balance($db,910072)===0,
+$check($cibRejectedStatus==='rejected' && wallet_balance($db,919072)===0,
     'rejected CIB deposit stays uncredited and closes the provider checkout');
 
 $binancePrompt = str_replace('{trade}', 'CI-ORDER-123', wallet_ui_text('binance_ready', 'en'));
@@ -2200,66 +2200,66 @@ $check(wallet_balance($db, $storeUserId) === 1250, 'unverified refund leaves wal
 $internetRefundRef = 'CI-INTERNET-' . strtoupper(bin2hex(random_bytes(5)));
 $mobileRefundRef = 'CI-MOBILE-' . strtoupper(bin2hex(random_bytes(5)));
 $fulfilledMobileRef = 'CI-MOBILE-DONE-' . strtoupper(bin2hex(random_bytes(4)));
-oneclickdz_order_record($db, 910070, 'internet', $internetRefundRef, 'CI-PROVIDER-INET', 'PENDING', 50000, 400, 'CI ADSL');
-oneclickdz_order_record($db, 910071, 'mobile', $mobileRefundRef, 'CI-PROVIDER-MOB', 'PENDING', 62500, 500, 'CI MOBILIS');
-oneclickdz_order_record($db, 910073, 'mobile', $fulfilledMobileRef, 'CI-PROVIDER-DONE', 'FULFILLED', 25000, 200, 'CI Ooredoo');
+oneclickdz_order_record($db, 919070, 'internet', $internetRefundRef, 'CI-PROVIDER-INET', 'PENDING', 50000, 400, 'CI ADSL');
+oneclickdz_order_record($db, 919071, 'mobile', $mobileRefundRef, 'CI-PROVIDER-MOB', 'PENDING', 62500, 500, 'CI MOBILIS');
+oneclickdz_order_record($db, 919073, 'mobile', $fulfilledMobileRef, 'CI-PROVIDER-DONE', 'FULFILLED', 25000, 200, 'CI Ooredoo');
 
-$internetRefundState = oneclickdz_internet_apply_status($db, 910070, $internetRefundRef, 'REFUNDED', 'CI-PROVIDER-INET');
-$internetRefundRetry = oneclickdz_internet_apply_status($db, 910070, $internetRefundRef, 'REFUNDED', 'CI-PROVIDER-INET');
+$internetRefundState = oneclickdz_internet_apply_status($db, 919070, $internetRefundRef, 'REFUNDED', 'CI-PROVIDER-INET');
+$internetRefundRetry = oneclickdz_internet_apply_status($db, 919070, $internetRefundRef, 'REFUNDED', 'CI-PROVIDER-INET');
 $internetLedgerKey = 'ocdz-internet-refund:' . substr(hash('sha256', $internetRefundRef), 0, 48);
 $internetLedgerStmt = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
 $internetLedgerStmt->bind_param('s', $internetLedgerKey);
 $internetLedgerStmt->execute();
 $internetLedgerCount = (int) $internetLedgerStmt->get_result()->fetch_assoc()['n'];
 $internetLedgerStmt->close();
-$internetOrder = oneclickdz_order_find($db, 910070, $internetRefundRef);
+$internetOrder = oneclickdz_order_find($db, 919070, $internetRefundRef);
 $check($internetRefundState === 'REFUNDED' && $internetRefundRetry === 'REFUNDED'
     && $internetOrder && $internetOrder['status'] === 'REFUNDED'
-    && wallet_balance($db, 910070) === 400
+    && wallet_balance($db, 919070) === 400
     && $internetLedgerCount === 1,
     'internet provider refund and REFUNDED order state commit atomically and remain idempotent');
 
-$mobileRefundState = oneclickdz_mobile_apply_status($db, 910071, $mobileRefundRef, 'REFUNDED', 'CI-PROVIDER-MOB');
-$mobileRefundRetry = oneclickdz_mobile_apply_status($db, 910071, $mobileRefundRef, 'REFUNDED', 'CI-PROVIDER-MOB');
+$mobileRefundState = oneclickdz_mobile_apply_status($db, 919071, $mobileRefundRef, 'REFUNDED', 'CI-PROVIDER-MOB');
+$mobileRefundRetry = oneclickdz_mobile_apply_status($db, 919071, $mobileRefundRef, 'REFUNDED', 'CI-PROVIDER-MOB');
 $mobileLedgerKey = 'ocdz-mobile-refund:' . substr(hash('sha256', $mobileRefundRef), 0, 48);
 $mobileLedgerStmt = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
 $mobileLedgerStmt->bind_param('s', $mobileLedgerKey);
 $mobileLedgerStmt->execute();
 $mobileLedgerCount = (int) $mobileLedgerStmt->get_result()->fetch_assoc()['n'];
-$mobileOrder = oneclickdz_order_find($db, 910071, $mobileRefundRef);
+$mobileOrder = oneclickdz_order_find($db, 919071, $mobileRefundRef);
 $mobileRefundDiagnostics = [
     'first_state' => $mobileRefundState,
     'retry_state' => $mobileRefundRetry,
     'order_status' => $mobileOrder['status'] ?? null,
-    'balance' => wallet_balance($db, 910071),
+    'balance' => wallet_balance($db, 919071),
     'ledger_count' => $mobileLedgerCount,
 ];
 $check($mobileRefundState === 'REFUNDED' && $mobileRefundRetry === 'REFUNDED'
     && $mobileOrder && $mobileOrder['status'] === 'REFUNDED'
-    && wallet_balance($db, 910071) === 500
+    && wallet_balance($db, 919071) === 500
     && $mobileLedgerCount === 1,
     'mobile provider refund and REFUNDED order state commit atomically and remain idempotent: ' . json_encode($mobileRefundDiagnostics));
 
-$fulfilledMobileResult = oneclickdz_mobile_apply_status($db, 910073, $fulfilledMobileRef, 'REFUNDED');
+$fulfilledMobileResult = oneclickdz_mobile_apply_status($db, 919073, $fulfilledMobileRef, 'REFUNDED');
 $check($fulfilledMobileResult === 'FULFILLED'
-    && wallet_balance($db, 910073) === 0
-    && oneclickdz_order_find($db, 910073, $fulfilledMobileRef)['status'] === 'FULFILLED',
+    && wallet_balance($db, 919073) === 0
+    && oneclickdz_order_find($db, 919073, $fulfilledMobileRef)['status'] === 'FULFILLED',
     'mobile order already fulfilled cannot be refunded by a later stale provider status');
 
 // A conflicting pre-existing idempotency key must roll back the status transition too.
 $rollbackRef = 'CI-INTERNET-ROLLBACK-' . strtoupper(bin2hex(random_bytes(4)));
 $rollbackKey = 'ocdz-internet-refund:' . substr(hash('sha256', $rollbackRef), 0, 48);
-oneclickdz_order_record($db, 910072, 'internet', $rollbackRef, 'CI-PROVIDER-ROLLBACK', 'PENDING', 50000, 450, 'CI rollback');
-wallet_change($db, 910072, 100, 'refund', $rollbackKey, 'oneclickdz_internet', $rollbackRef, 'CI conflicting key');
+oneclickdz_order_record($db, 919072, 'internet', $rollbackRef, 'CI-PROVIDER-ROLLBACK', 'PENDING', 50000, 450, 'CI rollback');
+wallet_change($db, 919072, 100, 'refund', $rollbackKey, 'oneclickdz_internet', $rollbackRef, 'CI conflicting key');
 $refundConflictRejected = false;
 try {
-    oneclickdz_internet_apply_status($db, 910072, $rollbackRef, 'REFUNDED');
+    oneclickdz_internet_apply_status($db, 919072, $rollbackRef, 'REFUNDED');
 } catch (RuntimeException $e) {
     $refundConflictRejected = true;
 }
-$rollbackOrder = oneclickdz_order_find($db, 910072, $rollbackRef);
+$rollbackOrder = oneclickdz_order_find($db, 919072, $rollbackRef);
 $check($refundConflictRejected && $rollbackOrder && $rollbackOrder['status'] === 'PENDING'
-    && wallet_balance($db, 910072) === 100,
+    && wallet_balance($db, 919072) === 100,
     'failed OneClickDZ refund ledger validation rolls back the provider order status transition');
 
 $db->begin_transaction();
@@ -2299,14 +2299,14 @@ try {
         $cleanup->execute();
         $cleanup->close();
     }
-    foreach ([910001, 910003, 910070, 910071, 910072, 910073] as $uid) {
+    foreach ([910001, 910003, 919070, 919071, 919072, 919073] as $uid) {
         $uidString = (string) $uid;
         $cleanup = $db->prepare("DELETE FROM wallet_accounts WHERE user_id=?");
         $cleanup->bind_param('s', $uidString);
         $cleanup->execute();
         $cleanup->close();
     }
-    $db->query("DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 910070 AND 910073");
+    $db->query("DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 919070 AND 919073");
     $db->query("DELETE FROM wallet_deposit_reference_guard WHERE method_key='test_usdt'");
     $db->query("DELETE FROM wallet_payment_methods WHERE method_key='test_usdt'");
     $db->commit();
