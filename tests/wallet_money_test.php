@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../webhook_security.php';
 require_once __DIR__ . '/../wallet.php';
+require_once __DIR__ . '/../oneclickdz_flexy.php';
 
 $passed = 0;
 $check = static function (bool $condition, string $label) use (&$passed): void {
@@ -103,6 +104,24 @@ $GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
 $check(wallet_format_display_currency(100) === '250 دج', 'DZD wallet currency converts one dollar to 250 DZD');
 $check(wallet_format_display_currency(400) === '1,000 دج', 'DZD wallet currency converts four dollars to one thousand dinars');
 $check(wallet_format_display_currency(123) === '307.50 دج', 'DZD price display preserves half-dinar precision');
+$check(oneclickdz_gift_customer_price_usd_cents('250') === 100,
+    'OneClickDZ gift-card supplier price converts to canonical USD cents');
+$check(oneclickdz_gift_customer_price_usd_cents('2500') === 1000,
+    'OneClickDZ gift-card ten-dollar price remains exact before display conversion');
+$giftFixedMarkup = oneclickdz_gift_markup_parameters('fixed', 50);
+$check($giftFixedMarkup === ['mode' => 'fixed', 'value' => 20],
+    'OneClickDZ gift-card fixed DZD markup converts to canonical USD cents');
+$giftPercentMarkup = oneclickdz_gift_markup_parameters('percent', 5);
+$check($giftPercentMarkup === ['mode' => 'percent', 'value' => 500],
+    'OneClickDZ gift-card percentage markup remains in basis points');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
+$check(wallet_format_display_currency(oneclickdz_gift_customer_price_usd_cents('250')) === '$1.00',
+    'OneClickDZ gift-card catalog price displays in USD mode');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
+$check(wallet_format_display_currency(oneclickdz_gift_customer_price_usd_cents('250')) === '250 دج',
+    'OneClickDZ gift-card catalog price displays in DZD mode');
+$check(wallet_format_display_currency(oneclickdz_gift_customer_price_usd_cents('100')) === '100 دج',
+    'OneClickDZ gift-card sub-dollar price remains supported in DZD mode');
 $check(wallet_format_display_currency(-400) === '-1,000 دج', 'negative DZD balance conversion preserves its sign');
 $check(wallet_parse_display_amount_to_usd_cents('255', 'DZD') === 102, 'five-dinar increments convert exactly to USD cents');
 $check(wallet_format_display_currency(400, 'USD') === '$4.00', 'USD switch restores the exact original dollar balance');
