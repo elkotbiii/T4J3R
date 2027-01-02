@@ -533,7 +533,7 @@ $chargilyMethodUpdate->close();
 $cibOrder = 'KILWA-910041-' . substr(bin2hex(random_bytes(8)), 0, 12);
 $cibCheckout = 'CI-CHARGILY-' . strtoupper(bin2hex(random_bytes(5)));
 wallet_chargily_checkout_intent_create($db, 910041, $cibOrder, 500, 200, 'cib');
-$cibVerified = ['ok'=>true,'checkout_id'=>$cibCheckout,'status'=>'paid','amount'=>500,'currency'=>'DZD',
+$cibVerified = ['ok'=>true,'checkout_id'=>$cibCheckout,'status'=>'paid','amount'=>500,'currency'=>'DZD','payment_method'=>'cib',
     'paid_at'=>date('c'),'raw'=>['metadata'=>['order_id'=>$cibOrder]]];
 $cibRecorded = wallet_chargily_record_verified_payment($db, $cibCheckout, $cibVerified);
 $cibDepositId = (int)($cibRecorded['deposit_id'] ?? 0);
@@ -549,6 +549,10 @@ $check(!empty($cibRecorded['ok']) && empty($cibRecorded['credited'])
     && wallet_balance($db,910041)===0,
     'verified CIB webhook creates one pending admin-review deposit without wallet credit');
 wallet_chargily_checkout_attach($db,$cibOrder,$cibCheckout);
+$cibWrongMethod=$cibVerified;$cibWrongMethod['payment_method']='edahabia';
+$cibWrongMethodResult=wallet_chargily_record_verified_payment($db,$cibCheckout,$cibWrongMethod);
+$check(empty($cibWrongMethodResult['ok']),
+    'CIB webhook rejects a verified checkout paid through a different payment method');
 $cibDuplicate=wallet_chargily_record_verified_payment($db,$cibCheckout,$cibVerified);
 $check(!empty($cibDuplicate['duplicate']) && (int)$cibDuplicate['deposit_id']===$cibDepositId
     && wallet_balance($db,910041)===0,
