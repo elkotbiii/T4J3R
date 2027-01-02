@@ -793,7 +793,14 @@ function binance_pay_reconcile_order_event(
 
         if ($status === 'PAY_CLOSED') {
             if (in_array($order['status'], ['payment_received', 'review_required'], true)) {
-                $db->commit();
+                if ($order['status'] !== 'review_required') {
+                    $review = $db->prepare("UPDATE binance_pay_orders SET status='review_required' WHERE merchant_trade_no=?");
+                    if (!$review) throw new RuntimeException('Could not flag contradictory Binance close event.');
+                    $review->bind_param('s', $merchantTradeNo);
+                    if (!$review->execute()) throw new RuntimeException('Could not flag contradictory Binance close event.');
+                    $review->close();
+                }
+                if (!$db->commit()) throw new RuntimeException('Could not commit contradictory Binance close event.');
                 return 'review_required';
             }
             $update = $db->prepare("UPDATE binance_pay_orders SET status='closed' WHERE merchant_trade_no=? AND status IN ('creating','checkout_created','closed')");
