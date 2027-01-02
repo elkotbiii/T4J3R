@@ -555,6 +555,21 @@ function oneclickdz_ade_epk_normalize(string $epk): ?string
     return preg_match('/^[A-Z0-9]{25}$/', $normalized) ? $normalized : null;
 }
 
+/** Parse only the documented SEAAL QR URL shape into its two account identifiers. */
+function oneclickdz_seaal_qr_parse(string $payload): ?array
+{
+    $parts = parse_url(trim($payload));
+    if (!is_array($parts)
+        || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+        || strtolower((string) ($parts['host'] ?? '')) !== 'fatourati.seaal.dz'
+        || isset($parts['query']) || isset($parts['fragment']) || isset($parts['user']) || isset($parts['pass'])) return null;
+    $segments = array_values(array_filter(explode('/', trim((string) ($parts['path'] ?? ''), '/')), 'strlen'));
+    if (count($segments) !== 2
+        || !preg_match('/^[0-9]{2,10}$/', $segments[0])
+        || !preg_match('/^[0-9]{2,10}$/', $segments[1])) return null;
+    return ['code_client' => $segments[0], 'code_contrat' => $segments[1]];
+}
+
 function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
 {
     $fields = oneclickdz_bill_partner_fields($partner);
