@@ -318,12 +318,16 @@ if (isset($_GET['chargily_webhook'])) {
             error_log('[chargily] webhook rejected or deferred: ' . (string) ($result['error'] ?? 'unknown'));
             exit('webhook rejected');
         }
-        if (!empty($result['credited']) && empty($result['duplicate'])) {
+        if (!empty($result['deposit_id']) && empty($result['duplicate'])) {
+            $deposit = wallet_get_deposit($db, (int) $result['deposit_id']);
+            if ($deposit) wallet_notify_admins($db, $deposit);
             bot('sendMessage', [
                 'chat_id' => (int) $result['user_id'],
-                'text' => "تم تأكيد الدفع الإلكتروني بنجاح.\n"
-                    . 'تمت إضافة ' . wallet_format_usd((int) $result['amount_cents']) . ' إلى محفظتك.\n'
-                    . 'رصيدك الحالي: ' . wallet_format_usd((int) $result['balance_cents']),
+                'text' => str_replace(
+                    ['{id}', '{amount}'],
+                    [(string) (int) $result['deposit_id'], wallet_format_usd((int) $result['amount_cents'])],
+                    wallet_ui_text('cib_deposit_pending', wallet_ui_language_for_user((int) $result['user_id']))
+                ),
             ]);
         }
         http_response_code(200);
