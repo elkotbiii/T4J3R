@@ -447,7 +447,290 @@ function fox_stock(array $v): string {
     $x=fox_val($v,['stock','stock_count','available_count','count','available','quantity','qty','in_stock'],null);
     if(is_bool($x)) return $x?'متاح':'غير متاح'; return $x===null?'غير محدد':(string)$x;
 }
-function fox_usd(int $cents): string { return '$'.number_format($cents/100,2,'.',''); }
+function fox_usd(int $cents): string { return function_exists('wallet_format_display_currency') ? wallet_format_display_currency($cents) : '
+function fox_ui(string $text,array $rows,int $chat,int $message,bool $edit=true): void {
+    $d=['chat_id'=>$chat,'text'=>$text,'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows],JSON_UNESCAPED_UNICODE)];
+    if($edit){$d['message_id']=$message;bot('editMessageText',$d);}else bot('sendMessage',$d);
+}
+function fox_back(string $cb): array { return [['text'=>'⬅️ رجوع','callback_data'=>$cb]]; }
+function fox_home(int $chat,int $message,bool $edit=true): void {
+    fox_ui("🦊 <b>قسم FOX للأرقام</b>\n\nاختر الخدمة:\n📲 أرقام Telegram المؤقتة\n🟢 أرقام WhatsApp\n📂 حزم جلسات Telegram (.session)",[
+      [['text'=>'📲 أرقام Telegram','callback_data'=>'fox|servers']],
+      [['text'=>'🟢 أرقام WhatsApp','callback_data'=>'fox|countries|wa|0']],
+      [['text'=>'📂 حزم جلسات Telegram (.session)','callback_data'=>'fox|countries|session|0']],
+      [['text'=>'📋 طلباتي في FOX','callback_data'=>'fox|orders']],fox_back('tobot')
+    ],$chat,$message,$edit);
+}
+function fox_servers(mysqli $db,int $uid,int $chat,int $message): void {
+    $r=fox_api('GET','/v1/servers');if(!$r['ok']){fox_ui('❌ '.htmlspecialchars($r['error'],ENT_QUOTES,'UTF-8'),[fox_back('fox|home')],$chat,$message);return;}
+    $list=fox_list($r['data']);$s=fox_state_get($db,$uid);$s['payload']['servers']=$list;fox_state_set($db,$uid,'servers',$s['payload']);
+    $buttons=[];foreach($list as $i=>$v){if(!is_array($v))$v=['id'=>(string)$v,'name'=>(string)$v];$name=(string)fox_val($v,['name','title','label','server','id'],(string)$i);$buttons[]=[['text'=>'🖥 '.mb_substr($name,0,45),'callback_data'=>'fox|server|'.$i]];}
+    $buttons[]=fox_back('fox|home');fox_ui('📲 <b>اختر سيرفر Telegram</b>',$buttons,$chat,$message);
+}
+function fox_countries_load(mysqli $db,int $uid,string $kind,string $server=''): array {
+    $path=$kind==='wa'?'/v1/whatsapp/countries':($kind==='session'?'/v1/sessions/countries':'/v1/servers/'.rawurlencode($server).'/countries');
+    $r=fox_api('GET',$path);if(!$r['ok'])return ['ok'=>false,'error'=>$r['error']];
+    $s=fox_state_get($db,$uid);$s['payload']['kind']=$kind;$s['payload']['server']=$server;$s['payload']['countries']=fox_list($r['data']);fox_state_set($db,$uid,'countries',$s['payload']);
+    return ['ok'=>true,'countries'=>$s['payload']['countries']];
+}
+function fox_countries(mysqli $db,int $uid,int $chat,int $message,string $kind,int $page=0,string $server=''): void {
+    $s=fox_state_get($db,$uid);$countries=$s['payload']['countries']??[];
+    if(($s['state']??'')!=='countries'||($s['payload']['kind']??'')!==$kind||($kind==='tg'&&($s['payload']['server']??'')!==$server)){
+        if($kind==='tg'&&$server==='')$server=(string)($s['payload']['server']??'');
+        $loaded=fox_countries_load($db,$uid,$kind,$server);if(!$loaded['ok']){fox_ui('❌ '.htmlspecialchars($loaded['error'],ENT_QUOTES,'UTF-8'),[fox_back('fox|home')],$chat,$message);return;}$countries=$loaded['countries'];
+    } else if($kind==='tg'&&$server==='') $server=(string)($s['payload']['server']??'');
+    $total=count($countries);$size=40;$pages=max(1,(int)ceil($total/$size));$page=max(0,min($page,$pages-1));$buttons=fox_country_button_rows($countries,$page,$size);
+    $nav=[];if($page>0)$nav[]=['text'=>'⬅️ السابق','callback_data'=>'fox|countries|'.$kind.'|'.($page-1)];if($page+1<$pages)$nav[]=['text'=>'التالي ➡️','callback_data'=>'fox|countries|'.$kind.'|'.($page+1)];if($nav)$buttons[]=$nav;
+    $buttons[]=[['text'=>'🔎 بحث عن دولة','callback_data'=>'fox|search']];$buttons[]=fox_back('fox|home');
+    fox_ui("🌍 <b>اختر الدولة</b>\nعدد الدول: {$total} · الصفحة ".($page+1)."/{$pages}",$buttons,$chat,$message);
+}
+function fox_country(mysqli $db,int $uid,int $chat,int $message,int $index): void {
+    $s=fox_state_get($db,$uid);$list=$s['payload']['countries']??[];if(!isset($list[$index])){fox_ui('انتهت صلاحية القائمة. افتح الدول مجددًا.',[fox_back('fox|home')],$chat,$message);return;}
+    $c=$list[$index];if(!is_array($c))$c=['name'=>(string)$c,'id'=>(string)$c];$kind=(string)($s['payload']['kind']??'');$price=fox_price($c);$countryCode=fox_country_id($c);
+    unset($s['payload']['purchase_started'], $s['payload']['purchase_started_at'], $s['payload']['purchase_started_after_order_id']);$s['payload']['selected']=$c;$s['payload']['price_cents']=$price;$s['payload']['quantity']=1;$s['payload']['wa_terms_accepted']=false;fox_state_set($db,$uid,'selected',$s['payload']);
+    $rows=[];
+    if($kind==='wa')$rows[]=[['text'=>'أوافق على الشروط وأتابع','callback_data'=>'fox|waaccept']];
+    elseif($kind==='session'){$rows[]=[['text'=>'1','callback_data'=>'fox|qty|1'],['text'=>'2','callback_data'=>'fox|qty|2'],['text'=>'3','callback_data'=>'fox|qty|3']];$rows[]=[['text'=>'5','callback_data'=>'fox|qty|5'],['text'=>'10','callback_data'=>'fox|qty|10'],['text'=>'20','callback_data'=>'fox|qty|20']];$rows[]=[['text'=>'إدخال كمية يدويًا','callback_data'=>'fox|qtycustom']];$rows[]=[['text'=>'متابعة إلى التأكيد','callback_data'=>'fox|preview']];}
+    else $rows[]=[['text'=>'متابعة إلى التأكيد','callback_data'=>'fox|preview']];
+    $rows[]=fox_back('fox|countries|'.$kind.'|0');
+    $text=fox_country_custom_flag_html($c)." <b>".htmlspecialchars(fox_country_display_name($c),ENT_QUOTES,'UTF-8')."</b>\nالسعر من المزود: ".fox_usd($price)."\nالمخزون: ".htmlspecialchars(fox_stock($c),ENT_QUOTES,'UTF-8')."\n";
+    if($kind==='session')$text.="الكمية: 1\n";
+    if($kind==='wa')$text.="\n⚠️ <b>WhatsApp يعمل على Android فقط ولا يوجد استرجاع بعد الشراء.</b> لن يتم الشراء دون موافقتك الصريحة.\n";
+    if($price<=0||$countryCode==='')$text.="\n⚠️ السعر غير واضح في رد المزود؛ الشراء متوقف لهذه الدولة حمايةً لرصيدك.";
+    else $text.='السعر بالدولار: '.fox_usd($price).'.';
+    fox_ui($text,$rows,$chat,$message);
+}
+function fox_uuid(): string {
+    $b=random_bytes(16);$b[6]=chr((ord($b[6])&15)|64);$b[8]=chr((ord($b[8])&63)|128);$h=bin2hex($b);
+    return sprintf('%s-%s-%s-%s-%s',substr($h,0,8),substr($h,8,4),substr($h,12,4),substr($h,16,4),substr($h,20));
+}
+function fox_debit_and_record(mysqli $db,int $uid,int $amountCents,string $kind,string $server,string $country,string $countryCode,string $ref,int $quantity): string {
+    $ledgerKey='fox-order-debit:'.$ref;
+    $db->begin_transaction();
+    try {
+        wallet_apply_in_transaction($db,$uid,$amountCents,'debit',$ledgerKey,'fox_order',$ref,'شراء خدمة FOX');
+        $inserted=fox_db($db,"INSERT INTO fox_orders(user_id,kind,server_name,country_name,country_code,client_ref,price_usd_cents,amount_points,wallet_ledger_key,quantity,status) VALUES(?,?,?,?,?,?,?,0,?,?,'submitting')",'isssssisi',[$uid,$kind,$server,$country,$countryCode,$ref,$amountCents,$ledgerKey,$quantity]);
+        if($inserted===false) throw new RuntimeException('FOX order insert failed');
+        $db->commit();$db->begin_transaction();return $ledgerKey;
+    } catch(Throwable $e) {$db->rollback();$db->begin_transaction();throw $e;}
+}
+function fox_refund(mysqli $db,int $uid,int $amountCents,string $ref): void {
+    if($amountCents>0) wallet_change($db,$uid,$amountCents,'refund','fox-order-refund:'.$ref,'fox_order_refund',$ref,'استرجاع طلب FOX المرفوض');
+}
+
+function fox_purchase_claim_can_be_released(array $payload, bool $hasAttemptOrder, int $now): bool {
+    if ($hasAttemptOrder) return false;
+    $startedAt = (int) ($payload['purchase_started_at'] ?? 0);
+    return $startedAt <= 0 || ($now - $startedAt) >= 120;
+}
+
+function fox_claim_purchase(mysqli $db,int $uid): ?array {
+    $db->begin_transaction();
+    try {
+        $r=fox_db($db,"SELECT state,payload FROM fox_user_state WHERE user_id=? FOR UPDATE",'i',[$uid]);
+        if(!is_array($r)||empty($r[0])||$r[0]['state']!=='selected'){$db->rollback();$db->begin_transaction();return null;}
+        $p=json_decode((string)$r[0]['payload'],true);
+        if(!is_array($p)||!isset($p['selected'])){$db->rollback();$db->begin_transaction();return null;}
+        // Capture an order-ID watermark for this exact confirmation attempt.
+        // This avoids second-resolution DATETIME collisions with older orders.
+        $attemptStarted = !empty($p['purchase_started']);
+        $watermark = (int) ($p['purchase_started_after_order_id'] ?? 0);
+        if ($attemptStarted && $watermark > 0) {
+            $attemptOrder = fox_db($db,
+                "SELECT id FROM fox_orders WHERE user_id=? AND id>? ORDER BY id DESC LIMIT 1 FOR UPDATE",
+                'ii', [$uid, $watermark]
+            );
+        } elseif ($attemptStarted && (int) ($p['purchase_started_at'] ?? 0) > 0) {
+            // Compatibility path for claims created by the previous timestamp-based build.
+            $attemptOrder = fox_db($db,
+                "SELECT id FROM fox_orders WHERE user_id=? AND created_at>=FROM_UNIXTIME(?) ORDER BY id DESC LIMIT 1 FOR UPDATE",
+                'ii', [$uid, (int) $p['purchase_started_at']]
+            );
+        } elseif ($attemptStarted) {
+            // Legacy claims without an identity cannot safely be reclaimed while any order is open.
+            $attemptOrder = fox_db($db,
+                "SELECT id FROM fox_orders WHERE user_id=? AND status NOT IN ('completed','ready','refunded','failed','rejected','cancelled','canceled','expired') ORDER BY id DESC LIMIT 1 FOR UPDATE",
+                'i', [$uid]
+            );
+        } else {
+            $attemptOrder = [];
+        }
+        if (!is_array($attemptOrder)) {$db->rollback();$db->begin_transaction();return null;}
+        $hasAttemptOrder=!empty($attemptOrder);
+        if (!empty($p['purchase_started']) && !fox_purchase_claim_can_be_released($p,$hasAttemptOrder,time())) {
+            $db->rollback();$db->begin_transaction();return null;
+        }
+        if ($hasAttemptOrder) {$db->rollback();$db->begin_transaction();return null;}
+        $maxOrder = fox_db($db, "SELECT COALESCE(MAX(id),0) AS max_id FROM fox_orders WHERE user_id=?", 'i', [$uid]);
+        if (!is_array($maxOrder) || !isset($maxOrder[0]['max_id'])) {$db->rollback();$db->begin_transaction();return null;}
+        unset($p['purchase_started'], $p['purchase_started_at'], $p['purchase_started_after_order_id']);
+        $p['purchase_started']=true;
+        $p['purchase_started_at']=time();
+        $p['purchase_started_after_order_id']=(int) $maxOrder[0]['max_id'];
+        $json=json_encode($p,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+        if(fox_db($db,"UPDATE fox_user_state SET payload=? WHERE user_id=?",'si',[$json,$uid])===false){$db->rollback();$db->begin_transaction();return null;}
+        $db->commit();$db->begin_transaction();return $p;
+    } catch(Throwable $e) {$db->rollback();$db->begin_transaction();return null;}
+}
+
+
+function fox_release_purchase(mysqli $db,int $uid,array $payload): void {
+    unset($payload['purchase_started'], $payload['purchase_started_at'], $payload['purchase_started_after_order_id']);
+    fox_state_set($db,$uid,'selected',$payload);
+}
+function fox_admin_notify(string $message): void {
+    $admin=(int)(defined('OWNER_ID')?OWNER_ID:0);
+    if($admin>0) bot('sendMessage',['chat_id'=>$admin,'text'=>$message,'parse_mode'=>'HTML']);
+}
+function fox_refresh_country(array $payload): array {
+    $kind=(string)($payload['kind']??'');$server=(string)($payload['server']??'');
+    $path=$kind==='wa'?'/v1/whatsapp/countries':($kind==='session'?'/v1/sessions/countries':'/v1/servers/'.rawurlencode($server).'/countries');
+    $r=fox_api('GET',$path);if(!$r['ok'])return ['ok'=>false,'error'=>$r['error']];
+    $wanted=fox_country_id($payload['selected']??[]);$match=null;
+    foreach(fox_list($r['data']) as $candidate){if(!is_array($candidate))continue;if(fox_country_id($candidate)===$wanted){$match=$candidate;break;}}
+    if($match===null)return ['ok'=>false,'error'=>'الدولة لم تعد متاحة لدى المزود.'];
+    $stock=fox_stock($match);if((is_numeric($stock)&&(float)$stock<=0)||$stock==='غير متاح')return ['ok'=>false,'error'=>'نفد مخزون هذه الدولة لدى المزود.'];
+    $price=fox_price($match);if($price<=0)return ['ok'=>false,'error'=>'لم يعد السعر متاحًا في رد المزود.'];
+    return ['ok'=>true,'country'=>$match,'price_cents'=>$price];
+}
+
+function fox_purchase(mysqli $db,int $uid,array $p): array {
+    if((string)FOX_LIVE_ORDERS!=='1')return ['ok'=>false,'message'=>'الشراء المباشر متوقف. بعد ضبط المفتاح والتحقق من الأسعار فعّل FOX_LIVE_ORDERS=1 في Railway.'];
+    $kind=(string)($p['kind']??'');$c=$p['selected']??null;if(!in_array($kind,['tg','wa','session'],true)||!is_array($c))return ['ok'=>false,'message'=>'نوع الخدمة أو الدولة غير صالح.'];if($kind==='wa'&&empty($p['wa_terms_accepted']))return ['ok'=>false,'message'=>'يجب الموافقة على شروط WhatsApp قبل الشراء.'];
+    $server=(string)($p['server']??'');$code=fox_country_id($c);if($code===''){fox_release_purchase($db,$uid,$p);return ['ok'=>false,'message'=>'معرّف الدولة غير متاح؛ لم يتم الخصم.'];}
+    $fresh=fox_refresh_country($p);if(!$fresh['ok']){fox_release_purchase($db,$uid,$p);return ['ok'=>false,'message'=>$fresh['error'].' لم يتم الخصم.'];}
+    $oldPrice=(int)($p['price_cents']??0);$unit=(int)$fresh['price_cents'];$c=$fresh['country'];$p['selected']=$c;$p['price_cents']=$unit;
+    if($oldPrice!==$unit){fox_release_purchase($db,$uid,$p);return ['ok'=>false,'refresh'=>true,'message'=>'تغيّر سعر الدولة إلى '.fox_usd($unit).'. راجع المعاينة وأكد من جديد؛ لم يتم الخصم.'];}
+    $qty=$kind==='session'?max(1,min(20,(int)($p['quantity']??1))):1;if($unit<=0){fox_release_purchase($db,$uid,$p);return ['ok'=>false,'message'=>'السعر غير متاح؛ لم يتم الخصم.'];}
+    $total=$unit*$qty;$ref=fox_uuid();$country=fox_country_display_name($c);
+    try { fox_debit_and_record($db,$uid,$total,$kind,$server,$country,$code,$ref,$qty); }
+    catch(DomainException $e) { fox_release_purchase($db,$uid,$p); return ['ok'=>false,'message'=>'رصيد الدولار غير كافٍ. السعر: '.fox_usd($total)]; }
+    catch(Throwable $e) { fox_release_purchase($db,$uid,$p); return ['ok'=>false,'message'=>'تعذر إنشاء خصم وسجل آمنين؛ لم يُرسل طلب شراء للمزود.']; }
+    if($kind==='tg'){$path='/v1/servers/'.rawurlencode($server).'/buy';$body=['country'=>$code,'client_ref'=>$ref];}
+    elseif($kind==='wa'){$path='/v1/whatsapp/buy';$body=['country_id'=>$code,'accept_terms'=>1,'client_ref'=>$ref];}
+    elseif($kind==='session'){$path='/v1/sessions/buy';$body=['country'=>$code,'quantity'=>$qty,'client_ref'=>$ref];}
+    else return ['ok'=>false,'message'=>'نوع الخدمة غير مدعوم.'];
+    $r=fox_api('POST',$path,$body);
+    if(!$r['ok']){
+        if(!empty($r['ambiguous'])){fox_db($db,"UPDATE fox_orders SET status='review',provider_payload=? WHERE client_ref=?",'ss',[json_encode($r,JSON_UNESCAPED_UNICODE),$ref]);$db->commit();$db->begin_transaction();fox_admin_notify('⚠️ <b>طلب FOX يحتاج مراجعة</b>\nالمستخدم: '.$uid.'\nالمرجع: <code>'.$ref.'</code>\nالمبلغ المحجوز: '.fox_usd($total));return ['ok'=>false,'message'=>'نتيجة الشراء غير مؤكدة؛ عُلّق الطلب للمراجعة ولن يعاد إرساله. المرجع: '.$ref];}
+        fox_refund($db,$uid,$total,$ref);fox_db($db,"UPDATE fox_orders SET status='refunded',provider_payload=? WHERE client_ref=?",'ss',[json_encode($r,JSON_UNESCAPED_UNICODE),$ref]);$db->commit();$db->begin_transaction();
+        return ['ok'=>false,'message'=>'رفض المزود الطلب وأُعيد رصيدك. السبب: '.$r['error']];
+    }
+    $d=$r['data'];$nested=is_array($d['data']??null)?$d['data']:(is_array($d['order']??null)?$d['order']:[]);if(is_array($nested['order']??null))$nested=$nested['order'];
+    $oid=(string)fox_val($d,['order_id','id','activation_id','request_id'],fox_val($nested,['order_id','id','activation_id','request_id'],''));
+    $phone=(string)fox_val($d,['phone_number','phone','number','msisdn'],fox_val($nested,['phone_number','phone','number','msisdn'],''));
+    $status=strtolower((string)fox_val($d,['status','state','order_status'],fox_val($nested,['status','state'],'pending')));
+    if($oid===''){fox_db($db,"UPDATE fox_orders SET status='review',provider_payload=? WHERE client_ref=?",'ss',[json_encode($d,JSON_UNESCAPED_UNICODE),$ref]);$db->commit();$db->begin_transaction();fox_admin_notify('⚠️ <b>FOX: استجابة شراء بلا رقم طلب</b>\nالمستخدم: '.$uid.'\nالمرجع: <code>'.$ref.'</code>\nالمبلغ: '.fox_usd($total));return ['ok'=>true,'message'=>'أُرسل الطلب لكن المزود لم يرجع رقم طلب واضحًا. أُحيل للمراجعة. المرجع: '.$ref];}
+    fox_db($db,"UPDATE fox_orders SET provider_order_id=?,phone_number=?,status=?,provider_payload=? WHERE client_ref=?",'sssss',[$oid,$phone,$status,json_encode($d,JSON_UNESCAPED_UNICODE),$ref]);
+    $db->commit();$db->begin_transaction();
+    fox_admin_notify('🦊 <b>طلب FOX جديد</b>\nالمستخدم: '.$uid.'\nالخدمة: '.htmlspecialchars($kind,ENT_QUOTES,'UTF-8').'\nالدولة: '.htmlspecialchars($country,ENT_QUOTES,'UTF-8').'\nرقم الطلب: <code>'.$oid.'</code>\nالمبلغ: '.fox_usd($total));
+    return ['ok'=>true,'message'=>'تم إنشاء طلب FOX بنجاح. رقم الطلب: '.$oid.($phone!==''?" · الرقم: ".$phone:'')." · الحالة: ".$status." · السعر: ".fox_usd($total).""];
+}
+function fox_orders(mysqli $db,int $uid,int $chat,int $message): void {
+    $r=fox_db($db,"SELECT id,kind,country_name,price_usd_cents,status FROM fox_orders WHERE user_id=? ORDER BY id DESC LIMIT 15",'i',[$uid]);$buttons=[];$text="📋 <b>طلبات FOX الأخيرة</b>\n";
+    if(is_array($r))foreach($r as $o){$buttons[]=[['text'=>mb_substr(strtoupper($o['kind']).' · '.$o['country_name'].' · '.$o['status'],0,60),'callback_data'=>'fox|order|'.$o['id']]];$text.="\n#".$o['id'].' · '.htmlspecialchars($o['country_name'],ENT_QUOTES,'UTF-8').' · '.fox_usd((int)$o['price_usd_cents']).' · '.htmlspecialchars($o['status'],ENT_QUOTES,'UTF-8');}
+    if(!$r)$text.="\nلا توجد طلبات بعد.";$buttons[]=fox_back('fox|home');fox_ui($text,$buttons,$chat,$message);
+}
+function fox_order(mysqli $db,int $uid,int $chat,int $message,int $id): void {
+    $r=fox_db($db,"SELECT * FROM fox_orders WHERE id=? AND user_id=? LIMIT 1",'ii',[$id,$uid]);if(!is_array($r)||empty($r[0])){fox_ui('الطلب غير موجود.',[fox_back('fox|orders')],$chat,$message);return;}$o=$r[0];$kind=$o['kind'];
+    if($o['provider_order_id']!==''){
+        $prefix=$kind==='wa'?'/v1/whatsapp/orders/':($kind==='session'?'/v1/sessions/orders/':'/v1/orders/');$fresh=fox_api('GET',$prefix.rawurlencode($o['provider_order_id']));
+        if($fresh['ok']){$d=$fresh['data'];$n=is_array($d['data']??null)?$d['data']:(is_array($d['order']??null)?$d['order']:[]);if(is_array($n['order']??null))$n=$n['order'];$st=strtolower((string)fox_val($d,['status','state'],fox_val($n,['status','state'],$o['status'])));$ph=(string)fox_val($d,['phone_number','phone','number','msisdn'],fox_val($n,['phone_number','phone','number','msisdn'],$o['phone_number']));fox_db($db,"UPDATE fox_orders SET status=?,phone_number=?,provider_payload=? WHERE id=?",'sssi',[$st,$ph,json_encode($d,JSON_UNESCAPED_UNICODE),$id]);$db->commit();$db->begin_transaction();$o['status']=$st;$o['phone_number']=$ph;}
+    }
+    $text="🧾 <b>طلب FOX #".$id."</b>\nالدولة: ".htmlspecialchars($o['country_name'],ENT_QUOTES,'UTF-8')."\nالحالة: ".htmlspecialchars($o['status'],ENT_QUOTES,'UTF-8')."\n";
+    if($o['phone_number']!=='')$text.="الرقم: <code>".htmlspecialchars($o['phone_number'],ENT_QUOTES,'UTF-8')."</code>\n";$text.='المبلغ: '.fox_usd((int)$o['price_usd_cents']);
+    $b=[];if($o['provider_order_id']===''&&in_array($o['status'],['review','submitting'],true))$b[]=[['text'=>'🔎 مطابقة مرجع الطلب مع FOX','callback_data'=>'fox|reconcile|'.$id]];if($kind==='tg'||$kind==='wa')$b[]=[['text'=>'🔐 جلب كود التفعيل','callback_data'=>'fox|code|'.$id]];if($kind==='session'&&strtolower($o['status'])==='ready')$b[]=[['text'=>'📦 تنزيل ZIP','callback_data'=>'fox|download|'.$id]];$b[]=[['text'=>'🔄 تحديث الحالة','callback_data'=>'fox|order|'.$id]];$b[]=fox_back('fox|orders');fox_ui($text,$b,$chat,$message);
+}
+
+
+function fox_reconcile_order(mysqli $db,int $uid,int $chat,int $message,int $id): void {
+    $rows=fox_db($db,"SELECT * FROM fox_orders WHERE id=? AND user_id=? LIMIT 1",'ii',[$id,$uid]);
+    if(!is_array($rows)||empty($rows[0])){fox_ui('الطلب غير موجود.',[fox_back('fox|orders')],$chat,$message);return;}
+    $o=$rows[0];if($o['provider_order_id']!==''){fox_order($db,$uid,$chat,$message,$id);return;}
+    $path=$o['kind']==='wa'?'/v1/whatsapp/orders':($o['kind']==='session'?'/v1/sessions/orders':'/v1/orders');
+    $r=fox_api('GET',$path);
+    if(!$r['ok']){fox_ui('تعذر التحقق من الطلب لدى FOX: '.htmlspecialchars($r['error'],ENT_QUOTES,'UTF-8'),[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    $match=null;
+    foreach(fox_list($r['data']) as $candidate){
+        if(!is_array($candidate))continue;
+        $nested=is_array($candidate['data']??null)?$candidate['data']:(is_array($candidate['order']??null)?$candidate['order']:$candidate);
+        if(is_array($nested['order']??null))$nested=$nested['order'];
+        $ref=(string)fox_val($candidate,['client_ref','client_reference','reference'],fox_val($nested,['client_ref','client_reference','reference'],''));
+        if($ref!==''&&hash_equals((string)$o['client_ref'],$ref)){$match=$nested;break;}
+    }
+    if($match===null){fox_ui('لم يظهر المرجع في آخر 50 طلبًا لدى FOX حتى الآن. بقي الطلب معلّقًا للمراجعة؛ لم نعد الإرسال ولم نُرجع الرصيد لأن النتيجة غير محسومة.',[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    $oid=(string)fox_val($match,['order_id','id','activation_id','request_id'],'');
+    $phone=(string)fox_val($match,['phone_number','phone','number','msisdn'],'');
+    $status=strtolower((string)fox_val($match,['status','state','order_status'],'review'));
+    fox_db($db,"UPDATE fox_orders SET provider_order_id=?,phone_number=?,status=?,provider_payload=? WHERE id=?",'ssssi',[$oid,$phone,$status,json_encode($match,JSON_UNESCAPED_UNICODE),$id]);
+    $db->commit();$db->begin_transaction();
+    fox_order($db,$uid,$chat,$message,$id);
+}
+
+function fox_code_rate_allowed(mysqli $db): bool {
+    $db->begin_transaction();
+    try {
+        $r=fox_db($db,"SELECT payload FROM fox_user_state WHERE user_id=0 FOR UPDATE");
+        $p=(is_array($r)&&!empty($r[0]))?json_decode((string)$r[0]['payload'],true):[];
+        $last=(int)($p['global_code_last_at']??0);
+        if($last>0 && time()-$last<3){$db->rollback();$db->begin_transaction();return false;}
+        $json=json_encode(['global_code_last_at'=>time()]);
+        if(is_array($r)&&!empty($r[0])) {$saved=fox_db($db,"UPDATE fox_user_state SET state='rate_limit',payload=? WHERE user_id=0",'s',[$json]);}
+        else {$saved=fox_db($db,"INSERT INTO fox_user_state(user_id,state,payload) VALUES(0,'rate_limit',?)",'s',[$json]);}
+        if($saved===false){$db->rollback();$db->begin_transaction();return false;}
+        $db->commit();$db->begin_transaction();return true;
+    } catch(Throwable $e){$db->rollback();$db->begin_transaction();return false;}
+}
+
+function fox_code(mysqli $db,int $uid,int $chat,int $message,int $id): void {
+    $r=fox_db($db,"SELECT * FROM fox_orders WHERE id=? AND user_id=? LIMIT 1",'ii',[$id,$uid]);if(!is_array($r)||empty($r[0])){fox_ui('الطلب غير موجود.',[fox_back('fox|orders')],$chat,$message);return;}$o=$r[0];
+    if($o['provider_order_id']===''){fox_ui('الطلب قيد المراجعة ولا يملك رقم مزود بعد.',[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    if($o['last_code_check']&&time()-strtotime($o['last_code_check'])<3){fox_ui('انتظر 3 ثوانٍ على الأقل قبل طلب الكود مجددًا.',[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    if(!fox_code_rate_allowed($db)){fox_ui('انتظر 3 ثوانٍ على الأقل بين طلبات الأكواد.',[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    fox_db($db,"UPDATE fox_orders SET last_code_check=NOW() WHERE id=?",'i',[$id]);$db->commit();$db->begin_transaction();
+    $prefix=$o['kind']==='wa'?'/v1/whatsapp/orders/':'/v1/orders/';$r=fox_api('GET',$prefix.rawurlencode($o['provider_order_id']).'/code');
+    if(!$r['ok']){fox_ui('تعذر جلب الكود: '.htmlspecialchars($r['error'],ENT_QUOTES,'UTF-8'),[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    $d=$r['data'];$n=is_array($d['data']??null)?$d['data']:(is_array($d['sms']??null)?$d['sms']:[]);if(is_array($n['sms']??null))$n=$n['sms'];$code=(string)fox_val($d,['code','activation_code','otp','sms_code'],fox_val($n,['code','activation_code','otp','sms_code'],''));
+    fox_ui($code!==''?"🔐 <b>كود التفعيل:</b>\n<code>".htmlspecialchars($code,ENT_QUOTES,'UTF-8').'</code>':'لم يصل الكود بعد. حاول لاحقًا.',[fox_back('fox|order|'.$id)],$chat,$message);
+}
+function fox_download(mysqli $db,int $uid,int $chat,int $message,int $id): void {
+    $r=fox_db($db,"SELECT provider_order_id,status FROM fox_orders WHERE id=? AND user_id=? AND kind='session' LIMIT 1",'ii',[$id,$uid]);
+    if(!is_array($r)||empty($r[0])||$r[0]['provider_order_id']===''){fox_ui('طلب الجلسة غير موجود.',[fox_back('fox|orders')],$chat,$message);return;}
+    if(strtolower($r[0]['status'])!=='ready'){fox_ui('ملف ZIP لم يصبح جاهزًا بعد. حدّث الحالة لاحقًا.',[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    $url=rtrim(FOX_BASE_URL,'/').'/v1/sessions/orders/'.rawurlencode($r[0]['provider_order_id']).'/download';$ch=curl_init($url);
+    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>['X-API-Key: '.trim((string)FOX_API_KEY),'Accept: application/zip, application/octet-stream'],CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>60,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);
+    $bytes=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$err=curl_error($ch);curl_close($ch);
+    if($bytes===false||$status<200||$status>=300||substr((string)$bytes,0,2)!=='PK'){fox_ui('تعذر تنزيل ZIP الآن: '.htmlspecialchars($err?:('HTTP '.$status),ENT_QUOTES,'UTF-8'),[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    $tmp=tempnam(sys_get_temp_dir(),'fox_session_');if($tmp===false||file_put_contents($tmp,$bytes)===false){if($tmp)@unlink($tmp);fox_ui('تعذر تجهيز الملف للتسليم.',[fox_back('fox|order|'.$id)],$chat,$message);return;}
+    bot('sendDocument',['chat_id'=>$chat,'document'=>new CURLFile($tmp,'application/zip','telegram-sessions-'.$id.'.zip'),'caption'=>'📦 حزمة جلسات Telegram جاهزة.']);@unlink($tmp);
+}
+function fox_handle(mysqli $db,$rshq,int $chat,int $message,int $uid,?string $data,?string $text,?string $callbackId=null): bool {
+    if($data!==null&&str_starts_with($data,'fox|')){
+        if($callbackId)bot('answerCallbackQuery',['callback_query_id'=>$callbackId]);$p=explode('|',$data);$a=$p[1]??'';
+        if($a==='home'){fox_home($chat,$message);return true;}
+        if($a==='servers'){fox_servers($db,$uid,$chat,$message);return true;}
+        if($a==='server'){$s=fox_state_get($db,$uid);$list=$s['payload']['servers']??[];$i=(int)($p[2]??-1);if(!isset($list[$i])){fox_ui('انتهت صلاحية قائمة السيرفرات.',[fox_back('fox|servers')],$chat,$message);return true;}$v=$list[$i];if(!is_array($v))$v=['id'=>(string)$v];$server=(string)fox_val($v,['server','server_id','id','code','name'],'');fox_countries($db,$uid,$chat,$message,'tg',0,$server);return true;}
+        if($a==='countries'){$s=fox_state_get($db,$uid);$server=(string)($s['payload']['server']??'');fox_countries($db,$uid,$chat,$message,(string)($p[2]??'tg'),(int)($p[3]??0),$server);return true;}
+        if($a==='country'){fox_country($db,$uid,$chat,$message,(int)($p[2]??-1));return true;}
+        if($a==='search'){$s=fox_state_get($db,$uid);fox_state_set($db,$uid,'search',$s['payload']);fox_ui('أرسل اسم الدولة أو جزءًا منه للبحث:',[fox_back('fox|home')],$chat,$message);return true;}
+        if($a==='qty'){$s=fox_state_get($db,$uid);$s['payload']['quantity']=max(1,min(20,(int)($p[2]??1)));fox_state_set($db,$uid,'selected',$s['payload']);fox_ui('تم تحديد الكمية: '.$s['payload']['quantity'],[[['text'=>'متابعة','callback_data'=>'fox|preview']],fox_back('fox|home')],$chat,$message);return true;}
+        if($a==='qtycustom'){$s=fox_state_get($db,$uid);fox_state_set($db,$uid,'qty_custom',$s['payload']);fox_ui('أرسل كمية من 1 إلى 20:',[fox_back('fox|home')],$chat,$message);return true;}
+        if($a==='waaccept'){$s=fox_state_get($db,$uid);$s['payload']['wa_terms_accepted']=true;fox_state_set($db,$uid,'selected',$s['payload']);fox_ui('تم تسجيل موافقتك. تابع إلى المعاينة.',[[['text'=>'معاينة وتأكيد الشراء','callback_data'=>'fox|preview']],fox_back('fox|home')],$chat,$message);return true;}
+        if($a==='preview'){$s=fox_state_get($db,$uid);$v=$s['payload'];$kind=(string)($v['kind']??'');if(!isset($v['selected'])||(int)($v['price_cents']??0)<=0||fox_country_id($v['selected'])===''){fox_ui('الدولة أو السعر غير صالحين؛ أعد فتح القائمة.',[fox_back('fox|home')],$chat,$message);return true;}if($kind==='wa' && empty($v['wa_terms_accepted'])){fox_ui('يجب الموافقة على تحذير WhatsApp أولًا.',[[['text'=>'أوافق على الشروط','callback_data'=>'fox|waaccept']],fox_back('fox|home')],$chat,$message);return true;}$q=$kind==='session'?max(1,min(20,(int)($v['quantity']??1))):1;$total=(int)$v['price_cents']*$q;$amount=$total;$bal=wallet_balance($db,$uid);$body="🧾 <b>مراجعة طلب FOX</b>\nالخدمة: ".htmlspecialchars($kind,ENT_QUOTES,'UTF-8')."\nالدولة: ".htmlspecialchars(fox_country_display_name($v['selected']),ENT_QUOTES,'UTF-8')."\nالكمية: {$q}\nتكلفة المزود: ".fox_usd($total)."\nالسعر: ".fox_usd($amount)."\nرصيدك: ".fox_usd($bal)."";fox_ui($body,[[['text'=>'✅ تأكيد الشراء','callback_data'=>'fox|confirm']],[['text'=>'إلغاء','callback_data'=>'fox|home']]],$chat,$message);return true;}
+        if($a==='confirm'&&(string)FOX_LIVE_ORDERS!=='1'){fox_ui('الشراء المباشر متوقف حاليًا. لم يتم خصم أي رصيد. فعّل FOX_LIVE_ORDERS=1 في Railway بعد ضبط المفتاح والتحقق من الأسعار.',[[['text'=>'العودة للقسم','callback_data'=>'fox|home']]],$chat,$message);return true;}
+        if($a==='confirm'){$claimed=fox_claim_purchase($db,$uid);if($claimed===null){fox_ui('تم استلام تأكيد هذا الطلب مسبقًا أو انتهت صلاحيته. افتح قسم طلباتي للتحقق، ولن نرسل عملية شراء ثانية.',[[['text'=>'📋 طلباتي','callback_data'=>'fox|orders']],fox_back('fox|home')],$chat,$message);return true;}$res=fox_purchase($db,$uid,$claimed);$buttons=[];if(!empty($res['refresh']))$buttons[]=[['text'=>'🔄 إعادة معاينة السعر','callback_data'=>'fox|preview']];$buttons[]=[['text'=>'📋 طلباتي','callback_data'=>'fox|orders']];$buttons[]=fox_back('fox|home');fox_ui(($res['ok']?'✅ ':'❌ ').htmlspecialchars($res['message'],ENT_QUOTES,'UTF-8'),$buttons,$chat,$message);return true;}
+        if($a==='orders'){fox_orders($db,$uid,$chat,$message);return true;}
+        if($a==='order'){fox_order($db,$uid,$chat,$message,(int)($p[2]??0));return true;}
+        if($a==='reconcile'){fox_reconcile_order($db,$uid,$chat,$message,(int)($p[2]??0));return true;}
+        if($a==='code'){fox_code($db,$uid,$chat,$message,(int)($p[2]??0));return true;}
+        if($a==='download'){fox_download($db,$uid,$chat,$message,(int)($p[2]??0));return true;}
+        return true;
+    }
+    if($text!==null&&$uid>0){$s=fox_state_get($db,$uid);if($s['state']==='search'){$needle=mb_strtolower(trim($text));$hits=[];foreach(($s['payload']['countries']??[]) as $i=>$c){if(!is_array($c))$c=['name'=>(string)$c];if(mb_strpos(mb_strtolower(fox_country_display_name($c)),$needle)!==false)$hits[]=[['text'=>mb_substr(fox_country_display_name($c),0,50),'callback_data'=>'fox|country|'.$i]];}$hits=array_slice($hits,0,40);$hits[]=fox_back('fox|home');fox_state_set($db,$uid,'countries',$s['payload']);fox_ui($hits?'نتائج البحث عن: '.htmlspecialchars($text,ENT_QUOTES,'UTF-8'):'لم أجد دولة بهذا الاسم.',$hits,$chat,$message,false);return true;}
+        if($s['state']==='qty_custom'){if(!preg_match('/^\d{1,2}$/',trim($text))||(int)$text<1||(int)$text>20){fox_ui('الكمية يجب أن تكون من 1 إلى 20.',[fox_back('fox|home')],$chat,$message,false);return true;}$s['payload']['quantity']=(int)$text;fox_state_set($db,$uid,'selected',$s['payload']);fox_ui('تم تحديد الكمية: '.(int)$text,[[['text'=>'متابعة','callback_data'=>'fox|preview']],fox_back('fox|home')],$chat,$message,false);return true;}}
+    return false;
+}
+.number_format($cents/100,2,'.',''); }
 function fox_ui(string $text,array $rows,int $chat,int $message,bool $edit=true): void {
     $d=['chat_id'=>$chat,'text'=>$text,'parse_mode'=>'HTML','reply_markup'=>json_encode(['inline_keyboard'=>$rows],JSON_UNESCAPED_UNICODE)];
     if($edit){$d['message_id']=$message;bot('editMessageText',$d);}else bot('sendMessage',$d);
