@@ -8036,8 +8036,8 @@ try {
     error_log('[cr7-levels] account summary failed: ' . get_class($e));
 }
 $levelLine = (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en')
-    ? '🏆 Level: ' . $levelLabel . "\\n⭐ Points: " . number_format($levelPoints) . ' PTS'
-    : '🏆 المستوى: ' . $levelLabel . "\\n⭐ مجموع النقاط: " . number_format($levelPoints) . ' PTS';
+    ? '🏆 Level: ' . $levelLabel . "\n⭐ Points: " . number_format($levelPoints) . ' PTS'
+    : '🏆 المستوى: ' . $levelLabel . "\n⭐ مجموع النقاط: " . number_format($levelPoints) . ' PTS';
 $referrals = max((int) $referralStats['invited'], (int) ($rshq['mshark'][$from_id] ?? 0));
 $joinedTimestamp = (int) ($rshq['registered_at'][$from_id] ?? 0);
 $joinedDate = $joinedTimestamp > 0 ? date('Y-m-d', $joinedTimestamp) : date('Y-m-d');
