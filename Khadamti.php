@@ -2705,6 +2705,17 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         $rshq['mode'][$from_id] = null;
         $rshq['oneclickdz_flow'][$from_id] = ['step' => 'bill_lookup_pending', 'partner' => 'SONELGAZ'];
         SETJSON($rshq);
+        if (oneclickdz_api_environment() === 'SANDBOX'
+            && !oneclickdz_sandbox_sonelgaz_invoice_is_test((string) $account['invoice_number'])) {
+            $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+            SETJSON($rshq);
+            bot('sendMessage', [
+                'chat_id' => $chat_id,
+                'text' => "ℹ️ تم استخراج بيانات فاتورتك بنجاح، لكن بيئة الاختبار لا تتحقق من الفواتير الحقيقية.\n\nأعاد المزوّد فاتورة افتراضية بقيمة 500 دج لأي رقم غير مخصص للاختبار؛ لذلك أوقفنا الاستعلام قبل إرسال طلب جديد حتى لا نعرض مبلغًا مضللًا.\n\nلم يتم خصم أي مبلغ. يمكنك استخدام بيانات SONELGAZ التجريبية أو إعادة المحاولة بعد تفعيل الإنتاج والتحقق من المفتاح.",
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+            ]);
+            exit;
+        }
         $discoveryRef = oneclickdz_new_reference('CR7DISC');
         $discovery = oneclickdz_bill_discover('SONELGAZ', $account, $discoveryRef);
         if (empty($discovery['ok'])) {
@@ -2796,6 +2807,17 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     SETJSON($rshq);
     if (!oneclickdz_bill_account_is_valid($partner, $account)) {
         bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_bill_invalid_data')]);
+        exit;
+    }
+    if ($partner === 'SONELGAZ' && oneclickdz_api_environment() === 'SANDBOX'
+        && !oneclickdz_sandbox_sonelgaz_invoice_is_test((string) ($account['invoice_number'] ?? ''))) {
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+        SETJSON($rshq);
+        bot('sendMessage', [
+            'chat_id' => $chat_id,
+            'text' => "ℹ️ بيئة الاختبار لا تتحقق من فواتير سونلغاز الحقيقية. أي رقم غير مخصص للاختبار يعيد فاتورة افتراضية بقيمة 500 دج؛ أوقفنا الاستعلام قبل إرساله حتى لا نعرض نتيجة مضللة.\n\nلم يتم خصم أي مبلغ. استخدم رقم اختبار موثقًا أو أعد المحاولة بعد تفعيل الإنتاج والتحقق من المفتاح.",
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
+        ]);
         exit;
     }
     $discoveryRef = oneclickdz_new_reference('CR7DISC');
