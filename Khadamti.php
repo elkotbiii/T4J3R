@@ -936,6 +936,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $serviceKey = $historyServices[$action];
         $historyRows = oneclickdz_order_history($db, (int) $from_id, $serviceKey, 10);
         $historyText = __('flexy_history_title');
+        $historyButtons = [];
         if (empty($historyRows)) {
             $historyText .= "\\n\\n" . __('flexy_history_empty');
         } else {
@@ -943,13 +944,20 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 $historyAmount = $serviceKey === 'gift'
                     ? wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0))
                     : (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0)));
-                $historyStatus = $serviceKey === 'gift' ? match (strtoupper((string) $historyRow['status'])) {
+                $rawHistoryStatus = strtoupper((string) $historyRow['status']);
+                $historyStatus = $serviceKey === 'gift' ? match ($rawHistoryStatus) {
                     'FULFILLED' => __('flexy_gift_status_fulfilled'),
                     'PARTIALLY_FILLED' => __('flexy_gift_status_partial'),
                     'REFUNDED' => __('flexy_gift_status_refunded'),
                     'HANDLING', 'PENDING', 'PROCESSING' => __('flexy_gift_status_handling'),
                     default => __('flexy_gift_status_unknown'),
                 } : (string) $historyRow['status'];
+                if ($serviceKey === 'mobile' && in_array($rawHistoryStatus, ['PENDING', 'HANDLING', 'UNKNOWN', 'UNKNOWN_ERROR'], true)) {
+                    $historyButtons[] = [[
+                        'text' => '🔄 متابعة الشحن',
+                        'callback_data' => 'flexy|mobile_poll|' . (string) $historyRow['reference'],
+                    ]];
+                }
                 $historyText .= "\\n\\n━━━━━━━━━━━━━━\\n"
                     . "🔖 <code>" . htmlspecialchars((string) $historyRow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n"
                     . "📌 " . htmlspecialchars((string) ($historyRow['destination_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
@@ -961,7 +969,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $historyText, 'parse_mode' => 'HTML',
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]]]),
+            'reply_markup' => json_encode(['inline_keyboard' => array_merge($historyButtons, [[['text' => __('flexy_back'), 'callback_data' => 'flexy|home', 'style' => 'danger']]])]),
         ]);
         exit;
     }
