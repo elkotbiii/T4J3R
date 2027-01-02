@@ -1491,6 +1491,21 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'generic_review' => 'اضغط زر الإقرار في رسالة مراجعة البيانات لإرسال طلبك.',
             'cancel_blocked_binance' => 'طلب Binance Pay تم إنشاؤه أو قد يكون قيد الإنشاء. استخدم زر التحقق أولاً ولا تبدأ طلبًا جديدًا.',
             'binance_not_paid_yet' => 'لم تؤكد Binance Pay اكتمال الدفع بعد. الحالة الحالية: {status}',
+            'profile_phone_step' => '<b>أنشئ دفعك</b>\\n\\n<b>الخطوة 1 من 3 · رقم الهاتف</b>\\nاضغط على زر مشاركة رقم الهاتف أدناه لاستخدام الرقم المرتبط بحسابك على Telegram.',
+            'profile_email_step' => '<b>أنشئ دفعك</b>\\n\\n<b>الخطوة 2 من 3 · البريد الإلكتروني</b>\\nأرسل عنوان بريدك الإلكتروني، مثل you@example.com.',
+            'profile_name_step' => '<b>أنشئ دفعك</b>\\n\\n<b>الخطوة 3 من 3 · الاسم الكامل</b>\\nأرسل الاسم الذي سيظهر في الفاتورة. يمكنك استخدام لغتك.',
+            'profile_phone_invalid' => 'رقم الهاتف المشارك غير صالح. حاول مشاركة الرقم مجددًا.',
+            'profile_phone_wrong_user' => 'يجب مشاركة رقم هاتف حسابك أنت، وليس جهة اتصال أخرى.',
+            'profile_phone_share' => 'اضغط زر «مشاركة رقم الهاتف» لإرسال الرقم المرتبط بحساب Telegram.',
+            'profile_email_invalid' => 'البريد الإلكتروني غير صالح. أعد إرساله بصيغة صحيحة مثل you@example.com.',
+            'profile_name_invalid' => 'الاسم غير صالح. أرسل اسمًا من حرفين إلى 120 حرفًا.',
+            'profile_save_failed' => 'تعذر حفظ بيانات الدفع الآن. لم يتم إنشاء أي فاتورة. حاول لاحقًا.',
+            'profile_saved' => '<b>✅ تم حفظ بيانات الفوترة بنجاح</b>\\nلن نطلب منك إدخالها مرة أخرى.\\n\\n💳 <b>اختر مبلغ الشحن بالدينار الجزائري (دج)</b>',
+            'profile_cancelled' => 'تم إلغاء تسجيل بيانات الدفع.',
+            'profile_back' => 'تم الرجوع. اختر وسيلة الدفع من المحفظة مجددًا.',
+            'cib_exchange_unavailable' => 'تعذر التحقق من سعر الصرف حاليًا. لم يتم إنشاء أي فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.',
+            'cib_customer_unavailable' => 'تعذر تجهيز بيانات الدفع حاليًا. لم يتم إنشاء فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.',
+            'cib_intent_failed' => 'تعذر حفظ طلب الشحن بأمان. لم يتم إنشاء فاتورة. حاول لاحقًا.',
         ],
         'en' => [
             'main_menu' => '🔙 Main menu',
@@ -1567,10 +1582,26 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'generic_review' => 'Tap the confirmation button in the details review message to submit your request.',
             'cancel_blocked_binance' => 'Your Binance Pay request has been created or may still be processing. Check its status first; do not start another request.',
             'binance_not_paid_yet' => 'Binance Pay has not confirmed the payment yet. Current status: {status}',
+            'profile_phone_step' => '<b>Set up your payment</b>\\n\\n<b>Step 1 of 3 · Phone number</b>\\nTap the button below to share the phone number linked to your Telegram account.',
+            'profile_email_step' => '<b>Set up your payment</b>\\n\\n<b>Step 2 of 3 · Email address</b>\\nSend your email address, e.g. you@example.com.',
+            'profile_name_step' => '<b>Set up your payment</b>\\n\\n<b>Step 3 of 3 · Full name</b>\\nSend the name that should appear on the invoice.',
+            'profile_phone_invalid' => 'The shared phone number is invalid. Please share it again.',
+            'profile_phone_wrong_user' => 'Please share your own Telegram account phone number, not another contact’s number.',
+            'profile_phone_share' => 'Tap “Share phone number” to send the number linked to your Telegram account.',
+            'profile_email_invalid' => 'Invalid email address. Send a valid address, e.g. you@example.com.',
+            'profile_name_invalid' => 'Invalid name. Send a name between 2 and 120 characters.',
+            'profile_save_failed' => 'Could not save your payment details. No invoice was created. Please try later.',
+            'profile_saved' => '<b>✅ Billing details saved</b>\\nYou will not need to enter them again.\\n\\n💳 <b>Choose your top-up amount in DZD</b>',
+            'profile_cancelled' => 'Payment details registration cancelled.',
+            'profile_back' => 'Back. Please choose a payment method from your wallet again.',
+            'cib_exchange_unavailable' => 'Could not verify the exchange rate. No invoice was created. Please try later or contact support.',
+            'cib_customer_unavailable' => 'Could not prepare your payment details. No invoice was created. Please try later or contact support.',
+            'cib_intent_failed' => 'Could not securely save your top-up request. No invoice was created. Please try later.',
         ],
     ];
     $language = $language === 'en' ? 'en' : 'ar';
-    return $translations[$language][$key] ?? $key;
+    $value = $translations[$language][$key] ?? $key;
+    return str_replace('\\\\n', "\n", $value);
 }
 
 function wallet_show_home(mysqli $db, int $chatId, int $userId): void
@@ -2036,9 +2067,7 @@ function wallet_binance_check_payment(mysqli $db, array &$rshq, int $chatId, int
             if ($deposit) wallet_notify_admins($db, $deposit);
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => "✅ تم التحقق من الدفع بنجاح وتسجيل طلب شحن معلّق للإدارة (#{$depositId}).\n"
-                    . 'المبلغ: ' . wallet_format_usd((int) $query['amount_cents']) . "\n"
-                    . 'سيُضاف الرصيد بعد اعتماد الإدارة فقط.',
+                'text' => str_replace(['{id}', '{amount}'], [(string) $depositId, wallet_format_usd((int) $query['amount_cents'])], wallet_ui_text('binance_deposit_pending')),
             ]);
         } else {
             bot('sendMessage', [
@@ -2180,7 +2209,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         SETJSON($rshq);
         $cardLabel = '💳 CIB / SATIM';
         // The payment provider is an implementation detail, not customer-facing copy.
-        $details = 'وسيلة الدفع: <b>' . htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n<blockquote>أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>";
+        $details = str_replace('{method}', htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), wallet_ui_text('payment_details'));
         if ($useChargily) {
             $chargilyMethod = 'cib';
             $savedCustomer = wallet_chargily_customer_profile($db, (int) $userId);
@@ -2202,7 +2231,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             if ($savedCustomer) {
                 $prompt = '';
             } else {
-                $prompt = "\n<b>أنشئ دفعك</b>\n\n<b>الخطوة 1 من 3 · رقم الهاتف</b>\nاضغط على زر مشاركة رقم الهاتف أدناه لاستخدام الرقم المرتبط بحسابك على Telegram.";
+                $prompt = "\n" . wallet_ui_text('profile_phone_step');
             }
         } else {
             $rshq['wallet_flow'][$userId] = [
@@ -2217,8 +2246,9 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             ];
             SETJSON($rshq);
             $prompt = $isLocalDzd
-                ? "\nسعر الصرف: " . wallet_local_exchange_rate() . " دج = 1 USD. أرسل المبلغ الذي حوّلته بالدينار (مضاعفات 5 دج، والحد الأدنى " . wallet_local_exchange_rate() . " دج)."
-                : "\n\nأرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.";
+                ? wallet_ui_text('payment_amount_local')
+                : wallet_ui_text('payment_amount_usd');
+            $prompt = str_replace('{rate}', (string) wallet_local_exchange_rate(), $prompt);
         }
         bot('sendMessage', [
             'chat_id' => $chatId,
@@ -2706,21 +2736,19 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         } catch (InvalidArgumentException $e) {
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => 'المبلغ غير صالح للشحن بالدولار. الحد الأدنى هو '
-                    . wallet_local_rate_display()
-                    . '، ويجب أن يقبل التحويل الدقيق إلى سنتيمات الدولار. لم يتم إنشاء أي فاتورة.',
+                'text' => str_replace('{rate}', wallet_local_rate_display(), wallet_ui_text('amount_invalid_dzd')),
             ]);
             return true;
         } catch (Throwable $e) {
             error_log('[wallet] Chargily DZD conversion unavailable: ' . get_class($e));
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => 'تعذر التحقق من سعر الصرف حاليًا. لم يتم إنشاء أي فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.',
+                'text' => wallet_ui_text('cib_exchange_unavailable'),
             ]);
             return true;
         }
         if ($usdCents > 100000000) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'المبلغ يتجاوز الحد المسموح. لم يتم إنشاء أي فاتورة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('amount_over_limit')]);
             return true;
         }
 
@@ -2729,14 +2757,14 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $pmLabel = 'CIB / SATIM';
         $customer = wallet_chargily_ensure_customer($db, (int) $userId);
         if (!$customer['ok']) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تجهيز بيانات الدفع حاليًا. لم يتم إنشاء فاتورة؛ حاول لاحقًا أو تواصل مع الإدارة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('cib_customer_unavailable')]);
             return true;
         }
         try {
             wallet_chargily_checkout_intent_create($db, (int) $userId, $orderId, $dzd, $usdCents, $pm);
         } catch (Throwable $e) {
             error_log('[wallet] Chargily checkout intent creation failed: ' . get_class($e));
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر حفظ طلب الشحن بأمان. لم يتم إنشاء فاتورة. حاول لاحقًا.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('cib_intent_failed')]);
             return true;
         }
 
@@ -2744,14 +2772,14 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         if (!$result['ok']) {
             try { wallet_chargily_checkout_mark_failed($db, $orderId); }
             catch (Throwable $e) { error_log('[wallet] Chargily failed-intent update failed: ' . get_class($e)); }
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر إنشاء رابط الدفع حاليًا. جرب لاحقًا أو تواصل مع الإدارة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('cib_invoice_failed')]);
             return true;
         }
         try {
             wallet_chargily_checkout_attach($db, $orderId, (string) $result['checkout_id']);
         } catch (Throwable $e) {
             error_log('[wallet] Chargily checkout link persistence failed: ' . get_class($e));
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم تجهيز الفاتورة لكن تعذر ربطها بطلب محفظتك بأمان. لا تكمل الدفع؛ تواصل مع الإدارة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('cib_invoice_link_error')]);
             return true;
         }
         $flow['actual_dzd'] = $dzd;
@@ -2763,16 +2791,12 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         $kb = [
-            [['text' => '💳 إتمام الدفع', 'url' => (string) $result['payment_url']]],
-            [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
+            [['text' => wallet_ui_text('cib_pay_button'), 'url' => (string) $result['payment_url']]],
+            [['text' => wallet_ui_text('cib_cancel'), 'callback_data' => 'w|cancel']],
         ];
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => '✅ <b>تم إنشاء طلب الدفع بنجاح</b>\n'
-                . 'المبلغ: <b>' . wallet_format_dzd($dzd) . '</b> (الرصيد المتوقع: ' . wallet_format_usd($flow['requested_cents']) . ' USD)\n'
-                . 'طريقة الدفع: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</b>\n'
-                . 'المرجع: <code>' . htmlspecialchars($orderId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
-                . 'اضغط زر الدفع لإكمال العملية. بعد تأكيد الدفع، سيُضاف الرصيد تلقائيًا إلى محفظتك. لا تحتاج إلى إرسال صورة إيصال.',
+            'text' => str_replace(['{dzd}', '{usd}', '{method}', '{order}'], [wallet_format_dzd($dzd), wallet_format_usd($flow['requested_cents']), htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), htmlspecialchars($orderId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')], wallet_ui_text('cib_invoice_created')),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => $kb]),
         ]);
@@ -2791,7 +2815,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             return true;
         }
         if ($usdCents > 100000000) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'المبلغ يتجاوز الحد المسموح.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('amount_over_limit')]);
             return true;
         }
         $flow['actual_dzd'] = $dzd;
@@ -2969,7 +2993,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $lastPhoto = $photos[count($photos) - 1] ?? null;
         $fileId = is_object($lastPhoto) ? (string) ($lastPhoto->file_id ?? '') : (string) ($lastPhoto['file_id'] ?? '');
         if ($fileId === '') {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر قراءة الصورة. أعد إرسالها.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('proof_image_error')]);
             return true;
         }
         $flow['proof_file_id'] = $fileId;
@@ -2978,13 +3002,13 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => "راجع البيانات:\nالمبلغ المحوّل: " . (in_array((string) $flow['method'], ['baridimob', 'ccp'], true)
-                ? wallet_format_dzd((int) $flow['actual_dzd']) . "\nالرصيد المتوقع: " . wallet_format_usd((int) $flow['actual_cents'])
+            'text' => wallet_ui_text('review_title') . "\n" . wallet_ui_text('review_transferred') . ' ' . (in_array((string) $flow['method'], ['baridimob', 'ccp'], true)
+                ? wallet_format_dzd((int) $flow['actual_dzd']) . "\n" . wallet_ui_text('review_expected') . ' ' . wallet_format_usd((int) $flow['actual_cents'])
                 : wallet_format_usd((int) $flow['actual_cents']))
-                . "\nالمرجع: " . ($flow['reference'] !== '' ? $flow['reference'] : 'غير مطلوب لـ CCP')
-                . "\n\nاضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.",
+                . "\n" . wallet_ui_text('review_reference') . ' ' . ($flow['reference'] !== '' ? htmlspecialchars((string) $flow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : wallet_ui_text('review_ccp_not_required'))
+                . "\n\n" . wallet_ui_text('deposit_admin_review'),
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '☑️ أقر بصحة البيانات وأوافق على المراجعة', 'callback_data' => 'w|ack']],
+                [['text' => wallet_ui_text('acknowledge'), 'callback_data' => 'w|ack']],
                 [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
             ]]),
         ]);
