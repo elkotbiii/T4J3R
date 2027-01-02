@@ -195,7 +195,17 @@ function bot($method, $datas=[]){
                     if (!is_array($row)) continue;
                     foreach ($row as &$button) {
                         if (is_array($button) && isset($button['text']) && is_string($button['text'])) {
-                            $button['text'] = bot_enhance_button_emoji(localizeBotText($button['text'], $outgoingLanguage));
+                            $buttonLabel = bot_enhance_button_emoji(localizeBotText($button['text'], $outgoingLanguage));
+                            if (function_exists('store_button_custom_emoji_id')) {
+                                $customEmojiId = store_button_custom_emoji_id($buttonLabel);
+                                if ($customEmojiId !== '') {
+                                    if (preg_match('/^\\p{Extended_Pictographic}/u', $buttonLabel)) {
+                                        $buttonLabel = preg_replace('/^\\X\\s*/u', '', $buttonLabel, 1) ?? $buttonLabel;
+                                    }
+                                    $button['icon_custom_emoji_id'] = $customEmojiId;
+                                }
+                            }
+                            $button['text'] = $buttonLabel;
                         }
                     }
                     unset($button);
