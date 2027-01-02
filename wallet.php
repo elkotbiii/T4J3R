@@ -1678,7 +1678,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
     $translations = [
         'ar' => [
             'main_menu' => '🔙 القائمة الرئيسية',
-            'choose_payment' => '💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>{balance}</b>\nحدود الشحن: <b>$0.1 — $100</b>\n\nاختر طريقة ⬇️',
+            'choose_payment' => '💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>{balance}</b>\nحدود الشحن: <b>{min} — {max}</b>\n\nاختر طريقة ⬇️',
             'custom_amount' => '👛 مبلغ مخصص',
             'cancel' => '❌ إلغاء',
             'ccp_title' => '🫥 <b>الشحن بـ CCP / BaridiMob</b>\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\n1️⃣ ابعث المبلغ للإدارة\n2️⃣ تستلم بيانات الحساب وتحوّل\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\n\n🛡 الشحن يتمّ عبر الإدارة فقط.',
@@ -1846,7 +1846,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
         ],
         'en' => [
             'main_menu' => '🔙 Main menu',
-            'choose_payment' => '💳 <b>Wallet</b>\n\n💰 Balance: <b>{balance}</b>\nTop-up limits: <b>$0.1 — $100</b>\n\nChoose a method ⬇️',
+            'choose_payment' => '💳 <b>Wallet</b>\n\n💰 Balance: <b>{balance}</b>\nTop-up limits: <b>{min} — {max}</b>\n\nChoose a method ⬇️',
             'custom_amount' => '👛 Custom amount',
             'cancel' => '❌ Cancel',
             'ccp_title' => '🫥 <b>Top up via CCP / BaridiMob</b>\n<blockquote>In DZD · handled directly by support</blockquote>\n1️⃣ Send the amount to the admin\n2️⃣ Receive the account details and make the transfer\n3️⃣ Receive a recharge code and enter it here to add the balance\n\n🛡 This top-up method is handled by the admin only.',
@@ -2101,8 +2101,12 @@ function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
     $rows[] = [['text' => wallet_ui_text('main_menu', $lang), 'callback_data' => 'tobot']];
 
     $walletText = str_replace(
-        '{balance}',
-        '$' . wallet_format_display_currency(wallet_balance($db, $userId)),
+        ['{balance}', '{min}', '{max}'],
+        [
+            wallet_format_display_currency(wallet_balance($db, $userId)),
+            wallet_format_display_currency(10),
+            wallet_format_display_currency(10000),
+        ],
         wallet_ui_text('choose_payment', $lang)
     );
     bot('sendMessage', [
