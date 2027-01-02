@@ -2,6 +2,26 @@
 require_once __DIR__ . '/../wallet.php';
 require_once __DIR__ . '/../wallet_codes_referrals.php';
 
+// Telegram Stars conversion must match the agreed 100 XTR = $1 wallet rate.
+if (wallet_stars_to_usd_cents(100) !== 100
+    || wallet_stars_to_usd_cents(150) !== 150
+    || wallet_stars_to_usd_cents(250) !== 250) {
+    throw new RuntimeException('Telegram Stars must credit exactly 100 USD cents per 100 XTR.');
+}
+$starsPayload = 'stars_payment|100|' . '930001|' . str_repeat('a', 32);
+if ((wallet_stars_parse_payload($starsPayload)['stars'] ?? 0) !== 100) {
+    throw new RuntimeException('A 100-XTR invoice payload was rejected.');
+}
+$tooSmallStarsRejected = false;
+try {
+    wallet_stars_to_usd_cents(99);
+} catch (InvalidArgumentException $e) {
+    $tooSmallStarsRejected = true;
+}
+if (!$tooSmallStarsRejected) {
+    throw new RuntimeException('A Stars payment below the $1 minimum was accepted.');
+}
+
 $host = getenv('WALLET_TEST_DB_HOST') ?: '127.0.0.1';
 $user = getenv('WALLET_TEST_DB_USER') ?: 'root';
 $pass = getenv('WALLET_TEST_DB_PASSWORD') ?: '';
