@@ -2125,6 +2125,17 @@ $debitRow = $debitCount->get_result()->fetch_assoc();
 $debitCount->close();
 $check((int) $debitRow['n'] === 1, 'store purchase creates exactly one debit ledger entry');
 
+// Replaying an old key after a later wallet movement must return the live balance.
+$replayUserId = 910064;
+wallet_change($db, $replayUserId, 1000, 'credit', 'ci-replay-seed-' . bin2hex(random_bytes(8)), 'ci_test', 'replay', 'CI replay seed');
+$replayKey = 'ci-replay-debit-' . bin2hex(random_bytes(8));
+wallet_change($db, $replayUserId, 200, 'debit', $replayKey, 'ci_test', 'replay', 'CI original debit');
+wallet_change($db, $replayUserId, 300, 'credit', 'ci-replay-credit-' . bin2hex(random_bytes(8)), 'ci_test', 'replay', 'CI later credit');
+$replayedOldEntry = wallet_change($db, $replayUserId, 200, 'debit', $replayKey, 'ci_test', 'replay', 'CI replay debit');
+$check(!empty($replayedOldEntry['duplicate']) && $replayedOldEntry['balance_cents'] === 1100
+    && wallet_balance($db, $replayUserId) === 1100,
+    'replaying an old wallet key returns the current balance after later movements');
+
 $duplicateDebit = wallet_change(
     $db, $storeUserId, 500, 'debit', $debitKey, 'store_order', (string) $storeOrderId, 'duplicate CI purchase'
 );
