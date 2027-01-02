@@ -133,6 +133,13 @@ $check(oneclickdz_ade_epk_normalize('17040 2E103 152HK 0331P 1GI6Q') === '170402
 $check(oneclickdz_seaal_qr_parse('https://fatourati.seaal.dz/142384/140127') === ['code_client' => '142384', 'code_contrat' => '140127'], 'SEAAL QR URL extracts client and contract codes');
 $check(oneclickdz_seaal_qr_parse('https://fatourati.seaal.dz/142384/140127?x=1') === null, 'SEAAL QR parser rejects query-bearing URLs');
 $check(oneclickdz_seaal_qr_parse('https://evil.example/142384/140127') === null, 'SEAAL QR parser rejects non-SEAAL hosts');
+$sonelgazQr = '116260203374-1116P005119-234112710780169-10328.13-923-827';
+$check(oneclickdz_sonelgaz_qr_parse($sonelgazQr) === [
+    'invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827', 'ebp_key' => '923',
+], 'SONELGAZ QR extracts invoice, amount, EBP and EBB with exact field mapping');
+$check(oneclickdz_sonelgaz_qr_parse('116260203374-1116P005119-234112710780169-10328.13-92-827') === null, 'SONELGAZ QR rejects malformed EBP segment');
+$check(oneclickdz_sonelgaz_qr_parse('116260203374-1116P005119-234112710780169-0-923-827') === null, 'SONELGAZ QR rejects zero amount');
+
 
 $check(oneclickdz_ade_epk_normalize('170402E103152HK0331P1GI6Q') !== null, 'ADE EPK compact value accepted');
 $check(oneclickdz_ade_epk_normalize('17040 2E103') === null, 'short ADE EPK rejected');
