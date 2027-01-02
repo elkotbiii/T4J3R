@@ -21,6 +21,34 @@ not proof of payment and must never trigger an automatic credit.
   commit secrets or request them in chat.
 - A failed or ambiguous provider lookup leaves the deposit pending; never guess.
 
+## CIB / SATIM hosted checkout
+
+- Create a local `wallet_chargily_checkouts` intent with a unique `order_id` before
+  calling the provider. Include that exact order ID in checkout metadata.
+- Authenticate the raw webhook body with the provider HMAC signature, then retrieve
+  the checkout server-to-server. Match the checkout ID, paid status, DZD currency,
+  exact DZD amount, payment method when returned, and local order metadata.
+- A webhook may arrive before the Telegram request stores the provider checkout ID.
+  Match the already-persisted intent by the provider-verified `metadata.order_id`,
+  attach the checkout ID in the same transaction, and make the later Telegram attach
+  operation idempotent for that exact checkout.
+- In one database transaction, create exactly one `wallet_deposits` row in `pending`
+  state and set the provider checkout to `payment_received`, linked by `deposit_id`.
+  The checkout ID is the unique payment reference and the deposit idempotency key is
+  deterministic. An unknown local intent returns a retryable response; never
+  acknowledge an unprocessed paid event as successful.
+- The webhook never changes `wallet_accounts` or `wallet_ledger`. Admin approval
+  locks the pending deposit and linked checkout, verifies the exact user, amount,
+  payment reference, and `payment_received` state, then credits the wallet and marks
+  both records approved in one transaction. Admin rejection marks the deposit and
+  checkout rejected without credit.
+- Browser success/cancel redirects are informational only. They do not verify or
+  settle a payment. The Telegram customer message and admin queue are emitted only
+  after the pending deposit is durably recorded.
+- Integration tests inject a provider-verified fixture to cover early webhook delivery,
+  duplicate delivery, payment-method mismatch, approval exactly once, and rejection.
+  No live payment or provider sandbox checkout is implied by these tests.
+
 ## Binance Pay merchant webhook
 
 Official documentation:
