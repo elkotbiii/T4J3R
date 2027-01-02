@@ -2715,10 +2715,27 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
                 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]])]);
             exit;
         }
-        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'bill_quote', 'partner' => 'SONELGAZ', 'account' => $account, 'discovery' => $discovery['data'] ?? []];
+        $transactionId = (string) ($discovery['data']['transactionId'] ?? '');
+        if (!preg_match('/^[a-f0-9]{24}$/i', $transactionId)) {
+            $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+            SETJSON($rshq);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ لم يصل معرّف صالح للاستعلام من المزوّد. لم يتم خصم أي مبلغ.']);
+            exit;
+        }
+        $rshq['oneclickdz_flow'][$from_id] = [
+            'step' => 'bill_discovery_wait', 'partner' => 'SONELGAZ',
+            'transaction_id' => $transactionId, 'discovery_ref' => $discoveryRef,
+        ];
         SETJSON($rshq);
-        // Continue through the existing quote renderer below the manual discovery path.
-        $text = '';
+        bot('sendMessage', [
+            'chat_id' => $chat_id,
+            'text' => __('flexy_bill_lookup_sent', ['partner' => 'SONELGAZ']),
+            'reply_markup' => json_encode(['inline_keyboard' => [
+                [['text' => __('flexy_bill_refresh'), 'callback_data' => 'flexy|bill_poll|' . $transactionId]],
+                [['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']],
+            ]]),
+        ]);
+        exit;
     } else {
         bot('sendMessage', ['chat_id' => $chat_id,
             'text' => "⚠️ تعذر مطابقة صيغة QR. أدخل بيانات الفاتورة يدويًا لإكمال الاستعلام.",
