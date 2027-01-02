@@ -2136,7 +2136,13 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     }
     if ($action === 'toggle') {
         if (!wallet_is_admin($db, $userId)) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => '⛔ هذا الإجراء للإدارة فقط.']);
+            if ($callbackId !== '') {
+                bot('answerCallbackQuery', [
+                    'callback_query_id' => $callbackId,
+                    'text' => '⛔ هذا الإجراء مخصص للإدارة فقط.',
+                    'show_alert' => true,
+                ]);
+            }
             return;
         }
         $key = (string) ($parts[2] ?? '');
