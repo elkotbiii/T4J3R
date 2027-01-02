@@ -93,7 +93,12 @@ function wallet_parse_display_amount_to_usd_cents($amount, ?string $currency = n
     if (!preg_match('/^[0-9]{1,12}$/', $raw)) {
         throw new InvalidArgumentException('أرسل مبلغًا صحيحًا بالدينار دون كسور.');
     }
-    return wallet_dzd_to_usd_cents((int) $raw);
+    $dzd = (int) $raw;
+    $rate = wallet_local_exchange_rate();
+    if ($dzd <= 0 || $dzd > intdiv(PHP_INT_MAX, 100) || (($dzd * 100) % $rate) !== 0) {
+        throw new InvalidArgumentException('المبلغ بالدينار يجب أن يقبل التحويل الدقيق إلى سنتيمات الدولار.');
+    }
+    return intdiv($dzd * 100, $rate);
 }
 
 function wallet_format_dzd(int $dzd): string
