@@ -510,6 +510,80 @@ $check(!$parallelLaunchFailed && $parallelSuccessful && $parallelDuplicateCount 
     && wallet_balance($db, 910080) === 200 && $parallelLedgerCount === 1,
     'two independent concurrent admin approvals serialize to one wallet credit and one ledger row');
 
+// Race an admin approval against an admin rejection on a separate pending deposit.
+// Exactly one terminal transition may win; a losing action must be blocked.
+$raceDepositId = wallet_create_deposit(
+    $db, 910081, 300, 'ccp', '', 'ci-approval-rejection-race',
+    'wallet-deposit:910081:' . bin2hex(random_bytes(16)), 300, true, true, 750
+);
+$raceProcesses = [];
+$raceLaunchFailed = false;
+foreach (['approve', 'reject'] as $action) {
+    $descriptors = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+    $process = proc_open(
+        [PHP_BINARY, __DIR__ . '/wallet_approval_concurrency_worker.php', (string) $raceDepositId, '900001', $action],
+        $descriptors,
+        $pipes,
+        dirname(__DIR__),
+        null,
+        ['bypass_shell' => true]
+    );
+    if (!is_resource($process)) {
+        $raceLaunchFailed = true;
+        break;
+    }
+    $raceProcesses[] = ['process' => $process, 'pipes' => $pipes];
+}
+$raceResults = [];
+if (!$raceLaunchFailed && count($raceProcesses) === 2) {
+    foreach ($raceProcesses as $worker) {
+        fwrite($worker['pipes'][0], "GO\\n");
+        fclose($worker['pipes'][0]);
+    }
+    foreach ($raceProcesses as $worker) {
+        $stdout = stream_get_contents($worker['pipes'][1]);
+        $stderr = stream_get_contents($worker['pipes'][2]);
+        fclose($worker['pipes'][1]);
+        fclose($worker['pipes'][2]);
+        $exitCode = proc_close($worker['process']);
+        $decoded = json_decode((string) $stdout, true);
+        $raceResults[] = [
+            'exit_code' => $exitCode,
+            'result' => is_array($decoded) ? $decoded : null,
+            'stderr' => trim((string) $stderr),
+        ];
+    }
+} else {
+    foreach ($raceProcesses as $worker) {
+        fclose($worker['pipes'][0]);
+        fclose($worker['pipes'][1]);
+        fclose($worker['pipes'][2]);
+        proc_terminate($worker['process']);
+        proc_close($worker['process']);
+    }
+}
+$raceRow = wallet_get_deposit($db, $raceDepositId);
+$raceLedgerStmt = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
+$raceLedgerKey = 'deposit:' . $raceDepositId;
+$raceLedgerStmt->bind_param('s', $raceLedgerKey);
+$raceLedgerStmt->execute();
+$raceLedgerCount = (int) $raceLedgerStmt->get_result()->fetch_assoc()['n'];
+$raceLedgerStmt->close();
+$raceOutcomes = array_map(
+    static fn(array $item): string => (string) ($item['result']['outcome'] ?? ''),
+    $raceResults
+);
+$raceApproved = $raceRow && $raceRow['status'] === 'approved';
+$raceRejected = $raceRow && $raceRow['status'] === 'rejected';
+$raceConsistent = ($raceApproved && wallet_balance($db, 910081) === 300 && $raceLedgerCount === 1)
+    || ($raceRejected && wallet_balance($db, 910081) === 0 && $raceLedgerCount === 0);
+$check(!$raceLaunchFailed && count($raceResults) === 2
+    && count(array_filter($raceResults, static fn(array $item): bool => $item['exit_code'] === 0 && !empty($item['result']['ok']))) === 2
+    && count(array_filter($raceOutcomes, static fn(string $outcome): bool => in_array($outcome, ['approved', 'rejected'], true))) === 1
+    && count(array_filter($raceOutcomes, static fn(string $outcome): bool => $outcome === 'blocked')) === 1
+    && ($raceApproved || $raceRejected) && $raceConsistent,
+    'concurrent wallet approval and rejection produce one terminal state with matching ledger credit');
+
 // Clean isolated local deposit rows and ledger/account records.
 foreach ([$ccpLocalId, $baridiLocalId, $lowRateLocalId] as $localDepositId) {
     $localIdString = (string) $localDepositId;
