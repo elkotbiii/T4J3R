@@ -1469,13 +1469,13 @@ function wallet_amount_keyboard(): array
     $lang = wallet_ui_language();
     return ['inline_keyboard' => [
         [
-            ['text' => '250 DZD', 'callback_data' => 'w|quick|250'],
-            ['text' => '500 DZD', 'callback_data' => 'w|quick|500'],
-            ['text' => '1000 DZD', 'callback_data' => 'w|quick|1000'],
+            ['text' => $lang === 'en' ? '250 DZD' : '250 دج', 'callback_data' => 'w|quick|250'],
+            ['text' => $lang === 'en' ? '500 DZD' : '500 دج', 'callback_data' => 'w|quick|500'],
+            ['text' => $lang === 'en' ? '1000 DZD' : '1000 دج', 'callback_data' => 'w|quick|1000'],
         ],
         [
-            ['text' => '1500 DZD', 'callback_data' => 'w|quick|1500'],
-            ['text' => '2000 DZD', 'callback_data' => 'w|quick|2000'],
+            ['text' => $lang === 'en' ? '1500 DZD' : '1500 دج', 'callback_data' => 'w|quick|1500'],
+            ['text' => $lang === 'en' ? '2000 DZD' : '2000 دج', 'callback_data' => 'w|quick|2000'],
         ],
         [['text' => wallet_ui_text('custom_amount', $lang), 'callback_data' => 'w|custom']],
         [['text' => wallet_ui_text('cancel', $lang), 'callback_data' => 'w|cancel']],
