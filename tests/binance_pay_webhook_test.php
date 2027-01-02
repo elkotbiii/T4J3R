@@ -281,4 +281,35 @@ try {
 }
 $check($queryMismatchRejected, 'Binance query response for a different trade number is rejected');
 
+
+
+$expiredQueryResponse = json_encode([
+    'status' => 'SUCCESS',
+    'data' => [
+        'merchantTradeNo' => 'CIEXPIRED123',
+        'prepayId' => 'CI-EXPIRED-PREPAY',
+        'transactionId' => '',
+        'status' => 'EXPIRED',
+        'currency' => 'USDT',
+        'orderAmount' => '12.50',
+        'createTime' => 1800000000000,
+        'transactTime' => 0,
+    ],
+]);
+$expiredOrder = binance_pay_query_order(
+    $apiKey,
+    $apiSecret,
+    'CIEXPIRED123',
+    static function () use ($expiredQueryResponse): array {
+        return ['status' => 200, 'body' => $expiredQueryResponse];
+    },
+    1800000000000
+);
+$check(
+    $expiredOrder['status'] === 'EXPIRED'
+        && $expiredOrder['amount_cents'] === 1250
+        && $expiredOrder['transaction_id'] === '',
+    'Binance query preserves EXPIRED as a terminal provider state without fabricating a transaction'
+);
+
 echo "PASS: {$passed} Binance Pay signature, certificate, and order and query checks\n";
