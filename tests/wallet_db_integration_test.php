@@ -389,6 +389,22 @@ $check(wallet_ui_text('cancel', 'en') === '❌ Cancel'
     && wallet_ui_text('back', 'en') === '⬅️ Back',
     'wallet payment keyboard navigation is localized');
 
+$adminDepositMessages = [
+    'admin_approved_notified', 'admin_approved_notify_failed', 'admin_approved_duplicate',
+    'admin_rejected_notified', 'admin_rejected_notify_failed', 'admin_callback_approved',
+    'admin_callback_rejected', 'admin_final_approved', 'admin_final_rejected',
+    'admin_action_failed',
+];
+foreach ($adminDepositMessages as $messageKey) {
+    $check(wallet_ui_text($messageKey, 'ar') !== $messageKey
+        && wallet_ui_text($messageKey, 'en') !== $messageKey,
+        'admin deposit review message ' . $messageKey . ' is localized in both languages');
+}
+$check(str_contains(wallet_ui_text('admin_approved_notified', 'en'), '#{id}')
+    && str_contains(wallet_ui_text('admin_approved_notified', 'ar'), '#{id}')
+    && str_contains(wallet_ui_text('admin_rejected_notify_failed', 'en'), 'Telegram'),
+    'admin deposit notifications preserve request placeholders and delivery status');
+
 $walletPromptKeys = [
     'payment_details', 'payment_amount_dzd', 'payment_amount_usd', 'payment_amount_local',
     'custom_dzd_prompt', 'amount_invalid_usd', 'amount_invalid_local', 'amount_local_min',
