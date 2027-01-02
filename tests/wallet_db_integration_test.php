@@ -537,7 +537,7 @@ foreach (['approve', 'reject'] as $action) {
 $raceResults = [];
 if (!$raceLaunchFailed && count($raceProcesses) === 2) {
     foreach ($raceProcesses as $worker) {
-        fwrite($worker['pipes'][0], "GO\\n");
+        fwrite($worker['pipes'][0], "GO\n");
         fclose($worker['pipes'][0]);
     }
     foreach ($raceProcesses as $worker) {
