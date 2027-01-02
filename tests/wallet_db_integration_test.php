@@ -399,6 +399,7 @@ $walletPromptKeys = [
     'review_transferred', 'review_expected', 'review_reference', 'review_ccp_not_required',
     'acknowledge', 'deposit_registered', 'deposit_requested', 'deposit_admin_review',
     'deposit_created_failed', 'deposit_session_expired', 'deposit_cancelled',
+    'deposit_customer_approved', 'deposit_customer_rejected',
     'binance_open_button', 'binance_status_button', 'binance_ready', 'binance_pending',
     'binance_closed', 'binance_review', 'binance_link_mismatch', 'binance_deposit_pending',
     'binance_deposit_duplicate', 'binance_check_failed', 'binance_conflict',
@@ -425,6 +426,37 @@ $check(str_contains($depositPrompt, '#42')
     && str_contains(wallet_ui_text('payment_details', 'en'), 'Payment method')
     && str_contains(wallet_ui_text('payment_details', 'ar'), 'وسيلة الدفع'),
     'localized deposit confirmation and method labels render correctly');
+
+$hadRshq = array_key_exists('rshq', $GLOBALS);
+$previousRshq = $GLOBALS['rshq'] ?? null;
+$GLOBALS['rshq'] = ['user_languages' => [910111 => 'en', 910112 => 'ar']];
+$check(wallet_ui_language_for_user(910111) === 'en'
+    && wallet_ui_language_for_user(910112) === 'ar'
+    && wallet_ui_language_for_user(910113) === 'ar',
+    'wallet notifications use the saved customer language and safely default to Arabic');
+if ($hadRshq) $GLOBALS['rshq'] = $previousRshq;
+else unset($GLOBALS['rshq']);
+
+$approvedEnglishNotice = str_replace(
+    ['{id}', '{amount}', '{balance}'],
+    ['42', '$5.00', '$7.50'],
+    wallet_ui_text('deposit_customer_approved', 'en')
+);
+$rejectedEnglishNotice = str_replace('{id}', '43', wallet_ui_text('deposit_customer_rejected', 'en'));
+$approvedArabicNotice = str_replace(
+    ['{id}', '{amount}', '{balance}'],
+    ['42', '$5.00', '$7.50'],
+    wallet_ui_text('deposit_customer_approved', 'ar')
+);
+$check(str_contains($approvedEnglishNotice, 'request #42 was approved')
+    && str_contains($approvedEnglishNotice, '$5.00')
+    && str_contains($approvedEnglishNotice, '$7.50')
+    && str_contains($rejectedEnglishNotice, 'request #43 was rejected'),
+    'wallet approval and rejection customer notices are fully localized in English');
+$check(str_contains($approvedArabicNotice, 'تمت الموافقة')
+    && str_contains($approvedArabicNotice, '#42')
+    && str_contains($approvedArabicNotice, '$7.50'),
+    'wallet approval customer notice preserves Arabic text and interpolated amounts');
 // Local DZD deposits: CCP requires no transfer reference; BaridiMob keeps leading zeros.
 // Neither request credits funds until an admin approves it, and the approval stores the FX snapshot.
 putenv('LOCAL_DZD_PER_USD=250');
