@@ -22,6 +22,31 @@ if (!$tooSmallStarsRejected) {
     throw new RuntimeException('A Stars payment below the 150-XTR minimum was accepted.');
 }
 
+// Validate Telegram's pre-checkout and successful-payment payloads before touching the wallet.
+$preCheckout = (object) [
+    'invoice_payload' => $starsPayload,
+    'currency' => 'XTR',
+    'total_amount' => 150,
+    'from' => (object) ['id' => 930001],
+];
+if (!wallet_stars_validate_precheckout($preCheckout)) {
+    throw new RuntimeException('A matching 150-XTR pre-checkout query was rejected.');
+}
+$preCheckout->total_amount = 149;
+if (wallet_stars_validate_precheckout($preCheckout)) {
+    throw new RuntimeException('A mismatched Stars pre-checkout amount was accepted.');
+}
+$successfulPayment = (object) [
+    'invoice_payload' => $starsPayload,
+    'currency' => 'XTR',
+    'total_amount' => 150,
+    'telegram_payment_charge_id' => 'TEST_STARS_CHARGE_930001',
+];
+if (wallet_stars_validate_successful_payment($successfulPayment, 930001) === null
+    || wallet_stars_validate_successful_payment($successfulPayment, 930002) !== null) {
+    throw new RuntimeException('Telegram Stars payer/charge validation failed.');
+}
+
 $host = getenv('WALLET_TEST_DB_HOST') ?: '127.0.0.1';
 $user = getenv('WALLET_TEST_DB_USER') ?: 'root';
 $pass = getenv('WALLET_TEST_DB_PASSWORD') ?: '';
