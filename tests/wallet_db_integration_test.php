@@ -435,6 +435,81 @@ $check(wallet_balance($db, 910064) === 100
     'approval minimum follows the configured FX rate rather than a hard-coded DZD threshold');
 putenv('LOCAL_DZD_PER_USD=250');
 
+// Exercise two independent PHP processes approving the same pending deposit.
+// Both workers wait at a pipe barrier, then race through the real approval function.
+$parallelDepositId = wallet_create_deposit(
+    $db, 910080, 200, 'ccp', '', 'ci-parallel-approval',
+    'wallet-deposit:910080:' . bin2hex(random_bytes(16)), 200, true, true, 500
+);
+$parallelProcesses = [];
+$parallelLaunchFailed = false;
+for ($worker = 0; $worker < 2; $worker++) {
+    $descriptors = [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w'],
+    ];
+    $process = proc_open(
+        [PHP_BINARY, __DIR__ . '/wallet_approval_concurrency_worker.php', (string) $parallelDepositId, '900001'],
+        $descriptors,
+        $pipes,
+        dirname(__DIR__),
+        null,
+        ['bypass_shell' => true]
+    );
+    if (!is_resource($process)) {
+        $parallelLaunchFailed = true;
+        break;
+    }
+    $parallelProcesses[] = ['process' => $process, 'pipes' => $pipes];
+}
+$parallelResults = [];
+if (!$parallelLaunchFailed && count($parallelProcesses) === 2) {
+    foreach ($parallelProcesses as $worker) {
+        fwrite($worker['pipes'][0], "GO\n");
+        fclose($worker['pipes'][0]);
+    }
+    foreach ($parallelProcesses as $worker) {
+        $stdout = stream_get_contents($worker['pipes'][1]);
+        $stderr = stream_get_contents($worker['pipes'][2]);
+        fclose($worker['pipes'][1]);
+        fclose($worker['pipes'][2]);
+        $exitCode = proc_close($worker['process']);
+        $decoded = json_decode((string) $stdout, true);
+        $parallelResults[] = [
+            'exit_code' => $exitCode,
+            'result' => is_array($decoded) ? $decoded : null,
+            'stderr' => trim((string) $stderr),
+        ];
+    }
+} else {
+    foreach ($parallelProcesses as $worker) {
+        fclose($worker['pipes'][0]);
+        fclose($worker['pipes'][1]);
+        fclose($worker['pipes'][2]);
+        proc_terminate($worker['process']);
+        proc_close($worker['process']);
+    }
+}
+$parallelApprovedRow = wallet_get_deposit($db, $parallelDepositId);
+$parallelLedgerStmt = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
+$parallelLedgerKey = 'deposit:' . $parallelDepositId;
+$parallelLedgerStmt->bind_param('s', $parallelLedgerKey);
+$parallelLedgerStmt->execute();
+$parallelLedgerCount = (int) $parallelLedgerStmt->get_result()->fetch_assoc()['n'];
+$parallelLedgerStmt->close();
+$parallelSuccessful = count($parallelResults) === 2
+    && count(array_filter($parallelResults, static fn(array $item): bool =>
+        $item['exit_code'] === 0 && is_array($item['result']) && ($item['result']['ok'] ?? false)
+    )) === 2;
+$parallelDuplicateCount = count(array_filter($parallelResults, static fn(array $item): bool =>
+    is_array($item['result']) && ($item['result']['duplicate'] ?? false)
+));
+$check(!$parallelLaunchFailed && $parallelSuccessful && $parallelDuplicateCount === 1
+    && $parallelApprovedRow && $parallelApprovedRow['status'] === 'approved'
+    && wallet_balance($db, 910080) === 200 && $parallelLedgerCount === 1,
+    'two independent concurrent admin approvals serialize to one wallet credit and one ledger row');
+
 // Clean isolated local deposit rows and ledger/account records.
 foreach ([$ccpLocalId, $baridiLocalId, $lowRateLocalId] as $localDepositId) {
     $localIdString = (string) $localDepositId;
