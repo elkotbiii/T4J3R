@@ -112,9 +112,9 @@ function bot_apply_button_colors($markup): array
 function bot_normalize_message_text($text): string
 {
     $text = (string) $text;
-    // Some legacy messages contain escaped separators literally (\\n / \\r / \\t).
+    // Some legacy messages contain escaped separators literally (\n / \\r / \\t).
     // Convert them once at the Telegram transport boundary for every message.
-    return str_replace(['\\n', '\\r', '\\t'], ["\n", "\r", "\t"], $text);
+    return str_replace(['\n', '\\r', '\\t'], ["\n", "\r", "\t"], $text);
 }
 
 function bot($method, $datas=[]){
@@ -672,8 +672,8 @@ if (!function_exists('cr7_send_currency_picker')) {
     {
         $lang = $GLOBALS['ACTIVE_USER_LANG'] ?? 'ar';
         $title = $lang === 'en'
-            ? "💱 <b>Choose your display currency</b>\\nPrices and balances will be shown in your selected currency. This does not convert or move your funds."
-            : "💱 <b>اختر العملة التي تريد عرضها</b>\\nستظهر الأسعار والأرصدة بالعملة المختارة. هذا الاختيار لا يحوّل أموالك ولا يغيّر قيمتها.";
+            ? "💱 <b>Choose your display currency</b>\nPrices and balances will be shown in your selected currency. This does not convert or move your funds."
+            : "💱 <b>اختر العملة التي تريد عرضها</b>\nستظهر الأسعار والأرصدة بالعملة المختارة. هذا الاختيار لا يحوّل أموالك ولا يغيّر قيمتها.";
         $rows = [
             [['text' => '🇺🇸 USD — US Dollar', 'callback_data' => 'currency|set|USD']],
             [['text' => '🇩🇿 DZD — الدينار الجزائري', 'callback_data' => 'currency|set|DZD']],
@@ -1005,12 +1005,14 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $historyText = __('flexy_history_title');
         $historyButtons = [];
         if (empty($historyRows)) {
-            $historyText .= "\\n\\n" . __('flexy_history_empty');
+            $historyText .= "\n\n" . __('flexy_history_empty');
         } else {
             foreach ($historyRows as $historyRow) {
                 $historyAmount = $serviceKey === 'gift'
                     ? wallet_format_display_currency((int) ($historyRow['amount_usd_cents'] ?? 0))
-                    : (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_display_currency((int) ($historyRow['amount_usd_cents'] ?? 0)));
+                    : (($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD' && !empty($historyRow['amount_dzd_centimes'])
+                        ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes'])
+                        : wallet_format_display_currency((int) ($historyRow['amount_usd_cents'] ?? 0)));
                 $rawHistoryStatus = strtoupper((string) $historyRow['status']);
                 $historyStatus = $serviceKey === 'gift' ? match ($rawHistoryStatus) {
                     'FULFILLED' => __('flexy_gift_status_fulfilled'),
@@ -1030,11 +1032,11 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                         'callback_data' => 'flexy|internet_poll|' . (string) $historyRow['reference'],
                     ]];
                 }
-                $historyText .= "\\n\\n━━━━━━━━━━━━━━\\n"
-                    . "🔖 <code>" . htmlspecialchars((string) $historyRow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n"
-                    . "📌 " . htmlspecialchars((string) ($historyRow['destination_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
-                    . "💵 " . htmlspecialchars($historyAmount, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
-                    . "📊 " . htmlspecialchars($historyStatus, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
+                $historyText .= "\n\n━━━━━━━━━━━━━━\n"
+                    . "🔖 <code>" . htmlspecialchars((string) $historyRow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n"
+                    . "📌 " . htmlspecialchars((string) ($historyRow['destination_label'] ?? '—'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
+                    . "💵 " . htmlspecialchars($historyAmount, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
+                    . "📊 " . htmlspecialchars($historyStatus, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
                     . "🗓 " . htmlspecialchars((string) $historyRow['created_at'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
             }
         }
@@ -1074,7 +1076,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 }
                 $inquiryText = empty($available)
                     ? __('flexy_bills_closed')
-                    : "🧾 اختر الجهة التي تريد دفع فاتورتها:\\n\\nتظهر هنا الجهات التي أكد المزوّد أنها متاحة حاليًا فقط.";
+                    : "🧾 اختر الجهة التي تريد دفع فاتورتها:\n\nتظهر هنا الجهات التي أكد المزوّد أنها متاحة حاليًا فقط.";
             }
         }
         $billRows[] = [['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']];
@@ -1500,7 +1502,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         SETJSON($rshq);
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => __('flexy_title') . "\\n\\n" . __('flexy_choose'),
+            'text' => __('flexy_title') . "\n\n" . __('flexy_choose'),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => __('flexy_mobile'), 'callback_data' => 'flexy|mobile']],
@@ -1738,7 +1740,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 error_log('OneClickDZ gift simulation settlement failed: ' . get_class($e));
                 try { oneclickdz_gift_order_mark_unknown($db, (int) $from_id, $reference); } catch (Throwable $ignored) {}
                 bot('sendMessage', ['chat_id' => $chat_id,
-                    'text' => __('flexy_gift_pending_review') . "\\n" . __('flexy_gift_reference') . ': <code>'
+                    'text' => __('flexy_gift_pending_review') . "\n" . __('flexy_gift_reference') . ': <code>'
                         . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>', 'parse_mode' => 'HTML']);
                 exit;
             }
@@ -1747,16 +1749,16 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $rshq['oneclickdz_flow'][$from_id] = $flow;
             SETJSON($rshq);
             bot('sendMessage', ['chat_id' => $chat_id,
-                'text' => "🧪 <b>" . ($simulationStatus === 'REFUNDED' ? 'اكتمل اختبار فشل التسليم واسترجاع المبلغ' : ($simulationStatus === 'PARTIALLY_FILLED' ? 'اكتمل اختبار التسليم الجزئي واسترجاع المتبقي' : 'اكتمل اختبار شراء البطاقة بنجاح')) . "</b>\\n\\n"
-                    . "<b>هذا طلب محاكاة فقط؛ لم يتم الاتصال بمزوّد البطاقات ولم يتم إنشاء بطاقة حقيقية.</b>\\n"
-                    . 'المنتج: ' . htmlspecialchars((string) ($product['title'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
-                    . 'الخيار: ' . htmlspecialchars((string) ($selectedType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
-                    . 'الكمية المطلوبة: ' . $quantity . "\\n"
-                    . 'الكمية المسلّمة في المحاكاة: ' . (int) ($settled['fulfilled_quantity'] ?? $simulationFulfilledQuantity) . "\\n"
-                    . 'المبلغ المختبر: ' . wallet_format_display_currency($unitPrice * $quantity) . "\\n"
-                    . ($simulationStatus === 'FULFILLED' ? 'رمز تجريبي غير صالح للاستخدام: <code>' . $demoCode . '</code>' . "\\n" : ($simulationStatus === 'PARTIALLY_FILLED' ? 'الحالة: تمت محاكاة تسليم جزء من الكمية وإرجاع ثمن الكمية غير المسلّمة.' . "\\n" : 'الحالة: تم رفض التسليم في المحاكاة وإرجاع المبلغ إلى محفظتك.' . "\\n"))
+                'text' => "🧪 <b>" . ($simulationStatus === 'REFUNDED' ? 'اكتمل اختبار فشل التسليم واسترجاع المبلغ' : ($simulationStatus === 'PARTIALLY_FILLED' ? 'اكتمل اختبار التسليم الجزئي واسترجاع المتبقي' : 'اكتمل اختبار شراء البطاقة بنجاح')) . "</b>\n\n"
+                    . "<b>هذا طلب محاكاة فقط؛ لم يتم الاتصال بمزوّد البطاقات ولم يتم إنشاء بطاقة حقيقية.</b>\n"
+                    . 'المنتج: ' . htmlspecialchars((string) ($product['title'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
+                    . 'الخيار: ' . htmlspecialchars((string) ($selectedType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
+                    . 'الكمية المطلوبة: ' . $quantity . "\n"
+                    . 'الكمية المسلّمة في المحاكاة: ' . (int) ($settled['fulfilled_quantity'] ?? $simulationFulfilledQuantity) . "\n"
+                    . 'المبلغ المختبر: ' . wallet_format_display_currency($unitPrice * $quantity) . "\n"
+                    . ($simulationStatus === 'FULFILLED' ? 'رمز تجريبي غير صالح للاستخدام: <code>' . $demoCode . '</code>' . "\n" : ($simulationStatus === 'PARTIALLY_FILLED' ? 'الحالة: تمت محاكاة تسليم جزء من الكمية وإرجاع ثمن الكمية غير المسلّمة.' . "\n" : 'الحالة: تم رفض التسليم في المحاكاة وإرجاع المبلغ إلى محفظتك.' . "\n"))
                     . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
-                    . ((int) ($settled['refund_usd_cents'] ?? 0) > 0 ? "\\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_display_currency((int) $settled['refund_usd_cents']) . '</b>' : ''),
+                    . ((int) ($settled['refund_usd_cents'] ?? 0) > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_display_currency((int) $settled['refund_usd_cents']) . '</b>' : ''),
                 'parse_mode' => 'HTML']);
             exit;
         }
@@ -2425,7 +2427,7 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
     }
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => "🔎 <b>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\\n📊 " . htmlspecialchars((string) $trackedOrder['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        'text' => "🔎 <b>" . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n📊 " . htmlspecialchars((string) $trackedOrder['status'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         'parse_mode' => 'HTML',
     ]);
     exit;
@@ -2762,7 +2764,7 @@ if ($data === 'gift_settings') {
     bot('EditMessageText', [
         'chat_id' => $chat_id,
         'message_id' => $message_id,
-        'text' => "🎟 <b>إدارة أكواد شحن محفظة الدولار</b>\\n\\nأنشئ كودًا بقيمة بالدولار، ويمكن للعميل استخدامه مرة واحدة لإضافة المبلغ إلى محفظته.",
+        'text' => "🎟 <b>إدارة أكواد شحن محفظة الدولار</b>\n\nأنشئ كودًا بقيمة بالدولار، ويمكن للعميل استخدامه مرة واحدة لإضافة المبلغ إلى محفظته.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '🎟 إنشاء كود شحن', 'callback_data' => 'hdiamk', 'style' => 'success']],
@@ -7125,7 +7127,7 @@ if (($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar')) 
         . "Choose an option below ⬇️";
 }
 $message = str_replace("{balance}", $walletBalanceText, $message);
-$message = str_replace("{currency}", 'USD', $message);
+$message = str_replace("{currency}", (($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD' ? 'DZD' : 'USD'), $message);
 $message = str_replace("{invites}", $share, $message);
 $message = str_replace("{orders_count}", $tlby, $message);
 $message = str_replace("{user_id}", $from_id, $message);
@@ -7135,7 +7137,7 @@ $message = str_replace("{username}", $user, $message);
 // Migrate a previously saved CR7 welcome template to the quoted account block.
 if (strpos($message, '<blockquote>👤 <b>معلومات الحساب</b>') === false) {
     $message = preg_replace(
-        '/(👤 <b>معلومات الحساب<\/b>)(.*?)(?=\\n\\nاختر من القائمة)/s',
+        '/(👤 <b>معلومات الحساب<\/b>)(.*?)(?=\n\nاختر من القائمة)/s',
         '<blockquote>$1$2</blockquote>',
         $message,
         1
