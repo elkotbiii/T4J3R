@@ -921,6 +921,7 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
     $issueLimit = max(1, min(1000, $issueLimit));
     $report = [
         'accounts_checked' => 0,
+        'accounts_with_ledger' => 0,
         'ledger_entries_checked' => 0,
         'chain_mismatches' => 0,
         'invalid_ledger_entries' => 0,
@@ -946,6 +947,7 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
     $accountBalance = 0;
     $lastLedgerBalance = null;
     $previousLedgerId = null;
+    $activeHasLedger = false;
     $finishAccount = static function () use (&$report, &$activeUser, &$accountBalance, &$lastLedgerBalance, &$addIssue, $issueLimit): void {
         if ($activeUser === null) return;
         if ($lastLedgerBalance === null) {
@@ -976,10 +978,15 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
             $accountBalance = (int) $row['account_balance'];
             $lastLedgerBalance = null;
             $previousLedgerId = null;
+            $activeHasLedger = false;
             $report['accounts_checked']++;
         }
 
         if ($row['ledger_id'] === null) continue;
+        if (!$activeHasLedger) {
+            $activeHasLedger = true;
+            $report['accounts_with_ledger']++;
+        }
         $report['ledger_entries_checked']++;
         $ledgerId = (int) $row['ledger_id'];
         $entryType = (string) $row['entry_type'];
@@ -1075,8 +1082,7 @@ function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
     $orphans->free();
     $report['inferred_opening_balances_truncated'] = max(
         0,
-        $report['accounts_checked'] - count($report['inferred_opening_balances'])
-        - $report['nonzero_accounts_without_ledger']
+        $report['accounts_with_ledger'] - count($report['inferred_opening_balances'])
     );
     $report['issues_truncated'] = max(0,
         $report['chain_mismatches'] + $report['invalid_ledger_entries']
