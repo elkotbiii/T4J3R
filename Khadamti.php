@@ -2494,12 +2494,19 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
                 $billPayment = oneclickdz_bill_payment_find_by_reference($db, (int) $from_id, $reference);
                 if ($billPayment && preg_match('/^[a-f0-9]{24}$/i', (string) ($billPayment['transaction_id'] ?? ''))
                     && (string) ($billPayment['bill_id'] ?? '') !== '') {
-                    $applied = oneclickdz_bill_apply_provider_state(
-                        $db, (int) $from_id, (int) $chat_id,
-                        (string) $billPayment['transaction_id'], (string) $billPayment['bill_id'],
-                        $supplierStatus
-                    );
-                    $trackedOrder['status'] = (string) ($applied['status'] ?? 'UNKNOWN');
+                    try {
+                        $applied = oneclickdz_bill_apply_provider_state(
+                            $db, (int) $from_id, (int) $chat_id,
+                            (string) $billPayment['transaction_id'], (string) $billPayment['bill_id'],
+                            $supplierStatus
+                        );
+                        $trackedOrder['status'] = (string) ($applied['status'] ?? 'UNKNOWN');
+                    } catch (Throwable $e) {
+                        // Tracking is read-only from the user's perspective: a transient
+                        // settlement/database error must not crash the webhook or invent a result.
+                        error_log('OneClickDZ bill tracking settlement failed: ' . get_class($e));
+                        $trackedOrder['status'] = 'UNKNOWN';
+                    }
                 } else {
                     // Fail closed: don't alter order/wallet state without the matching quote.
                     error_log('OneClickDZ bill tracking could not resolve payment reference to quote.');
