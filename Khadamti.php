@@ -1352,7 +1352,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             exit;
         }
         $providerState = strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'));
-        if ($providerState === 'READY') $providerState = 'FAILED';
+        $providerState = oneclickdz_bill_normalize_payment_status($providerState);
         if (in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) {
             for ($attempt = 0; $attempt < 2; $attempt++) {
                 usleep(1500000);
@@ -1362,7 +1362,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                 if (!in_array($providerState, ['PENDING', 'PROCESSING', 'UNKNOWN'], true)) break;
             }
         }
-        if ($providerState === 'READY') $providerState = 'FAILED';
+        $providerState = oneclickdz_bill_normalize_payment_status($providerState);
         try {
             $paymentResult = oneclickdz_bill_apply_provider_state($db, (int) $from_id, (int) $chat_id, $transactionId, $billId, $providerState);
         } catch (Throwable $e) {
