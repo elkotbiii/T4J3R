@@ -541,6 +541,7 @@ $cibDeposit = $cibDepositId > 0 ? wallet_get_deposit($db, $cibDepositId) : null;
 $cibCheckoutRow = $db->prepare("SELECT checkout_id,status,deposit_id FROM wallet_chargily_checkouts WHERE order_id=?");
 $cibCheckoutRow->bind_param('s',$cibOrder);$cibCheckoutRow->execute();
 $cibCheckoutData=$cibCheckoutRow->get_result()->fetch_assoc();$cibCheckoutRow->close();
+fwrite(STDERR, "CIB DEBUG " . json_encode(['recorded'=>$cibRecorded,'deposit'=>$cibDeposit,'checkout'=>$cibCheckoutData,'balance'=>wallet_balance($db,910041)]) . "\\n");
 $check(!empty($cibRecorded['ok']) && empty($cibRecorded['credited'])
     && $cibDeposit && $cibDeposit['status']==='pending'
     && $cibCheckoutData && $cibCheckoutData['status']==='payment_received'
