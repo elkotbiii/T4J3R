@@ -2155,6 +2155,21 @@ $check(isset($reconciliationBefore['accounts_checked'], $reconciliationBefore['c
     && $reconciliationBefore['accounts_checked'] > 0,
     'wallet reconciliation report reads account and ledger state');
 
+$reconcileUserId = 910065;
+wallet_change($db, $reconcileUserId, 500, 'credit', 'ci-reconcile-' . bin2hex(random_bytes(8)), 'ci_test', 'reconcile', 'CI reconciliation fixture');
+$corruptBalance = $db->prepare("UPDATE wallet_accounts SET balance_cents=400 WHERE user_id=?");
+$corruptBalance->bind_param('i', $reconcileUserId);
+$corruptBalance->execute();
+$corruptBalance->close();
+$reconciliationMismatch = wallet_reconciliation_report($db, 50);
+$reconcileStillCorrupt = wallet_balance($db, $reconcileUserId) === 400;
+$check($reconciliationMismatch['current_balance_mismatches'] >= 1 && $reconcileStillCorrupt,
+    'wallet reconciliation detects balance mismatch without modifying account balances');
+$restoreBalance = $db->prepare("UPDATE wallet_accounts SET balance_cents=500 WHERE user_id=?");
+$restoreBalance->bind_param('i', $reconcileUserId);
+$restoreBalance->execute();
+$restoreBalance->close();
+
 $insufficientRejected = false;
 try {
     wallet_change($db, $storeUserId, 100000, 'debit', 'ci-insufficient-' . bin2hex(random_bytes(8)), 'store_order', 'ci-insufficient');
