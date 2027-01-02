@@ -248,7 +248,7 @@ $finalStateCleanup->close();
 
 // Manual completion must never turn a refunded order back into a completed one.
 $refundedOrderKey = 'ci-manual-complete-refunded-' . bin2hex(random_bytes(8));
-$refundedOrderInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key,status) VALUES (930099,1,1,?,'refunded')");
+$refundedOrderInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key,status) VALUES (910099,1,1,?,'refunded')");
 $refundedOrderInsert->bind_param('s', $refundedOrderKey);
 $refundedOrderInsert->execute();
 $refundedOrderId = (int) $refundedOrderInsert->insert_id;
@@ -322,7 +322,7 @@ $deliveryLeaseCleanup->execute();
 $deliveryLeaseCleanup->close();
 
 $checkoutKeyProbe = 'ci-store-key-' . bin2hex(random_bytes(8));
-$checkoutKeyInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key) VALUES (930099,1,1,?)");
+$checkoutKeyInsert = $db->prepare("INSERT INTO store_orders (user_id,service_id,offer_id,wallet_ledger_key) VALUES (910099,1,1,?)");
 $checkoutKeyInsert->bind_param('s', $checkoutKeyProbe);
 $checkoutKeyInsert->execute();
 $checkoutKeyFirstId = (int) $checkoutKeyInsert->insert_id;
@@ -497,7 +497,7 @@ $check(empty($cibWrongMethodResult['ok']),
     'CIB webhook rejects a verified checkout paid through a different payment method');
 $cibDuplicate=wallet_chargily_record_verified_payment($db,$cibCheckout,$cibVerified);
 $check(!empty($cibDuplicate['duplicate']) && (int)$cibDuplicate['deposit_id']===$cibDepositId
-    && wallet_balance($db,930071)===0,
+    && wallet_balance($db,910041)===0,
     'early CIB webhook attach race and duplicate delivery remain idempotent');
 $cibApproved=wallet_approve_deposit($db,$cibDepositId,900041);
 $cibApprovedAgain=wallet_approve_deposit($db,$cibDepositId,900042);
@@ -505,12 +505,12 @@ $cibLedger=$db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempoten
 $cibLedgerKey='deposit:'.$cibDepositId;$cibLedger->bind_param('s',$cibLedgerKey);$cibLedger->execute();
 $cibLedgerCount=(int)($cibLedger->get_result()->fetch_assoc()['n']??0);$cibLedger->close();
 $check(empty($cibApproved['duplicate']) && !empty($cibApprovedAgain['duplicate'])
-    && wallet_balance($db,930071)===200 && $cibLedgerCount===1,
+    && wallet_balance($db,910041)===200 && $cibLedgerCount===1,
     'CIB wallet credit occurs exactly once and only after explicit admin approval');
 
 $cibRejectOrder='KILWA-910042-'.substr(bin2hex(random_bytes(8)),0,12);
 $cibRejectCheckout='CI-CHARGILY-'.strtoupper(bin2hex(random_bytes(5)));
-wallet_chargily_checkout_intent_create($db,930072,$cibRejectOrder,750,300,'edahabia');
+wallet_chargily_checkout_intent_create($db,910042,$cibRejectOrder,750,300,'edahabia');
 $cibRejectVerified=$cibVerified;$cibRejectVerified['checkout_id']=$cibRejectCheckout;
 $cibRejectVerified['amount']=750;$cibRejectVerified['payment_method']='edahabia';
 $cibRejectVerified['raw']['metadata']['order_id']=$cibRejectOrder;
