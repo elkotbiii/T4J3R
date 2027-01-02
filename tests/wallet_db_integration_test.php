@@ -992,6 +992,79 @@ $binanceDelete->bind_param('s', $binanceTrade);
 $binanceDelete->execute();
 $binanceDelete->close();
 
+$integratedTrade = 'CIINTEGRATED' . strtoupper(bin2hex(random_bytes(4)));
+$integratedTxn = 'CI-INTEGRATED-TXN-' . strtoupper(bin2hex(random_bytes(4)));
+binance_pay_create_order_intent($db, 910028, 500, $integratedTrade);
+binance_pay_attach_checkout($db, [
+    'merchant_trade_no' => $integratedTrade,
+    'prepay_id' => 'CIPREPAY' . strtoupper(bin2hex(random_bytes(4))),
+    'checkout_url' => 'https://pay.binance.com/checkout/ci-integrated',
+    'currency' => 'USDT',
+    'amount_cents' => 500,
+    'expire_time' => 1800003600000,
+]);
+$integratedBody = json_encode([
+    'bizType' => 'PAY',
+    'bizStatus' => 'PAY_SUCCESS',
+    'data' => json_encode([
+        'merchantTradeNo' => $integratedTrade,
+        'transactionId' => $integratedTxn,
+        'totalFee' => '5.00',
+        'currency' => 'USDT',
+    ], JSON_UNESCAPED_SLASHES),
+], JSON_UNESCAPED_SLASHES);
+$integratedStored = binance_pay_store_event(
+    $db, 'CI-INTEGRATED-CERT', $integratedTrade, $integratedTxn,
+    'PAY_SUCCESS', '5.00', 'USDT', $integratedBody
+);
+$integratedMatched = binance_pay_reconcile_order_event(
+    $db, $integratedTrade, '5.00', 'USDT', 'PAY_SUCCESS', $integratedTxn
+);
+$integratedRetry = binance_pay_store_event(
+    $db, 'CI-INTEGRATED-CERT-ROTATED', $integratedTrade, $integratedTxn,
+    'PAY_SUCCESS', '5.00', 'USDT', $integratedBody
+);
+$integratedRetryReconcile = binance_pay_reconcile_order_event(
+    $db, $integratedTrade, '5.00', 'USDT', 'PAY_SUCCESS', $integratedTxn
+);
+$integratedConflict = binance_pay_store_event(
+    $db, 'CI-INTEGRATED-CERT-ROTATED', $integratedTrade, $integratedTxn,
+    'PAY_SUCCESS', '6.00', 'USDT', $integratedBody . ' '
+);
+$integratedOrder = binance_pay_get_local_order($db, $integratedTrade);
+$integratedInboxCount = $db->prepare(
+    'SELECT COUNT(*) AS n FROM binance_pay_webhook_events WHERE merchant_trade_no=?'
+);
+$integratedInboxCount->bind_param('s', $integratedTrade);
+$integratedInboxCount->execute();
+$integratedInboxRow = $integratedInboxCount->get_result()->fetch_assoc();
+$integratedInboxCount->close();
+$check(
+    $integratedStored === 'stored'
+        && $integratedMatched === 'matched'
+        && $integratedRetry === 'duplicate'
+        && $integratedRetryReconcile === 'duplicate'
+        && $integratedConflict === 'conflict'
+        && $integratedOrder['status'] === 'payment_received'
+        && (int) $integratedOrder['amount_cents'] === 500
+        && (int) $integratedInboxRow['n'] === 1
+        && wallet_balance($db, 910028) === 0,
+    'integrated Binance inbox, reconciliation, retry and conflict preserve one payment_received order without wallet credit'
+);
+$integratedEventCleanup = $db->prepare(
+    'DELETE FROM binance_pay_webhook_events WHERE merchant_trade_no=?'
+);
+$integratedEventCleanup->bind_param('s', $integratedTrade);
+$integratedEventCleanup->execute();
+$integratedEventCleanup->close();
+$integratedOrderCleanup = $db->prepare(
+    'DELETE FROM binance_pay_orders WHERE merchant_trade_no=?'
+);
+$integratedOrderCleanup->bind_param('s', $integratedTrade);
+$integratedOrderCleanup->execute();
+$integratedOrderCleanup->close();
+
+
 
 $ciRsa = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
 $ciRsaDetails = $ciRsa ? openssl_pkey_get_details($ciRsa) : false;
