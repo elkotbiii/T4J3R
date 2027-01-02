@@ -957,6 +957,11 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                         'text' => '🔄 متابعة الشحن',
                         'callback_data' => 'flexy|mobile_poll|' . (string) $historyRow['reference'],
                     ]];
+                } elseif ($serviceKey === 'internet' && in_array($rawHistoryStatus, ['PENDING', 'HANDLING', 'QUEUED', 'PROCESSING', 'READY', 'UNKNOWN', 'UNKNOWN_ERROR'], true)) {
+                    $historyButtons[] = [[
+                        'text' => '🔄 متابعة شحن الإنترنت',
+                        'callback_data' => 'flexy|internet_poll|' . (string) $historyRow['reference'],
+                    ]];
                 }
                 $historyText .= "\\n\\n━━━━━━━━━━━━━━\\n"
                     . "🔖 <code>" . htmlspecialchars((string) $historyRow['reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n"
@@ -2024,6 +2029,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state,
                 $providerId !== '' ? $providerId : null);
         }
+        // Persist the provider result (or UNKNOWN state) before leaving this Telegram callback.
+        if (!$db->commit()) {
+            throw new RuntimeException('تعذر حفظ حالة طلب الإنترنت.');
+        }
         if ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
             bot('sendMessage', ['chat_id' => $chat_id, 'text' => "✅ <b>تم الشحن بنجاح</b>\n🔐 رمز بطاقة الإنترنت:\n<code>" . htmlspecialchars($topup['card_code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", 'parse_mode' => 'HTML']);
             $resultText = 'تم الشحن بنجاح وتسليم رمز البطاقة.';
@@ -2062,7 +2071,12 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $providerId = $providerId !== '' ? $providerId : (string) ($topup['_id'] ?? '');
             $state = oneclickdz_internet_apply_status($db, (int) $from_id, $reference, $state,
                 $providerId !== '' ? $providerId : null);
-            if ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
+            // Poll callbacks run inside the webhook transaction; persist before replying.
+            if (!$db->commit()) {
+                error_log('OneClickDZ internet poll status commit failed.');
+                $textStatus = 'تعذر حفظ الحالة الآن. حاول التحديث لاحقًا.';
+                $rows = [[['text' => '🔄 إعادة المحاولة', 'callback_data' => 'flexy|internet_poll|' . $reference]]];
+            } elseif ($state === 'FULFILLED' && !empty($topup['card_code']) && is_string($topup['card_code'])) {
                 bot('sendMessage', ['chat_id' => $chat_id, 'text' => "✅ <b>تم الشحن بنجاح</b>\n🔐 رمز بطاقة الإنترنت:\n<code>" . htmlspecialchars($topup['card_code'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", 'parse_mode' => 'HTML']);
                 $textStatus = 'تم الشحن بنجاح وتسليم رمز البطاقة.';
                 $rows = [];
