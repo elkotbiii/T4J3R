@@ -181,7 +181,7 @@ function oneclickdz_mobile_dynamic_plans(array $data, string $operator, string $
     return $filtered;
 }
 
-/** Round the supplier cost up to the next 500-DZD retail price point. */
+/** Customer pays the advertised face value; supplier discount is the store margin. */
 function oneclickdz_mobile_customer_price_dzd(int $amount, $cost): int
 {
     $costText = trim((string) $cost);
@@ -190,16 +190,15 @@ function oneclickdz_mobile_customer_price_dzd(int $amount, $cost): int
         throw new InvalidArgumentException('قيمة تعبئة الهاتف غير صالحة.');
     }
     [$whole, $fraction] = array_pad(explode('.', $costText, 2), 2, '0');
-    $wholeValue = (int) $whole;
-    $costMicros = ($wholeValue * 1000000) + (int) str_pad($fraction, 6, '0');
+    $costMicros = ((int) $whole * 1000000) + (int) str_pad($fraction, 6, '0');
     if ($costMicros <= 0 || $costMicros > 10000000) {
         throw new InvalidArgumentException('معامل تكلفة شحن الهاتف غير صالح.');
     }
-    $wholesaleDzd = intdiv(($amount * $costMicros) + 999999, 1000000);
-    if ($wholesaleDzd > PHP_INT_MAX - 499) {
-        throw new InvalidArgumentException('سعر شحن الهاتف أكبر من الحد المسموح.');
+    $supplierCostDzd = intdiv(($amount * $costMicros) + 999999, 1000000);
+    if ($supplierCostDzd > $amount) {
+        throw new RuntimeException('تكلفة المزود أعلى من قيمة التعبئة المعروضة.');
     }
-    return intdiv($wholesaleDzd + 499, 500) * 500;
+    return $amount;
 }
 
 /** Exact OneClickDZ v3 mobile send payload; amount is in DZD. */
@@ -255,19 +254,17 @@ function oneclickdz_internet_products(string $type): array
     return $result;
 }
 
-/** Whole-DZD retail price; wholesale cost is never exposed to customers. */
-function oneclickdz_internet_customer_price($cost): int
+/** Sell ADSL/4G cards at their exact advertised face value, retaining supplier discount. */
+function oneclickdz_internet_customer_price($cost, int $faceValue): int
 {
-    if (!is_numeric($cost) || (float) $cost <= 0 || (float) $cost > 100000000) {
+    if (!is_numeric($cost) || (float) $cost <= 0 || (float) $cost > 100000000
+        || $faceValue < 1 || $faceValue > 100000000) {
         throw new InvalidArgumentException('سعر بطاقة الإنترنت غير صالح.');
     }
-    $rawMarkup = defined('ONECLICKDZ_INTERNET_MARKUP_DZD')
-        ? trim((string) ONECLICKDZ_INTERNET_MARKUP_DZD)
-        : (getenv('ONECLICKDZ_INTERNET_MARKUP_DZD') !== false ? trim((string) getenv('ONECLICKDZ_INTERNET_MARKUP_DZD')) : '50');
-    if (!preg_match('/^(?:0|[1-9][0-9]{0,5})$/', $rawMarkup)) {
-        throw new RuntimeException('هامش ربح الإنترنت غير مضبوط.');
+    if ((float) $cost > $faceValue) {
+        throw new RuntimeException('تكلفة المزود أعلى من سعر العرض.');
     }
-    return (int) ceil((float) $cost) + (int) $rawMarkup;
+    return $faceValue;
 }
 
 /** OneClickDZ v3 Internet send payload: type, number, value and unique ref. */
