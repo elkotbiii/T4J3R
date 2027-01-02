@@ -361,6 +361,21 @@ $check = static function (bool $condition, string $label) use (&$passed): void {
     }
     $passed++;
 };
+$check(wallet_deposit_status_label('pending', 'ar') === 'قيد المراجعة',
+    'customer deposit pending status is localized in Arabic');
+$check(wallet_deposit_status_label('approved', 'ar') === 'تمت الموافقة',
+    'customer deposit approved status is localized in Arabic');
+$check(wallet_deposit_status_label('rejected', 'ar') === 'مرفوض',
+    'customer deposit rejected status is localized in Arabic');
+$check(wallet_deposit_status_label('pending', 'en') === 'Pending review',
+    'customer deposit pending status is localized in English');
+$check(wallet_deposit_status_label('approved', 'en') === 'Approved',
+    'customer deposit approved status is localized in English');
+$check(wallet_deposit_status_label('rejected', 'en') === 'Rejected',
+    'customer deposit rejected status is localized in English');
+$check(wallet_deposit_status_label('unexpected', 'en') === 'Unknown status'
+    && wallet_deposit_status_label('unexpected', 'ar') === 'حالة غير معروفة',
+    'unknown customer deposit statuses never leak raw internal values');
 // Local DZD deposits: CCP requires no transfer reference; BaridiMob keeps leading zeros.
 // Neither request credits funds until an admin approves it, and the approval stores the FX snapshot.
 putenv('LOCAL_DZD_PER_USD=250');
