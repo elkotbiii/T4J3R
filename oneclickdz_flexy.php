@@ -931,6 +931,15 @@ function oneclickdz_bill_payment_begin(mysqli $db, int $userId, string $transact
 }
 
 /** Persist provider state and refund only after a definitive FAILED/REFUNDED result. */
+/** Normalize payment states conservatively: only explicit FAILED/REFUNDED can release reserved funds. */
+function oneclickdz_bill_normalize_payment_status(string $providerStatus): string
+{
+    $status = strtoupper(trim($providerStatus));
+    return in_array($status, ['SUCCESS', 'FAILED', 'REFUNDED', 'PROCESSING', 'PENDING', 'UNKNOWN'], true)
+        ? $status
+        : 'UNKNOWN';
+}
+
 function oneclickdz_bill_payment_settle(mysqli $db, int $userId, string $transactionId, string $billId, string $providerStatus): array
 {
     $providerStatus = strtoupper($providerStatus);
