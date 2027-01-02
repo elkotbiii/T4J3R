@@ -408,7 +408,7 @@ $adminDepositMessages = [
     'admin_tron_review_title', 'admin_tron_review_description', 'admin_tron_pending',
     'admin_tron_quarantined', 'admin_match_matched', 'admin_match_unmatched',
     'admin_match_amount_mismatch', 'admin_match_ambiguous', 'admin_match_deposit_closed',
-    'admin_match_receipt_mismatch', 'admin_txid', 'admin_event_index', 'admin_sender',
+    'admin_match_receipt_mismatch', 'admin_txid', 'admin_contract', 'admin_event_index', 'admin_sender',
     'admin_recipient', 'admin_amount', 'admin_match_status', 'admin_linked_deposit',
     'admin_date', 'admin_no_pending', 'admin_pending_title', 'admin_amount_transferred',
     'admin_payment_method', 'admin_receipt_caption', 'admin_access_only', 'admin_action_only',
@@ -433,6 +433,9 @@ $check(str_contains(wallet_ui_text('admin_new_deposit_title', 'en'), '#{id}')
 $check(str_contains(wallet_ui_text('admin_binance_review_description', 'en'), 'No automatic debit or credit')
     && str_contains(wallet_ui_text('admin_tron_review_description', 'en'), 'cannot approve or credit'),
     'localized provider review notices preserve manual-only wallet credit safeguards');
+$check(wallet_ui_text('admin_contract', 'ar') === 'عقد USDT:'
+    && wallet_ui_text('admin_contract', 'en') === 'USDT contract:',
+    'TRC-20 admin review displays the verified contract label in Arabic and English');
 
 $walletPromptKeys = [
     'payment_details', 'payment_amount_dzd', 'payment_amount_usd', 'payment_amount_local',
