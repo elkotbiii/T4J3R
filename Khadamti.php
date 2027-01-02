@@ -7200,7 +7200,13 @@ $message = str_replace("{invites}", $share, $message);
 $message = str_replace("{orders_count}", $tlby, $message);
 $message = str_replace("{user_id}", $from_id, $message);
 $message = str_replace("{first_name}", $name, $message);
-$message = str_replace("{username}", $user, $message);
+$usernameText = trim((string) $user);
+if ($usernameText === '') {
+    $usernameText = (($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar')) === 'en')
+        ? 'Not set'
+        : 'غير محدد';
+}
+$message = str_replace("{username}", $usernameText, $message);
 
 // Migrate a previously saved CR7 welcome template to the quoted account block.
 if (strpos($message, '<blockquote>👤 <b>معلومات الحساب</b>') === false) {
