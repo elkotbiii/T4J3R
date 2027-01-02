@@ -243,14 +243,37 @@ function oneclickdz_internet_products(string $type): array
         throw new InvalidArgumentException('نوع الإنترنت غير صالح.');
     }
     $result = oneclickdz_api_request('GET', '/internet/products?type=' . $type);
-    if (empty($result['ok'])) return $result;
+    if (empty($result['ok'])) {
+        error_log('OneClickDZ internet catalog diagnostic: type=' . $type
+            . ' ok=0 http=' . (int) ($result['http_status'] ?? 0)
+            . ' error_code=' . preg_replace('/[^A-Z0-9_-]/i', '', (string) ($result['error_code'] ?? 'UNKNOWN')));
+        return $result;
+    }
     $products = $result['data']['products'] ?? [];
-    if (!is_array($products)) return ['ok' => false, 'configured' => true, 'error' => 'Invalid internet product list'];
-    $result['data']['products'] = array_values(array_filter($products, static function ($product): bool {
+    if (!is_array($products)) {
+        error_log('OneClickDZ internet catalog diagnostic: type=' . $type . ' invalid_products_container=1');
+        return ['ok' => false, 'configured' => true, 'error' => 'Invalid internet product list'];
+    }
+    $before = count($products);
+    $availableTrue = 0;
+    $validValue = 0;
+    $validCost = 0;
+    foreach ($products as $product) {
+        if (!is_array($product)) continue;
+        if (($product['available'] ?? null) === true) $availableTrue++;
+        if (is_numeric($product['value'] ?? null) && (float) $product['value'] > 0) $validValue++;
+        if (is_numeric($product['cost'] ?? null) && (float) $product['cost'] > 0) $validCost++;
+    }
+    $filtered = array_values(array_filter($products, static function ($product): bool {
         return is_array($product) && ($product['available'] ?? false) === true
             && is_numeric($product['value'] ?? null) && (int) $product['value'] > 0
             && is_numeric($product['cost'] ?? null) && (float) $product['cost'] > 0;
     }));
+    error_log('OneClickDZ internet catalog diagnostic: type=' . $type
+        . ' raw=' . $before . ' available_true=' . $availableTrue
+        . ' positive_value=' . $validValue . ' positive_cost=' . $validCost
+        . ' kept=' . count($filtered));
+    $result['data']['products'] = $filtered;
     return $result;
 }
 
