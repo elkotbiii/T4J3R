@@ -2250,7 +2250,7 @@ $check($fulfilledMobileResult === 'FULFILLED'
 $outerTransactionRef = 'CI-INTERNET-OUTER-' . strtoupper(bin2hex(random_bytes(4)));
 oneclickdz_order_record($db, 930074, 'internet', $outerTransactionRef, 'CI-PROVIDER-OUTER', 'PENDING', 30000, 250, 'CI outer transaction');
 $db->begin_transaction();
-$outerTransactionState = oneclickdz_internet_apply_status($db, 930074, $outerTransactionRef, 'REFUNDED');
+$outerTransactionState = oneclickdz_internet_apply_status($db, 930074, $outerTransactionRef, 'REFUNDED', null, false);
 $outerTransactionVisible = $outerTransactionState === 'REFUNDED'
     && wallet_balance($db, 930074) === 250
     && oneclickdz_order_find($db, 930074, $outerTransactionRef)['status'] === 'REFUNDED';
