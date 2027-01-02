@@ -593,10 +593,11 @@ if (isset($update->message->successful_payment)) {
             unset($rshq['wallet_flow'][$targetUserId]);
             SETJSON($rshq);
         }
-        $usdDisplay = wallet_format_display_currency((int) $starsResult['usd_cents']);
+        $walletAmountDisplay = wallet_format_display_currency((int) $starsResult['usd_cents']);
+        $usdDisplay = wallet_format_usd((int) $starsResult['usd_cents']);
         bot('sendMessage', [
             'chat_id' => $replyChatId,
-            'text' => t('stars_success', ['stars' => $starsResult['stars'], 'usd' => $usdDisplay], $lang),
+            'text' => t('stars_success', ['stars' => $starsResult['stars'], 'usd' => $walletAmountDisplay], $lang),
             'parse_mode' => 'HTML',
         ]);
         if ($ownerId > 0 && $ownerId !== $targetUserId && empty($starsResult['duplicate'])) {
