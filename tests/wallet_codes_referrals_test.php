@@ -60,6 +60,25 @@ $db->set_charset('utf8mb4');
 wallet_bootstrap($db);
 wallet_codes_referrals_bootstrap($db);
 
+// Exercise the real ledger path twice with the same Telegram charge ID.
+$starsBuyerId = 930003;
+$starsChargeId = 'TEST_STARS_CHARGE_930003';
+$starsPayment = (object) [
+    'invoice_payload' => 'stars_payment|150|' . $starsBuyerId . '|' . str_repeat('b', 32),
+    'currency' => 'XTR',
+    'total_amount' => 150,
+    'telegram_payment_charge_id' => $starsChargeId,
+];
+$starsFirst = wallet_credit_telegram_stars_payment($db, $starsPayment, $starsBuyerId);
+$starsSecond = wallet_credit_telegram_stars_payment($db, $starsPayment, $starsBuyerId);
+if (empty($starsFirst['ok']) || !empty($starsFirst['duplicate'])
+    || empty($starsSecond['duplicate'])
+    || (int) $starsFirst['usd_cents'] !== 100
+    || wallet_balance($db, $starsBuyerId) !== 100) {
+    throw new RuntimeException('Telegram Stars payment was not credited exactly once.');
+}
+
+
 $adminId = 930000;
 $buyerId = 930001;
 $referrerId = 930002;
@@ -109,7 +128,17 @@ try {
     $stmt->bind_param('i', $buyerId); $stmt->execute(); $stmt->close();
     $stmt = $db->prepare('DELETE FROM wallet_referral_profiles WHERE user_id=?');
     $stmt->bind_param('i', $referrerId); $stmt->execute(); $stmt->close();
-    $db->query("DELETE FROM wallet_ledger WHERE user_id IN (930000,930001,930002)");
-    $db->query("DELETE FROM wallet_accounts WHERE user_id IN (930000,930001,930002)");
+    $starsDeposit = $db->prepare("SELECT id FROM wallet_deposits WHERE payment_method='telegram_stars' AND payment_reference=? LIMIT 1");
+    $starsDeposit->bind_param('s', $starsChargeId); $starsDeposit->execute();
+    $starsDepositId = (int) (($starsDeposit->get_result()->fetch_assoc()['id'] ?? 0)); $starsDeposit->close();
+    if ($starsDepositId > 0) {
+        $starsLedgerKey = 'deposit:' . $starsDepositId;
+        $stmt = $db->prepare('DELETE FROM wallet_ledger WHERE idempotency_key=?');
+        $stmt->bind_param('s', $starsLedgerKey); $stmt->execute(); $stmt->close();
+        $stmt = $db->prepare('DELETE FROM wallet_deposits WHERE id=?');
+        $stmt->bind_param('i', $starsDepositId); $stmt->execute(); $stmt->close();
+    }
+    $db->query("DELETE FROM wallet_ledger WHERE user_id IN (930000,930001,930002,930003)");
+    $db->query("DELETE FROM wallet_accounts WHERE user_id IN (930000,930001,930002,930003)");
     $db->close();
 }
