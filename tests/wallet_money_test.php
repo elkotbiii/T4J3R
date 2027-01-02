@@ -100,8 +100,15 @@ $check(wallet_format_usd(-5) === '-$0.05', 'negative formatting');
 $GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
 $check(wallet_format_display_currency(100) === '$1.00', 'USD display preference preserves dollar formatting');
 $GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
-$check(wallet_format_display_currency(100) === '250 دج', 'DZD display preference converts one dollar to 250 DZD');
-$check(wallet_format_display_currency(123) === '308 دج', 'DZD display preference rounds half dinars consistently');
+$check(wallet_format_display_currency(100) === '250 دج', 'DZD wallet currency converts one dollar to 250 DZD');
+$check(wallet_format_display_currency(400) === '1,000 دج', 'DZD wallet currency converts four dollars to one thousand dinars');
+$check(wallet_format_display_currency(123) === '307.50 دج', 'DZD price display preserves half-dinar precision');
+$check(wallet_format_display_currency(400, 'USD') === '$4.00', 'USD switch restores the exact original dollar balance');
+$check(wallet_parse_display_amount_to_usd_cents('1000', 'DZD') === 400, 'DZD top-up input converts one thousand dinars into four USD');
+$check(wallet_parse_display_amount_to_usd_cents('250', 'DZD') === 100, 'DZD top-up minimum converts into one USD');
+$invalidDzdInput = false;
+try { wallet_parse_display_amount_to_usd_cents('252', 'DZD'); } catch (InvalidArgumentException $e) { $invalidDzdInput = true; }
+$check($invalidDzdInput, 'DZD top-up rejects amounts that cannot map exactly to USD cents');
 $GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
 $check(wallet_reference_hash(' TX-001 ') === wallet_reference_hash('tx-001'), 'payment reference normalization');
 $txidFixture = str_repeat('a1', 32);
