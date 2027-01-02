@@ -27,8 +27,9 @@ function oneclickdz_qr_decode_file(string $path): ?string
     if ($zbar !== '' && is_executable($zbar)) $decoders[] = [$zbar, 'zbar'];
 
     foreach ($decoders as [$binary, $kind]) {
+        // -bytes emits decoded symbol bytes only, without a filename/format wrapper.
         $command = $kind === 'zxing'
-            ? [$binary, '-single', '-mode', 'plain', '-1', $path]
+            ? [$binary, '-single', '-bytes', $path]
             : [$binary, '--quiet', '--raw', $path];
         $process = @proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($process)) continue;
@@ -42,13 +43,7 @@ function oneclickdz_qr_decode_file(string $path): ?string
         $exitCode = proc_close($process);
         if ($exitCode !== 0 || !is_string($output)) continue;
 
-        if ($kind === 'zxing') {
-            // ZXingReader -1 prints: path FORMAT "decoded text"
-            if (!preg_match('/^[^\r\n]+\s+[A-Za-z0-9_]+\s+"((?:[^"\\\\]|\\\\.)*)"\s*$/m', trim($output), $match)) continue;
-            $payload = stripcslashes($match[1]);
-        } else {
-            $payload = trim($output);
-        }
+        $payload = $kind === 'zxing' ? $output : trim($output);
         if ($payload === '' || strlen($payload) > 4096 || preg_match('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]/', $payload)) continue;
         return $payload;
     }
