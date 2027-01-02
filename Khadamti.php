@@ -120,6 +120,43 @@ function bot_apply_button_colors($markup): array
     return $markup;
 }
 
+function bot_enhance_button_emoji(string $label): string
+{
+    $label = trim($label);
+    if ($label === '' || preg_match('/[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}]/u', $label)) {
+        return $label;
+    }
+
+    $rules = [
+        '/(رجوع|عودة|السابق|إلغاء|الغاء|حذف|رفض|back|cancel|previous|delete|reject)/iu' => '🔙',
+        '/(التالي|استمرار|next|continue)/iu' => '➡️',
+        '/(المحفظة|الرصيد|wallet|balance)/iu' => '👛',
+        '/(شحن|إيداع|ايداع|top.?up|deposit|recharge)/iu' => '💳',
+        '/(المنتجات|الكتالوج|products|catalog)/iu' => '🛍️',
+        '/(شراء|اشتري|buy|purchase|order)/iu' => '🛒',
+        '/(الحساب|الملف الشخصي|account|profile)/iu' => '👤',
+        '/(الهاتف|تعبئة|flexy|phone)/iu' => '📱',
+        '/(الإنترنت|الانترنت|internet|adsl|idoom)/iu' => '📶',
+        '/(الفواتير|فاتورة|bills?|invoice)/iu' => '🧾',
+        '/(السجل|التاريخ|history|records)/iu' => '📜',
+        '/(دعوة|الدعوات|إحالة|احالة|referral|invite)/iu' => '🎁',
+        '/(اللغة|language)/iu' => '🌐',
+        '/(العملة|currency|dzd|usd)/iu' => '💱',
+        '/(مساعدة|الدعم|help|support)/iu' => '🆘',
+        '/(تأكيد|حفظ|تفعيل|قبول|confirm|save|activate|approve)/iu' => '✅',
+        '/(إعدادات|اعدادات|settings)/iu' => '⚙️',
+        '/(إحصائيات|احصائيات|statistics|stats)/iu' => '📊',
+        '/(إدارة|لوحة التحكم|admin|manage)/iu' => '🛠️',
+    ];
+
+    foreach ($rules as $pattern => $emoji) {
+        if (preg_match($pattern, $label)) {
+            return $emoji . ' ' . $label;
+        }
+    }
+    return '✨ ' . $label;
+}
+
 function bot_normalize_message_text($text): string
 {
     $text = (string) $text;
