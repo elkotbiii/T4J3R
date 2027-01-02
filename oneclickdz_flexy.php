@@ -1014,7 +1014,10 @@ function oneclickdz_apply_order_provider_status(
         : ['PENDING', 'HANDLING', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'];
     if (!in_array($status, $allowed, true)) $status = 'UNKNOWN';
 
-    $db->begin_transaction();
+    // Telegram webhook handlers may already own a transaction. Keep this
+    // operation inside it rather than issuing a nested START TRANSACTION.
+    $ownsTransaction = (($db->server_status & 1) === 0); // SERVER_STATUS_IN_TRANS
+    if ($ownsTransaction) $db->begin_transaction();
     try {
         $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_usd_cents
             FROM oneclickdz_orders WHERE user_id=? AND reference=? LIMIT 1 FOR UPDATE");
@@ -1036,7 +1039,7 @@ function oneclickdz_apply_order_provider_status(
         $current = strtoupper((string) $order['status']);
         if ($current === 'REFUNDED'
             || ($current === 'FULFILLED' && (!$allowRefundAfterFulfilled || $status !== 'REFUNDED'))) {
-            $db->commit();
+            if ($ownsTransaction) $db->commit();
             return $current;
         }
 
@@ -1074,10 +1077,10 @@ function oneclickdz_apply_order_provider_status(
         }
         $update->close();
 
-        $db->commit();
+        if ($ownsTransaction) $db->commit();
         return $status;
     } catch (Throwable $e) {
-        $db->rollback();
+        if ($ownsTransaction) $db->rollback();
         throw $e;
     }
 }
