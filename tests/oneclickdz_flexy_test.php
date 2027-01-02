@@ -141,6 +141,13 @@ $check(!oneclickdz_bill_account_is_valid('ADE', ['electronic_payment_key' => '12
 $check(oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' => '023456789']), 'Algérie Télécom 9-digit landline accepted');
 $check(!oneclickdz_bill_account_is_valid('Algérie Télécom', ['phone_number' => '0779145485']), 'mobile number rejected for landline biller');
 $check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '100.50', 'ebb_key' => 'abc']), 'SONELGAZ required fields and amount validated');
+$sonelgazUserInvoice = ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827'];
+$check(oneclickdz_bill_account_is_valid('SONELGAZ', $sonelgazUserInvoice), 'SONELGAZ supplied invoice fields pass strict validation');
+$sonelgazUserPayload = oneclickdz_bill_account_payload('SONELGAZ', $sonelgazUserInvoice);
+$check($sonelgazUserPayload === ['sonelgaz' => ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827']], 'SONELGAZ supplied invoice maps to exact nested API payload');
+$check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827']), 'SONELGAZ rejects malformed invoice number');
+$check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '9234']), 'SONELGAZ rejects malformed EBB key');
+
 $check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '0.00', 'ebb_key' => 'abc']), 'zero SONELGAZ amount rejected');
 $check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '123']), 'missing SEAAL contract rejected');
 $sonelgazPayload = oneclickdz_bill_account_payload('SONELGAZ', ['invoice_number' => '313260119713', 'amount_without_stamp' => '28491.72', 'ebb_key' => '169']);
