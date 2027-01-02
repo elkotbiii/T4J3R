@@ -2253,9 +2253,8 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             ];
             SETJSON($rshq);
             $prompt = $isLocalDzd
-                ? wallet_ui_text('payment_amount_local')
+                ? str_replace('{rate}', (string) wallet_local_exchange_rate(), wallet_ui_text('payment_amount_local'))
                 : wallet_ui_text('payment_amount_usd');
-            $prompt = str_replace('{rate}', (string) wallet_local_exchange_rate(), $prompt);
         }
         bot('sendMessage', [
             'chat_id' => $chatId,
