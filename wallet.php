@@ -10,14 +10,14 @@
 require_once __DIR__ . '/binance_pay.php';
 require_once __DIR__ . '/tron_usdt.php';
 
-// Telegram Stars conversion: 150 Stars = 1 USD. Keep amounts in integer cents.
-const WALLET_STARS_PER_USD = 150;
-const WALLET_STARS_MAX = 150000000; // 150,000,000 Stars = 1,000,000 USD
+// CR7 STORE conversion agreed with the owner: 100 Telegram Stars = 1 USD.
+const WALLET_STARS_PER_USD = 100;
+const WALLET_STARS_MAX = 100000000; // 100,000,000 Stars = 1,000,000 USD
 
 function wallet_stars_to_usd_cents(int $stars): int
 {
     if ($stars < WALLET_STARS_PER_USD || $stars > WALLET_STARS_MAX) {
-        throw new InvalidArgumentException('عدد النجوم غير صالح: يجب أن يكون بين 150 و150,000,000 نجمة.');
+        throw new InvalidArgumentException('عدد النجوم غير صالح: يجب أن يكون بين 100 و100,000,000 نجمة.');
     }
     // Floor so the wallet never credits more USD than the Stars paid for.
     return intdiv($stars * 100, WALLET_STARS_PER_USD);
