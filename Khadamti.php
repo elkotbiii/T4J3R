@@ -195,7 +195,7 @@ function bot($method, $datas=[]){
                     if (!is_array($row)) continue;
                     foreach ($row as &$button) {
                         if (is_array($button) && isset($button['text']) && is_string($button['text'])) {
-                            $button['text'] = localizeBotText($button['text'], $outgoingLanguage);
+                            $button['text'] = bot_enhance_button_emoji(localizeBotText($button['text'], $outgoingLanguage));
                         }
                     }
                     unset($button);
