@@ -4142,13 +4142,13 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
             : 'نسبة الربح: ' . number_format(((int) $rule['value']) / 100, 2) . '%';
         $rows = [
             [['text' => '📈 هامش نسبة مئوية', 'callback_data' => 'st|a|prset|' . $categoryId . '|' . $provider . '|percent']],
-            [['text' => '💵 ربح ثابت بالدولار', 'callback_data' => 'st|a|prset|' . $categoryId . '|' . $provider . '|fixed']],
+            [['text' => ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? '💵 ربح ثابت بالدينار' : '💵 ربح ثابت بالدولار'), 'callback_data' => 'st|a|prset|' . $categoryId . '|' . $provider . '|fixed']],
             [['text' => '🔙 اختيار المزود', 'callback_data' => 'st|a|pr|' . $categoryId]],
         ];
         bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => '💲 <b>تسعير ' . store_esc((string) $category['name']) . ' — ' . strtoupper($provider) . '</b>' . "\n"
                 . 'التكلفة الأصلية محفوظة من المزود.' . "\n" . store_esc($ruleText)
-                . "\n\n" . 'أرسل نسبة مثل 3 أو ربحًا ثابتًا مثل 0.10 دولار لكل منتج.',
+                . "\n\n" . ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل نسبة مثل 3 أو ربحًا ثابتًا مثل 25 دج لكل منتج.' : 'أرسل نسبة مثل 3 أو ربحًا ثابتًا مثل 0.10 دولار لكل منتج.'),
             'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => $rows])]);
         return;
     }
@@ -4165,7 +4165,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         SETJSON($rshq);
         bot('sendMessage', ['chat_id' => $chat_id, 'text' => $mode === 'percent'
             ? 'أرسل نسبة الربح المئوية للقسم، مثال: 3 أو 3.5.'
-            : 'أرسل الربح الثابت بالدولار لكل منتج، مثال: 0.10.']);
+            : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل الربح الثابت بالدينار لكل منتج، مثال: 25.' : 'أرسل الربح الثابت بالدولار لكل منتج، مثال: 0.10.')]);
         return;
     }
 
@@ -4264,7 +4264,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
         }
         $isSmmPrice = $what === 'price' && (string) ($serviceForPrompt['provider'] ?? '') === 'smm';
         $prompts = [
-            'price' => $isSmmPrice ? 'أرسل سعر البيع بالدولار لكل 1000 وحدة (مثال: 0.75).' : 'أرسل سعر الخدمة بالدولار (مثال: 2.50).',
+            'price' => $isSmmPrice ? ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر البيع بالدينار لكل 1000 وحدة (مثال: 190 دج).' : 'أرسل سعر البيع بالدولار لكل 1000 وحدة (مثال: 0.75).') : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر الخدمة بالدينار (مثال: 625 دج).' : 'أرسل سعر الخدمة بالدولار (مثال: 2.50).'),
             'reqs' => "أرسل متطلبات الخدمة، كل سطر: اسم الحقل|نوع|إجباري\nالنوع: text أو number أو phone أو email، والإجباري 1 أو 0.\nمثال:\nمعرّف اللاعب|text|1\nالبريد|email|0\nأرسل - لحذف المتطلبات.",
             'desc' => 'أرسل وصف الخدمة الجديد (أو - لحذفه).',
             'pid' => 'أرسل معرّف خدمة S7SH (service id) لهذه الخدمة.',
@@ -4374,8 +4374,8 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
             $offerForPrompt = store_offer($db, $offerId);
             $serviceForOfferPrompt = $offerForPrompt ? store_service($db, (int) $offerForPrompt['service_id']) : null;
             $pricePrompt = (string) ($serviceForOfferPrompt['provider'] ?? '') === 'smm'
-                ? 'أرسل سعر البيع بالدولار لكل 1000 وحدة (مثال: 0.75).'
-                : 'أرسل سعر العرض بالدولار (مثال: 2.50).';
+                ? ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر البيع بالدينار لكل 1000 وحدة (مثال: 190 دج).' : 'أرسل سعر البيع بالدولار لكل 1000 وحدة (مثال: 0.75).')
+                : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر العرض بالدينار (مثال: 625 دج).' : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر العرض بالدينار (مثال: 625 دج).' : 'أرسل سعر العرض بالدولار (مثال: 2.50).'));
             bot('sendMessage', ['chat_id' => $chat_id, 'text' => $op === 'price' ? $pricePrompt : ($op === 'qty' ? 'أرسل كمية العرض (رقم).' : 'أرسل اسم العرض.')]);
             return;
         }
@@ -4458,7 +4458,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
             . 'الرابط: <code>' . store_esc($base) . "</code>\n"
             . 'المفتاح: ' . ($key !== '' ? '✅ مضبوط' : '❌ فارغ') . "\n"
             . 'سر HMAC: ' . ($secret !== '' ? '✅ مضبوط' : '❌ فارغ') . "\n"
-            . 'عملة البيع: الدولار الأمريكي' . "\n"
+            . 'عملة البيع: ' . (($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD' ? 'الدينار الجزائري' : 'الدولار الأمريكي') . "\n"
             . 'الشراء المباشر: ' . ($live ? '✅ مفعل' : '⏸️ معطل');
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id, 'text' => $text, 'parse_mode' => 'HTML',
@@ -4584,7 +4584,7 @@ function store_admin_input(mysqli $db, array &$rshq, $chat_id, $uid, array $prom
     if ($a === 'svc_price' || $a === 'svc_pid' || $a === 'svc_desc' || $a === 'svc_reqs') {
         $svcId = (int) ($prompt['id'] ?? 0);
         if ($a === 'svc_price') {
-            try { $priceCents = wallet_parse_cents($text); } catch (Throwable $e) {
+            try { $priceCents = wallet_parse_display_amount_to_usd_cents($text); } catch (Throwable $e) {
                 $ok('⚠️ أرسل سعرًا بالدولار صالحًا، مثال: 2.50.'); return;
             }
             store_set_service_price_usd($db, $svcId, $priceCents);
@@ -4649,7 +4649,7 @@ function store_admin_input(mysqli $db, array &$rshq, $chat_id, $uid, array $prom
             $markupValue = ((int) $parts[0]) * 100 + (isset($parts[1]) ? (int) str_pad($parts[1], 2, '0') : 0);
             if ($markupValue > 100000) { $ok('⚠️ النسبة أكبر من الحد المسموح.'); return; }
         } else {
-            try { $markupValue = wallet_parse_cents($text); } catch (Throwable $e) {
+            try { $markupValue = wallet_parse_display_amount_to_usd_cents($text); } catch (Throwable $e) {
                 $ok('⚠️ أرسل ربحًا ثابتًا بالدولار، مثال: 0.10.');
                 return;
             }
@@ -4696,7 +4696,7 @@ function store_admin_input(mysqli $db, array &$rshq, $chat_id, $uid, array $prom
             SETJSON($rshq);
             $ok('✅ حُفظت الكمية. أرسل سعر العرض بالدولار (مثال: 2.50).');
         } else {
-            try { $priceCents = wallet_parse_cents($text); } catch (Throwable $e) {
+            try { $priceCents = wallet_parse_display_amount_to_usd_cents($text); } catch (Throwable $e) {
                 $ok('⚠️ أرسل سعر العرض بالدولار، مثال: 2.50.'); return;
             }
             $offerForPrice = store_offer($db, $offerId);
