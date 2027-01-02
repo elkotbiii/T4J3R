@@ -8,6 +8,17 @@ require_once __DIR__ . "/oneclickdz_flexy.php";
 require_once __DIR__ . "/oneclickdz_gifts.php";
 require_once __DIR__ . "/oneclickdz_free_gifts.php";
 
+/** Display OneClickDZ's DZD-denominated invoice amounts in the user's selected wallet currency. */
+if (!function_exists('cr7_format_oneclickdz_customer_amount')) {
+    function cr7_format_oneclickdz_customer_amount(int $dzdCentimes): string
+    {
+        if (($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') {
+            return oneclickdz_format_dzd_centimes($dzdCentimes);
+        }
+        return wallet_format_display_currency(oneclickdz_dzd_centimes_to_usd_cents($dzdCentimes), 'USD');
+    }
+}
+
 // Railway healthcheck / quick reachability probe
 if (isset($_GET['ping'])) {
     header('Content-Type: text/plain; charset=utf-8');
@@ -1171,7 +1182,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $index = count($validBills) - 1;
             $label = $quote['label'] !== '' ? $quote['label'] : 'فاتورة';
             $billRows[] = [[
-                'text' => '🧾 ' . mb_substr($label, 0, 24, 'UTF-8') . ' — ' . oneclickdz_format_dzd_centimes($quote['amount_centimes']),
+                'text' => '🧾 ' . mb_substr($label, 0, 24, 'UTF-8') . ' — ' . cr7_format_oneclickdz_customer_amount((int) $quote['amount_centimes']),
                 'callback_data' => 'flexy|bill_select|' . $index,
             ]];
         }
@@ -1205,7 +1216,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         foreach ($flow['bills'] as $i => $bill) {
             try { $q = oneclickdz_bill_quote($bill); } catch (Throwable $e) { continue; }
             $rows[] = [[
-                'text' => '🧾 ' . mb_substr($q['label'], 0, 24, 'UTF-8') . ' — ' . oneclickdz_format_dzd_centimes($q['amount_centimes']),
+                'text' => '🧾 ' . mb_substr($q['label'], 0, 24, 'UTF-8') . ' — ' . cr7_format_oneclickdz_customer_amount((int) $q['amount_centimes']),
                 'callback_data' => 'flexy|bill_select|' . (int) $i,
             ]];
         }
@@ -1242,10 +1253,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             . "━━━━━━━━━━━━━━\n"
             . "📄 " . __('flexy_bill_invoice_label') . ": <b>" . htmlspecialchars($quote['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n";
         if ($quote['period'] !== '') $quoteText .= "📅 " . __('flexy_bill_period') . ": " . htmlspecialchars($quote['period'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
-        $quoteText .= __('flexy_bill_amount') . ": <b>" . oneclickdz_format_dzd_centimes($quote['amount_centimes']) . "</b>\n"
-            . __('flexy_bill_service_fee') . ": <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\n"
+        $quoteText .= __('flexy_bill_amount') . ": <b>" . cr7_format_oneclickdz_customer_amount((int) $quote['amount_centimes']) . "</b>\n"
+            . __('flexy_bill_service_fee') . ": <b>" . cr7_format_oneclickdz_customer_amount((int) $quote['service_fee_centimes']) . "</b>\n"
             . "━━━━━━━━━━━━━━\n"
-            . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\n"
+            . __('flexy_bill_total') . ": <b>" . cr7_format_oneclickdz_customer_amount((int) $quote['total_centimes']) . "</b>\n"
             . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_display_currency($quote['wallet_usd_cents']) . "</b>\n\n"
              . __('flexy_bill_confirm_prompt');
         bot('EditMessageText', [
@@ -2023,7 +2034,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $label = ($flow['type'] ?? '') === '4G' ? 'IDOOM 4G LTE' : 'ADSL';
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "📦 <b>تأكيد بطاقة الإنترنت</b>\n━━━━━━━━━━━━━━\n🌐 الخدمة: <b>{$label}</b>\n📱 الرقم: <code>" . htmlspecialchars((string) $flow['number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💳 قيمة البطاقة: <b>" . number_format((int) $product['value']) . " دج</b>\n💰 السعر النهائي: <b>" . oneclickdz_format_dzd_centimes($priceDzd * 100) . "</b>\n👛 الخصم من المحفظة: <b>" . wallet_format_display_currency($priceUsd) . "</b>\n\nهل تريد تأكيد الشحن؟",
+            'text' => "📦 <b>تأكيد بطاقة الإنترنت</b>\n━━━━━━━━━━━━━━\n🌐 الخدمة: <b>{$label}</b>\n📱 الرقم: <code>" . htmlspecialchars((string) $flow['number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💳 قيمة البطاقة: <b>" . number_format((int) $product['value']) . " دج</b>\n💰 السعر النهائي: <b>" . wallet_format_display_currency($priceUsd) . "</b>\n👛 الخصم من المحفظة: <b>" . wallet_format_display_currency($priceUsd) . "</b>\n\nهل تريد تأكيد الشحن؟",
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => '✅ تأكيد الشحن', 'callback_data' => 'flexy|internet_confirm']],
@@ -2474,7 +2485,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
             . "📞 الرقم: <code>" . htmlspecialchars((string) $flow['phone'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n"
             . "🧾 النوع: <b>{$kindLabel}</b>\n"
             . "💳 مبلغ التعبئة: <b>" . number_format($amount) . " دج</b>\n"
-            . "💰 السعر النهائي: <b>" . number_format($priceDzd) . " دج</b>\n"
+            . "💰 السعر النهائي: <b>" . wallet_format_display_currency($priceUsdCents) . "</b>\n"
             . "👛 الخصم من المحفظة: <b>" . wallet_format_display_currency($priceUsdCents) . "</b>\n\nهل تؤكد العملية؟",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
@@ -2525,8 +2536,10 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     foreach (array_values($products) as $i => $product) {
         try { $price = oneclickdz_internet_customer_price($product['cost'] ?? null, (int) ($product['value'] ?? 0)); }
         catch (Throwable $e) { continue; }
+        $priceUsdCents = oneclickdz_dzd_to_usd_cents($price);
+        $priceLabel = wallet_format_display_currency($priceUsdCents);
         $rows[] = [[
-            'text' => number_format((int) $product['value']) . ' دج — السعر ' . number_format($price) . ' دج',
+            'text' => number_format((int) $product['value']) . ' دج — السعر ' . $priceLabel,
             'callback_data' => 'flexy|internet_product|' . $i,
         ]];
     }
