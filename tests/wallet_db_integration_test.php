@@ -2246,6 +2246,20 @@ $check($fulfilledMobileResult === 'FULFILLED'
     && oneclickdz_order_find($db, 930073, $fulfilledMobileRef)['status'] === 'FULFILLED',
     'mobile order already fulfilled cannot be refunded by a later stale provider status');
 
+// When invoked from the webhook's existing transaction, the helper must not commit it.
+$outerTransactionRef = 'CI-INTERNET-OUTER-' . strtoupper(bin2hex(random_bytes(4)));
+oneclickdz_order_record($db, 930074, 'internet', $outerTransactionRef, 'CI-PROVIDER-OUTER', 'PENDING', 30000, 250, 'CI outer transaction');
+$db->begin_transaction();
+$outerTransactionState = oneclickdz_internet_apply_status($db, 930074, $outerTransactionRef, 'REFUNDED');
+$outerTransactionVisible = $outerTransactionState === 'REFUNDED'
+    && wallet_balance($db, 930074) === 250
+    && oneclickdz_order_find($db, 930074, $outerTransactionRef)['status'] === 'REFUNDED';
+$db->rollback();
+$outerTransactionRolledBack = wallet_balance($db, 930074) === 0
+    && oneclickdz_order_find($db, 930074, $outerTransactionRef)['status'] === 'PENDING';
+$check($outerTransactionVisible && $outerTransactionRolledBack,
+    'OneClickDZ refund participates in an existing webhook transaction and rolls back with its caller');
+
 // A conflicting pre-existing idempotency key must roll back the status transition too.
 $rollbackRef = 'CI-INTERNET-ROLLBACK-' . strtoupper(bin2hex(random_bytes(4)));
 $rollbackKey = 'ocdz-internet-refund:' . substr(hash('sha256', $rollbackRef), 0, 48);
@@ -2299,14 +2313,14 @@ try {
         $cleanup->execute();
         $cleanup->close();
     }
-    foreach ([910001, 910003, 930070, 930071, 930072, 930073] as $uid) {
+    foreach ([910001, 910003, 930070, 930071, 930072, 930073, 930074] as $uid) {
         $uidString = (string) $uid;
         $cleanup = $db->prepare("DELETE FROM wallet_accounts WHERE user_id=?");
         $cleanup->bind_param('s', $uidString);
         $cleanup->execute();
         $cleanup->close();
     }
-    $db->query("DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 930070 AND 930073");
+    $db->query("DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 930070 AND 930074");
     $db->query("DELETE FROM wallet_deposit_reference_guard WHERE method_key='test_usdt'");
     $db->query("DELETE FROM wallet_payment_methods WHERE method_key='test_usdt'");
     $db->commit();
