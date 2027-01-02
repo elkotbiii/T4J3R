@@ -8025,6 +8025,19 @@ $usdBalanceText = wallet_format_usd(wallet_balance($db, (int) $from_id));
 $usdSpentText = wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id));
 $referralStats = wallet_referral_stats($db, (int) $from_id);
 $referralCommissionText = wallet_format_usd((int) $referralStats['earned_cents']);
+$levelLabel = 'غير متاح مؤقتاً';
+$levelPoints = 0;
+try {
+    $levelSummary = cr7_levels_get_summary($db, (int) $from_id);
+    $level = is_array($levelSummary['level'] ?? null) ? $levelSummary['level'] : [];
+    $levelLabel = trim((string) ($level['emoji'] ?? '⚪') . ' ' . (string) ($level['name'] ?? 'Default'));
+    $levelPoints = (int) ($levelSummary['total_points'] ?? 0);
+} catch (Throwable $e) {
+    error_log('[cr7-levels] account summary failed: ' . get_class($e));
+}
+$levelLine = (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en')
+    ? '🏆 Level: ' . $levelLabel . "\\n⭐ Points: " . number_format($levelPoints) . ' PTS'
+    : '🏆 المستوى: ' . $levelLabel . "\\n⭐ مجموع النقاط: " . number_format($levelPoints) . ' PTS';
 $referrals = max((int) $referralStats['invited'], (int) ($rshq['mshark'][$from_id] ?? 0));
 $joinedTimestamp = (int) ($rshq['registered_at'][$from_id] ?? 0);
 $joinedDate = $joinedTimestamp > 0 ? date('Y-m-d', $joinedTimestamp) : date('Y-m-d');
@@ -8033,11 +8046,12 @@ $nameText = htmlspecialchars((string) $name, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
 'message_id'=>$message_id,
-'text'=>"👤 <b>حسابي</b>\n\n💰 الرصيد\n<blockquote><b>$usdBalanceText</b></blockquote>\n<blockquote>📦 المصروف: $usdSpentText\n🎁 عمولة الإحالة: $referralCommissionText\n⭐ المستوى: بدون مستوى</blockquote>\n\n<blockquote>👤 $nameText\n🔤 $from_id\n⏳ معانا من $joinedDate</blockquote>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
+'text'=>"👤 <b>حسابي</b>\n\n💰 الرصيد\n<blockquote><b>$usdBalanceText</b></blockquote>\n<blockquote>📦 المصروف: $usdSpentText\n🎁 عمولة الإحالة: $referralCommissionText\n$levelLine</blockquote>\n\n<blockquote>👤 $nameText\n🔤 $from_id\n⏳ معانا من $joinedDate</blockquote>\n⏳ عدد الدعوات: $referrals\n📩 اليوزر: $usernameText",
 'parse_mode'=>"HTML",
 'reply_markup'=>json_encode(['inline_keyboard'=>[
 [['text'=>"📦 طلباتي",'callback_data'=>"myrders"],['text'=>"💰 المحفظة",'callback_data'=>"w|history"]],
 [['text'=>__('btn_referral'),'callback_data'=>"referral"]],
+[['text'=>(($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '🏆 Levels & Points' : '🏆 نظام المستويات والنقاط'),'callback_data'=>"cr7level|home"]],
 [['text'=>"⚙️ الإعدادات",'callback_data'=>"settings"]],
 [['text'=>"$NamesBACK",'callback_data'=>"tobot"]],
 ]])
