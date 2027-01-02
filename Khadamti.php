@@ -1476,9 +1476,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             if (empty($statusResult['ok'])) break;
             $providerState = strtoupper((string) ($statusResult['data']['status'] ?? 'UNKNOWN'));
         }
-        if (empty($payResponse['ok']) && !empty($statusResult['ok']) && $providerState === 'READY') {
-            $providerState = 'FAILED';
-        }
+        // READY is not a definitive payment failure. Keep the reservation until
+        // the provider reports an explicit FAILED or REFUNDED state.
+        $providerState = oneclickdz_bill_normalize_payment_status($providerState);
         try {
             $paymentResult = oneclickdz_bill_apply_provider_state($db, (int) $from_id, (int) $chat_id,
                 (string) $flow['transaction_id'], $billId, $providerState);
