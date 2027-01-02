@@ -29,16 +29,20 @@ try {
     $action = (string) ($argv[3] ?? 'approve');
     $duplicate = false;
     $balanceCents = -1;
-    if ($action === 'reject') {
-        wallet_reject_deposit($db, $depositId, $adminId);
-        $outcome = 'rejected';
-    } elseif ($action === 'approve') {
-        $result = wallet_approve_deposit($db, $depositId, $adminId);
-        $duplicate = (bool) ($result['duplicate'] ?? false);
-        $balanceCents = (int) ($result['balance_cents'] ?? -1);
-        $outcome = $duplicate ? 'duplicate' : 'approved';
-    } else {
-        throw new RuntimeException('Unsupported concurrency worker action.');
+    try {
+        if ($action === 'reject') {
+            wallet_reject_deposit($db, $depositId, $adminId);
+            $outcome = 'rejected';
+        } elseif ($action === 'approve') {
+            $result = wallet_approve_deposit($db, $depositId, $adminId);
+            $duplicate = (bool) ($result['duplicate'] ?? false);
+            $balanceCents = (int) ($result['balance_cents'] ?? -1);
+            $outcome = $duplicate ? 'duplicate' : 'approved';
+        } else {
+            throw new RuntimeException('Unsupported concurrency worker action.');
+        }
+    } catch (DomainException $e) {
+        $outcome = 'blocked';
     }
     echo json_encode(['ok' => true, 'outcome' => $outcome, 'duplicate' => $duplicate, 'balance_cents' => $balanceCents], JSON_UNESCAPED_SLASHES) . PHP_EOL;
     $db->close();
