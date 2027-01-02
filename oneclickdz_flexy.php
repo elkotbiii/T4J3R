@@ -990,58 +990,112 @@ function oneclickdz_order_update_status(mysqli $db, int $userId, string $referen
     return $ok;
 }
 
+/**
+ * Apply a provider state and any wallet refund atomically.
+ * Locking the order serializes duplicate/concurrent provider callbacks before
+ * the wallet idempotency key is checked and the order status is changed.
+ */
+function oneclickdz_apply_order_provider_status(
+    mysqli $db,
+    int $userId,
+    string $reference,
+    string $service,
+    string $providerStatus,
+    ?string $providerOrderId,
+    bool $allowRefundAfterFulfilled
+): string {
+    if ($userId <= 0 || !in_array($service, ['mobile', 'internet'], true)) {
+        throw new InvalidArgumentException('بيانات تحديث عملية المزود غير صالحة.');
+    }
+
+    $status = strtoupper(trim($providerStatus));
+    $allowed = $service === 'internet'
+        ? ['PENDING', 'HANDLING', 'QUEUED', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR']
+        : ['PENDING', 'HANDLING', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'];
+    if (!in_array($status, $allowed, true)) $status = 'UNKNOWN';
+
+    $db->begin_transaction();
+    try {
+        $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_usd_cents
+            FROM oneclickdz_orders WHERE user_id=? AND reference=? LIMIT 1 FOR UPDATE");
+        if (!$stmt) throw new RuntimeException('تعذر قفل عملية المزود للمراجعة.');
+        $stmt->bind_param('is', $userId, $reference);
+        if (!$stmt->execute()) {
+            $stmt->close();
+            throw new RuntimeException('تعذر قراءة عملية المزود.');
+        }
+        $order = $stmt->get_result()->fetch_assoc() ?: null;
+        $stmt->close();
+
+        if (!$order || (string) ($order['service'] ?? '') !== $service) {
+            throw new RuntimeException($service === 'internet'
+                ? 'عملية الإنترنت غير موجودة.'
+                : 'عملية شحن الهاتف غير موجودة.');
+        }
+
+        $current = strtoupper((string) $order['status']);
+        if ($current === 'REFUNDED'
+            || ($current === 'FULFILLED' && (!$allowRefundAfterFulfilled || $status !== 'REFUNDED'))) {
+            $db->commit();
+            return $current;
+        }
+
+        if ($status === 'REFUNDED') {
+            $amount = (int) ($order['amount_usd_cents'] ?? 0);
+            if ($amount > 0) {
+                $prefix = $service === 'internet' ? 'ocdz-internet-refund:' : 'ocdz-mobile-refund:';
+                $sourceType = $service === 'internet' ? 'oneclickdz_internet' : 'oneclickdz_mobile';
+                $note = $service === 'internet'
+                    ? 'Internet top-up provider refund'
+                    : 'Mobile top-up provider refund';
+                wallet_apply_in_transaction(
+                    $db,
+                    $userId,
+                    $amount,
+                    'refund',
+                    $prefix . substr(hash('sha256', $reference), 0, 48),
+                    $sourceType,
+                    $reference,
+                    $note
+                );
+            }
+        }
+
+        $update = $db->prepare("UPDATE oneclickdz_orders
+            SET status=?, provider_order_id=COALESCE(?, provider_order_id)
+            WHERE user_id=? AND reference=?");
+        if (!$update) throw new RuntimeException('تعذر تجهيز تحديث حالة عملية المزود.');
+        $resolvedProviderId = $providerOrderId ?? (isset($order['provider_order_id'])
+            ? (string) $order['provider_order_id'] : null);
+        $update->bind_param('ssis', $status, $resolvedProviderId, $userId, $reference);
+        if (!$update->execute()) {
+            $update->close();
+            throw new RuntimeException('تعذر حفظ حالة عملية المزود.');
+        }
+        $update->close();
+
+        $db->commit();
+        return $status;
+    } catch (Throwable $e) {
+        $db->rollback();
+        throw $e;
+    }
+}
+
 /** Apply a definitive internet provider state; UNKNOWN_ERROR is not refundable until REFUNDED. */
 function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null): string
 {
-    $status = strtoupper(trim($providerStatus));
-    if (!in_array($status, ['PENDING', 'HANDLING', 'QUEUED', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) {
-        $status = 'UNKNOWN';
-    }
-    $order = oneclickdz_order_find($db, $userId, $reference);
-    if (!$order || ($order['service'] ?? '') !== 'internet') {
-        throw new RuntimeException('عملية الإنترنت غير موجودة.');
-    }
-    $current = strtoupper((string) $order['status']);
-    if ($current === 'FULFILLED' && $status !== 'REFUNDED') return $current;
-    if ($current === 'REFUNDED' && $status !== 'REFUNDED') return $current;
-    if ($status === 'REFUNDED') {
-        $amount = (int) ($order['amount_usd_cents'] ?? 0);
-        if ($amount > 0) {
-            wallet_change($db, $userId, $amount, 'refund',
-                'ocdz-internet-refund:' . substr(hash('sha256', $reference), 0, 48),
-                'oneclickdz_internet', $reference, 'Internet top-up provider refund');
-        }
-    }
-    oneclickdz_order_update_status($db, $userId, $reference, $status,
-        $providerOrderId ?? (isset($order['provider_order_id']) ? (string) $order['provider_order_id'] : null));
-    return $status;
+    return oneclickdz_apply_order_provider_status(
+        $db, $userId, $reference, 'internet', $providerStatus, $providerOrderId, true
+    );
 }
-
 
 /** Apply a definitive mobile provider state; UNKNOWN_ERROR remains reserved until the provider resolves it. */
 function oneclickdz_mobile_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null): string
 {
-    $status = strtoupper(trim($providerStatus));
-    if (!in_array($status, ['PENDING', 'HANDLING', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'], true)) {
-        $status = 'UNKNOWN';
-    }
-    $order = oneclickdz_order_find($db, $userId, $reference);
-    if (!$order || ($order['service'] ?? '') !== 'mobile') {
-        throw new RuntimeException('عملية شحن الهاتف غير موجودة.');
-    }
-    $current = strtoupper((string) $order['status']);
-    if (in_array($current, ['FULFILLED', 'REFUNDED'], true)) return $current;
-    if ($status === 'REFUNDED') {
-        $amount = (int) ($order['amount_usd_cents'] ?? 0);
-        if ($amount > 0) {
-            wallet_change($db, $userId, $amount, 'refund',
-                'ocdz-mobile-refund:' . substr(hash('sha256', $reference), 0, 48),
-                'oneclickdz_mobile', $reference, 'Mobile top-up provider refund');
-        }
-    }
-    oneclickdz_order_update_status($db, $userId, $reference, $status,
-        $providerOrderId ?? (isset($order['provider_order_id']) ? (string) $order['provider_order_id'] : null));
-    return $status;
+    return oneclickdz_apply_order_provider_status(
+        $db, $userId, $reference, 'mobile', $providerStatus, $providerOrderId, false
+    );
 }
 
 
