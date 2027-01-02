@@ -912,6 +912,124 @@ function wallet_total_debits_cents(mysqli $db, int $userId): int
     return max(0, (int) ($row['total'] ?? 0));
 }
 
+/**
+ * Read-only wallet reconciliation. The first ledger row establishes an inferred
+ * opening balance; later rows must form an exact balance chain. No writes occur.
+ */
+function wallet_reconciliation_report(mysqli $db, int $issueLimit = 100): array
+{
+    $issueLimit = max(1, min(1000, $issueLimit));
+    $report = [
+        'accounts_checked' => 0,
+        'ledger_entries_checked' => 0,
+        'chain_mismatches' => 0,
+        'current_balance_mismatches' => 0,
+        'nonzero_accounts_without_ledger' => 0,
+        'orphan_ledger_entries' => 0,
+        'issues' => [],
+    ];
+    $addIssue = static function (array &$report, int $limit, array $issue): void {
+        if (count($report['issues']) < $limit) $report['issues'][] = $issue;
+    };
+
+    $sql = "SELECT a.user_id, a.balance_cents AS account_balance,
+                   l.id AS ledger_id, l.entry_type, l.amount_cents, l.balance_after_cents
+            FROM wallet_accounts a
+            LEFT JOIN wallet_ledger l ON l.user_id=a.user_id
+            ORDER BY a.user_id ASC, l.id ASC";
+    $result = $db->query($sql);
+    if (!$result) throw new RuntimeException('تعذر قراءة بيانات مطابقة المحفظة.');
+
+    $activeUser = null;
+    $accountBalance = 0;
+    $lastLedgerBalance = null;
+    $previousLedgerId = null;
+    $finishAccount = static function () use (&$report, &$activeUser, &$accountBalance, &$lastLedgerBalance, &$addIssue, $issueLimit): void {
+        if ($activeUser === null) return;
+        if ($lastLedgerBalance === null) {
+            if ($accountBalance !== 0) {
+                $report['nonzero_accounts_without_ledger']++;
+                $addIssue($report, $issueLimit, [
+                    'type' => 'nonzero_account_without_ledger',
+                    'user_id' => (int) $activeUser,
+                    'account_balance_cents' => $accountBalance,
+                ]);
+            }
+        } elseif ($lastLedgerBalance !== $accountBalance) {
+            $report['current_balance_mismatches']++;
+            $addIssue($report, $issueLimit, [
+                'type' => 'current_balance_mismatch',
+                'user_id' => (int) $activeUser,
+                'ledger_balance_cents' => $lastLedgerBalance,
+                'account_balance_cents' => $accountBalance,
+            ]);
+        }
+    };
+
+    while ($row = $result->fetch_assoc()) {
+        $userId = (int) $row['user_id'];
+        if ($activeUser === null || $userId !== $activeUser) {
+            $finishAccount();
+            $activeUser = $userId;
+            $accountBalance = (int) $row['account_balance'];
+            $lastLedgerBalance = null;
+            $previousLedgerId = null;
+            $report['accounts_checked']++;
+        }
+
+        if ($row['ledger_id'] === null) continue;
+        $report['ledger_entries_checked']++;
+        $entryType = (string) $row['entry_type'];
+        $amount = (int) $row['amount_cents'];
+        $recordedAfter = (int) $row['balance_after_cents'];
+        $delta = $entryType === 'debit' ? -$amount : $amount;
+
+        if ($lastLedgerBalance !== null && $lastLedgerBalance + $delta !== $recordedAfter) {
+            $report['chain_mismatches']++;
+            $addIssue($report, $issueLimit, [
+                'type' => 'ledger_chain_mismatch',
+                'user_id' => $userId,
+                'ledger_id' => (int) $row['ledger_id'],
+                'previous_ledger_id' => $previousLedgerId,
+                'expected_balance_cents' => $lastLedgerBalance + $delta,
+                'recorded_balance_cents' => $recordedAfter,
+            ]);
+        } elseif ($lastLedgerBalance === null && $recordedAfter - $delta < 0) {
+            $report['chain_mismatches']++;
+            $addIssue($report, $issueLimit, [
+                'type' => 'invalid_inferred_opening_balance',
+                'user_id' => $userId,
+                'ledger_id' => (int) $row['ledger_id'],
+                'inferred_opening_balance_cents' => $recordedAfter - $delta,
+            ]);
+        }
+
+        $lastLedgerBalance = $recordedAfter;
+        $previousLedgerId = (int) $row['ledger_id'];
+    }
+    $result->free();
+    $finishAccount();
+
+    $orphans = $db->query("SELECT l.id, l.user_id FROM wallet_ledger l
+        LEFT JOIN wallet_accounts a ON a.user_id=l.user_id
+        WHERE a.user_id IS NULL ORDER BY l.id ASC");
+    if (!$orphans) throw new RuntimeException('تعذر فحص الحركات اليتيمة في دفتر المحفظة.');
+    while ($row = $orphans->fetch_assoc()) {
+        $report['orphan_ledger_entries']++;
+        $addIssue($report, $issueLimit, [
+            'type' => 'ledger_entry_without_account',
+            'user_id' => (int) $row['user_id'],
+            'ledger_id' => (int) $row['id'],
+        ]);
+    }
+    $orphans->free();
+    $report['issues_truncated'] = max(0,
+        $report['chain_mismatches'] + $report['current_balance_mismatches']
+        + $report['nonzero_accounts_without_ledger'] + $report['orphan_ledger_entries']
+        - count($report['issues']));
+    return $report;
+}
+
 function wallet_balance(mysqli $db, int $userId): int
 {
     $stmt = $db->prepare("SELECT balance_cents FROM wallet_accounts WHERE user_id=? LIMIT 1");
