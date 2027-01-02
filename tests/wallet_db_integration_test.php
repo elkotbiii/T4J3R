@@ -450,7 +450,7 @@ $walletPromptKeys = [
     'binance_deposit_duplicate', 'binance_check_failed', 'binance_conflict',
     'binance_not_found', 'binance_create_failed', 'binance_disabled', 'binance_keep_order',
     'binance_existing', 'binance_cancel_blocked', 'cib_invoice_created', 'cib_pay_button',
-    'cib_cancel', 'cib_invoice_failed', 'cib_invoice_link_error', 'cib_pending', 'cib_deposit_pending', 'cib_deposit_pending',
+    'cib_cancel', 'cib_invoice_failed', 'cib_invoice_link_error', 'cib_pending', 'cib_deposit_pending',
     'cib_proof_review', 'generic_review', 'profile_phone_step', 'profile_email_step',
     'profile_name_step', 'profile_phone_invalid', 'profile_phone_wrong_user',
     'profile_phone_share', 'profile_email_invalid', 'profile_name_invalid',
@@ -462,70 +462,6 @@ foreach ($walletPromptKeys as $promptKey) {
         && wallet_ui_text($promptKey, 'en') !== $promptKey,
         'wallet prompt ' . $promptKey . ' is localized in Arabic and English');
 }
-// CIB/SATIM paid callbacks create one pending deposit and never credit directly.
-// Inject a provider-verified result to exercise webhook-before-attach without live payment.
-$chargilyMethodUpdate = $db->prepare("UPDATE wallet_payment_methods SET enabled=1,account_info='CI-only destination' WHERE method_key='chargily_cib'");
-if (!$chargilyMethodUpdate || !$chargilyMethodUpdate->execute()) throw new RuntimeException('Could not enable CIB fixture for integration tests.');
-$chargilyMethodUpdate->close();
-
-$cibOrder = 'KILWA-910041-' . substr(bin2hex(random_bytes(8)), 0, 12);
-$cibCheckout = 'CI-CHARGILY-' . strtoupper(bin2hex(random_bytes(5)));
-wallet_chargily_checkout_intent_create($db, 910041, $cibOrder, 500, 200, 'cib');
-$cibVerified = [
-    'ok' => true, 'checkout_id' => $cibCheckout, 'status' => 'paid',
-    'amount' => 500, 'currency' => 'DZD', 'paid_at' => date('c'),
-    'raw' => ['metadata' => ['order_id' => $cibOrder]],
-];
-$cibRecorded = wallet_chargily_record_verified_payment($db, $cibCheckout, $cibVerified);
-$cibDepositId = (int) ($cibRecorded['deposit_id'] ?? 0);
-$cibDeposit = $cibDepositId > 0 ? wallet_get_deposit($db, $cibDepositId) : null;
-$cibCheckoutRow = $db->prepare("SELECT checkout_id,status,deposit_id FROM wallet_chargily_checkouts WHERE order_id=?");
-$cibCheckoutRow->bind_param('s', $cibOrder);
-$cibCheckoutRow->execute();
-$cibCheckoutData = $cibCheckoutRow->get_result()->fetch_assoc();
-$cibCheckoutRow->close();
-$check(!empty($cibRecorded['ok']) && empty($cibRecorded['credited'])
-    && $cibDeposit && $cibDeposit['status'] === 'pending'
-    && $cibCheckoutData && $cibCheckoutData['status'] === 'payment_received'
-    && hash_equals($cibCheckout, (string) $cibCheckoutData['checkout_id'])
-    && (int) $cibCheckoutData['deposit_id'] === $cibDepositId
-    && wallet_balance($db, 910041) === 0,
-    'verified CIB webhook creates one pending admin-review deposit without wallet credit');
-wallet_chargily_checkout_attach($db, $cibOrder, $cibCheckout);
-$cibDuplicate = wallet_chargily_record_verified_payment($db, $cibCheckout, $cibVerified);
-$check(!empty($cibDuplicate['duplicate']) && (int) $cibDuplicate['deposit_id'] === $cibDepositId
-    && wallet_balance($db, 910041) === 0,
-    'early CIB webhook attach race and duplicate delivery remain idempotent');
-$cibApproved = wallet_approve_deposit($db, $cibDepositId, 900041);
-$cibApprovedAgain = wallet_approve_deposit($db, $cibDepositId, 900042);
-$cibLedger = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
-$cibLedgerKey = 'deposit:' . $cibDepositId;
-$cibLedger->bind_param('s', $cibLedgerKey);
-$cibLedger->execute();
-$cibLedgerCount = (int) ($cibLedger->get_result()->fetch_assoc()['n'] ?? 0);
-$cibLedger->close();
-$check(empty($cibApproved['duplicate']) && !empty($cibApprovedAgain['duplicate'])
-    && wallet_balance($db, 910041) === 200 && $cibLedgerCount === 1,
-    'CIB wallet credit occurs exactly once and only after explicit admin approval');
-
-$cibRejectOrder = 'KILWA-910042-' . substr(bin2hex(random_bytes(8)), 0, 12);
-$cibRejectCheckout = 'CI-CHARGILY-' . strtoupper(bin2hex(random_bytes(5)));
-wallet_chargily_checkout_intent_create($db, 910042, $cibRejectOrder, 750, 300, 'edahabia');
-$cibRejectVerified = $cibVerified;
-$cibRejectVerified['checkout_id'] = $cibRejectCheckout;
-$cibRejectVerified['amount'] = 750;
-$cibRejectVerified['raw']['metadata']['order_id'] = $cibRejectOrder;
-$cibRejectResult = wallet_chargily_record_verified_payment($db, $cibRejectCheckout, $cibRejectVerified);
-$cibRejectDepositId = (int) ($cibRejectResult['deposit_id'] ?? 0);
-wallet_reject_deposit($db, $cibRejectDepositId, 900041);
-$cibRejectedState = $db->prepare("SELECT status FROM wallet_chargily_checkouts WHERE order_id=?");
-$cibRejectedState->bind_param('s', $cibRejectOrder);
-$cibRejectedState->execute();
-$cibRejectedStatus = (string) ($cibRejectedState->get_result()->fetch_assoc()['status'] ?? '');
-$cibRejectedState->close();
-$check($cibRejectedStatus === 'rejected' && wallet_balance($db, 910042) === 0,
-    'rejected CIB deposit stays uncredited and closes the provider checkout for wallet approval');
-
 // CIB/SATIM paid callbacks create one pending deposit and never credit directly.
 $chargilyMethodUpdate = $db->prepare("UPDATE wallet_payment_methods SET enabled=1,account_info='CI-only destination' WHERE method_key='chargily_cib'");
 if (!$chargilyMethodUpdate || !$chargilyMethodUpdate->execute()) throw new RuntimeException('Could not enable CIB fixture for integration tests.');
@@ -541,7 +477,6 @@ $cibDeposit = $cibDepositId > 0 ? wallet_get_deposit($db, $cibDepositId) : null;
 $cibCheckoutRow = $db->prepare("SELECT checkout_id,status,deposit_id FROM wallet_chargily_checkouts WHERE order_id=?");
 $cibCheckoutRow->bind_param('s',$cibOrder);$cibCheckoutRow->execute();
 $cibCheckoutData=$cibCheckoutRow->get_result()->fetch_assoc();$cibCheckoutRow->close();
-fwrite(STDERR, "CIB DEBUG " . json_encode(['recorded'=>$cibRecorded,'deposit'=>$cibDeposit,'checkout'=>$cibCheckoutData,'balance'=>wallet_balance($db,910041)]) . "\\n");
 $check(!empty($cibRecorded['ok']) && empty($cibRecorded['credited'])
     && $cibDeposit && $cibDeposit['status']==='pending'
     && $cibCheckoutData && $cibCheckoutData['status']==='payment_received'
