@@ -497,7 +497,7 @@ function fox_country(mysqli $db,int $uid,int $chat,int $message,int $index): voi
     if($kind==='session')$text.="الكمية: 1\n";
     if($kind==='wa')$text.="\n⚠️ <b>WhatsApp يعمل على Android فقط ولا يوجد استرجاع بعد الشراء.</b> لن يتم الشراء دون موافقتك الصريحة.\n";
     if($price<=0||$countryCode==='')$text.="\n⚠️ السعر غير واضح في رد المزود؛ الشراء متوقف لهذه الدولة حمايةً لرصيدك.";
-    else $text.='السعر بالدولار: '.fox_usd($price).'.';
+    else $text.='السعر: '.fox_usd($price).'.';
     fox_ui($text,$rows,$chat,$message);
 }
 function fox_uuid(): string {
