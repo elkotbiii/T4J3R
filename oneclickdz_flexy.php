@@ -1016,7 +1016,7 @@ function oneclickdz_apply_order_provider_status(
 
     // Telegram webhook handlers may already own a transaction. Keep this
     // operation inside it rather than issuing a nested START TRANSACTION.
-    $ownsTransaction = (($db->server_status & 1) === 0); // SERVER_STATUS_IN_TRANS
+    $ownsTransaction = ((mysqli_get_server_status($db) & 1) === 0); // SERVER_STATUS_IN_TRANS
     if ($ownsTransaction) $db->begin_transaction();
     try {
         $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_usd_cents
