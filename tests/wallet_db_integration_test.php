@@ -1203,11 +1203,18 @@ $refundSuccessResult = binance_pay_reconcile_refund_event(
     '15.00', '5.00', '5.00', 'USDT', 'REFUND_SUCCESS'
 );
 $refundSuccessOrder = binance_pay_get_local_order($db, $refundSuccessTrade);
+$refundSuccessDuplicate = binance_pay_reconcile_refund_event(
+    $db, $refundSuccessTrade, $refundSuccessPrepay, 'CI-REFUND-SUCCESS',
+    '15.00', '5.00', '5.00', 'USDT', 'REFUND_SUCCESS'
+);
+$refundSuccessAfterDuplicate = binance_pay_get_local_order($db, $refundSuccessTrade);
 $check(
     $refundSuccessResult === 'review_required'
+        && $refundSuccessDuplicate === 'review_required'
         && $refundSuccessOrder['status'] === 'review_required'
+        && $refundSuccessAfterDuplicate['status'] === 'review_required'
         && wallet_balance($db, 910027) === 0,
-    'successful partial Binance refund freezes the order for manual ledger review without wallet mutation'
+    'repeated successful partial Binance refund remains idempotent and never mutates wallet balance'
 );
 $refundSuccessCleanup = $db->prepare('DELETE FROM binance_pay_orders WHERE merchant_trade_no=?');
 $refundSuccessCleanup->bind_param('s', $refundSuccessTrade);
