@@ -1418,7 +1418,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
     $translations = [
         'ar' => [
             'main_menu' => '🔙 القائمة الرئيسية',
-            'choose_payment' => "💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>${balance}</b>\nحدود الشحن: <b>$0.1 — $100</b>\n\nاختر طريقة ⬇️",
+            'choose_payment' => '💳 <b>المحفظة</b>\n\n💰 الرصيد: <b>{balance}</b>\nحدود الشحن: <b>$0.1 — $100</b>\n\nاختر طريقة ⬇️',
             'choose_payment_prompt' => 'اختر وسيلة الدفع ⬇️',
             'custom_amount' => '👛 مبلغ مخصص',
             'cancel' => '❌ إلغاء',
@@ -1428,7 +1428,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
         ],
         'en' => [
             'main_menu' => '🔙 Main menu',
-            'choose_payment' => "💳 <b>Wallet</b>\n\n💰 Balance: <b>${balance}</b>\nTop-up limits: <b>$0.1 — $100</b>\n\nChoose a method ⬇️",
+            'choose_payment' => '💳 <b>Wallet</b>\n\n💰 Balance: <b>{balance}</b>\nTop-up limits: <b>$0.1 — $100</b>\n\nChoose a method ⬇️',
             'choose_payment_prompt' => 'Choose a payment method ⬇️',
             'custom_amount' => '👛 Custom amount',
             'cancel' => '❌ Cancel',
@@ -1498,7 +1498,7 @@ function wallet_show_ccp_support(int $chatId): void
 
 function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
 {
-    $lang = defined('USER_LANG') ? USER_LANG : 'ar';
+    $lang = wallet_ui_language();
     $methods = wallet_payment_methods($db, true);
     $enabled = [];
     foreach ($methods as $method) {
@@ -1524,7 +1524,15 @@ function wallet_show_methods(mysqli $db, int $chatId, int $userId): void
 
     $walletText = str_replace(
         '{balance}',
-        '
+        '$' . wallet_format_usd(wallet_balance($db, $userId)),
+        wallet_ui_text('choose_payment', $lang)
+    );
+    bot('sendMessage', [
+        'chat_id' => $chatId,
+        'text' => $walletText,
+        'parse_mode' => 'HTML',
+        'reply_markup' => json_encode(['inline_keyboard' => $rows]),
+    ]);
 }
 
 function wallet_notify_admins(mysqli $db, array $deposit): void
