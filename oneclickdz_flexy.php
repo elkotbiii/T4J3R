@@ -638,8 +638,10 @@ function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
         $invoiceNumber = trim((string) $account['invoice_number']);
         $amount = trim((string) $account['amount_without_stamp']);
         $ebbKey = trim((string) $account['ebb_key']);
-        if (!preg_match('/^[0-9]{12}$/', $invoiceNumber)) return false;
-        if (!preg_match('/^[0-9]{3}$/', $ebbKey)) return false;
+        // Sandbox SONELGAZ identifiers use 10-digit invoice numbers and a 6-digit EBB;
+        // production QR invoices commonly carry a 12-digit invoice number and 3-digit EBB.
+        if (!preg_match('/^[0-9]{10,12}$/', $invoiceNumber)) return false;
+        if (!preg_match('/^[0-9]{3,6}$/', $ebbKey)) return false;
         if (!preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $amount) || preg_replace('/[.0]/', '', $amount) === '') return false;
     }
     return true;
