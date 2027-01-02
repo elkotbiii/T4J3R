@@ -2273,6 +2273,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     $parts = explode('|', $data);
     $action = $parts[1] ?? 'home';
     $callbackId = (string) ($GLOBALS['store_cq_id'] ?? '');
+    $adminLanguage = wallet_ui_language_for_user($userId);
     // Keep approve/reject callbacks unanswered until their atomic outcome is known.
     // This lets stale/racing admin buttons show the actual final state in an alert.
     if ($callbackId !== '' && !in_array($action, ['approve', 'reject'], true)) {
@@ -2528,7 +2529,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     }
     if ($action === 'admin') {
         if (!wallet_is_admin($db, $userId)) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => '⛔ هذا القسم للإدارة فقط.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_access_only', $adminLanguage)]);
             return;
         }
         wallet_show_admin($db, $chatId);
@@ -2539,7 +2540,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
                     'callback_query_id' => $callbackId,
-                    'text' => '⛔ هذا الإجراء مخصص للإدارة فقط.',
+                    'text' => wallet_ui_text('admin_action_only', $adminLanguage),
                     'show_alert' => true,
                 ]);
             }
@@ -2554,18 +2555,18 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         if (!$method) return;
         $enabled = (int) $method['enabled'] === 1 ? 0 : 1;
         if ($enabled === 1 && trim((string) $method['account_info']) === '') {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'لا يمكن تفعيل الوسيلة قبل ضبط بيانات الاستلام في Railway Variables.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_method_account_missing', $adminLanguage)]);
             return;
         }
         if ($enabled === 1 && $key === 'binance_pay' && !wallet_binance_is_configured()) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'لا يمكن تفعيل Binance Pay قبل ضبط مفاتيح API ورابط HTTPS للـ webhook في Railway Variables.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_binance_config_missing', $adminLanguage)]);
             return;
         }
         $update = $db->prepare("UPDATE wallet_payment_methods SET enabled=? WHERE method_key=?");
         $update->bind_param('is', $enabled, $key);
         if (!$update->execute()) {
             $update->close();
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تحديث وسيلة الدفع. حاول مجددًا.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_method_update_failed', $adminLanguage)]);
             return;
         }
         $update->close();
@@ -2579,7 +2580,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
                     'callback_query_id' => $callbackId,
-                    'text' => '⛔ هذا الإجراء مخصص للإدارة فقط.',
+                    'text' => wallet_ui_text('admin_action_only', $adminLanguage),
                     'show_alert' => true,
                 ]);
             }
@@ -2588,15 +2589,15 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         $depositId = (int) ($parts[2] ?? 0);
         $depositBeforeAction = wallet_get_deposit($db, $depositId);
         if (!$depositBeforeAction) {
-            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'طلب الشحن غير موجود.', 'show_alert' => true]);
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => wallet_ui_text('admin_deposit_not_found', $adminLanguage), 'show_alert' => true]);
             return;
         }
         if ((string) $depositBeforeAction['status'] !== 'pending') {
             $statusLabels = [
-                'approved' => 'تم اعتماد هذا الطلب مسبقًا؛ لم تتم إضافة رصيد جديد.',
-                'rejected' => 'هذا الطلب مرفوض مسبقًا ولا يمكن اعتماده أو رفضه مرة أخرى.',
+                'approved' => wallet_ui_text('admin_already_approved', $adminLanguage),
+                'rejected' => wallet_ui_text('admin_already_rejected', $adminLanguage),
             ];
-            $currentStatusMessage = $statusLabels[(string) $depositBeforeAction['status']] ?? 'حالة هذا الطلب لم تعد معلّقة.';
+            $currentStatusMessage = $statusLabels[(string) $depositBeforeAction['status']] ?? wallet_ui_text('admin_not_pending', $adminLanguage);
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => $currentStatusMessage, 'show_alert' => true]);
             $staleMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
             $staleChatId = (int) ($GLOBALS['wallet_callback_chat_id'] ?? 0);
@@ -2628,11 +2629,11 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                     bot('sendMessage', [
                         'chat_id' => $chatId,
                         'text' => str_replace('{id}', (string) $depositId, wallet_ui_text(
-                            $customerNotified ? 'admin_approved_notified' : 'admin_approved_notify_failed'
+                            $customerNotified ? 'admin_approved_notified' : 'admin_approved_notify_failed', $adminLanguage
                         )),
                     ]);
                 } else {
-                    bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_approved_duplicate')]);
+                    bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_approved_duplicate', $adminLanguage)]);
                 }
             } else {
                 wallet_reject_deposit($db, $depositId, $userId);
@@ -2649,14 +2650,14 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 bot('sendMessage', [
                     'chat_id' => $chatId,
                     'text' => str_replace('{id}', (string) $depositId, wallet_ui_text(
-                        $customerNotified ? 'admin_rejected_notified' : 'admin_rejected_notify_failed'
+                        $customerNotified ? 'admin_rejected_notified' : 'admin_rejected_notify_failed', $adminLanguage
                     )),
                 ]);
             }
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
                     'callback_query_id' => $callbackId,
-                    'text' => wallet_ui_text($action === 'approve' ? 'admin_callback_approved' : 'admin_callback_rejected'),
+                    'text' => wallet_ui_text($action === 'approve' ? 'admin_callback_approved' : 'admin_callback_rejected', $adminLanguage),
                 ]);
             }
             $actionMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
@@ -2675,10 +2676,10 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             }
             $latestStatus = (string) ($latestDeposit['status'] ?? '');
             $finalMessages = [
-                'approved' => wallet_ui_text('admin_final_approved'),
-                'rejected' => wallet_ui_text('admin_final_rejected'),
+                'approved' => wallet_ui_text('admin_final_approved', $adminLanguage),
+                'rejected' => wallet_ui_text('admin_final_rejected', $adminLanguage),
             ];
-            $callbackMessage = $finalMessages[$latestStatus] ?? wallet_ui_text('admin_action_failed');
+            $callbackMessage = $finalMessages[$latestStatus] ?? wallet_ui_text('admin_action_failed', $adminLanguage);
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
                     'callback_query_id' => $callbackId,
