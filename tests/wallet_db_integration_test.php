@@ -376,6 +376,18 @@ $check(wallet_deposit_status_label('rejected', 'en') === 'Rejected',
 $check(wallet_deposit_status_label('unexpected', 'en') === 'Unknown status'
     && wallet_deposit_status_label('unexpected', 'ar') === 'حالة غير معروفة',
     'unknown customer deposit statuses never leak raw internal values');
+$check(wallet_ui_text('main_menu', 'ar') === '🔙 القائمة الرئيسية'
+    && wallet_ui_text('main_menu', 'en') === '🔙 Main menu',
+    'wallet main menu button is localized');
+$check(str_contains(wallet_ui_text('choose_payment', 'ar'), 'اختر طريقة')
+    && str_contains(wallet_ui_text('choose_payment', 'en'), 'Choose a method'),
+    'wallet payment selection prompt is localized');
+$check(str_contains(wallet_ui_text('ccp_title', 'ar'), 'الشحن بـ CCP / BaridiMob')
+    && str_contains(wallet_ui_text('ccp_title', 'en'), 'Top up via CCP / BaridiMob'),
+    'CCP and BaridiMob support instructions are localized');
+$check(wallet_ui_text('cancel', 'en') === '❌ Cancel'
+    && wallet_ui_text('back', 'en') === '⬅️ Back',
+    'wallet payment keyboard navigation is localized');
 // Local DZD deposits: CCP requires no transfer reference; BaridiMob keeps leading zeros.
 // Neither request credits funds until an admin approves it, and the approval stores the FX snapshot.
 putenv('LOCAL_DZD_PER_USD=250');
