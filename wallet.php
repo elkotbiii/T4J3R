@@ -1412,6 +1412,19 @@ function wallet_ui_language(): string
     return $language === 'en' ? 'en' : 'ar';
 }
 
+/** Resolve the saved language of the wallet owner, not the reviewing admin. */
+function wallet_ui_language_for_user(int $userId): string
+{
+    $language = 'ar';
+    if ($userId > 0 && isset($GLOBALS['rshq']) && is_array($GLOBALS['rshq'])
+        && function_exists('getUserLanguage')) {
+        $language = (string) getUserLanguage($GLOBALS['rshq'], $userId);
+    } elseif ($userId > 0 && isset($GLOBALS['rshq']['user_languages'][$userId])) {
+        $language = (string) $GLOBALS['rshq']['user_languages'][$userId];
+    }
+    return strtolower($language) === 'en' ? 'en' : 'ar';
+}
+
 function wallet_ui_text(string $key, ?string $language = null): string
 {
     $language = $language ?? wallet_ui_language();
@@ -1462,6 +1475,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'deposit_registered' => '✅ تم تسجيل طلب الشحن #{id}.',
             'deposit_requested' => 'المبلغ المطلوب:',
             'deposit_admin_review' => 'سيتم تثبيت سعر الصرف وإضافة الرصيد بعد مراجعة الإدارة.',
+            'deposit_customer_approved' => '✅ تمت الموافقة على طلب الشحن #{id}. تمت إضافة {amount} إلى محفظتك. رصيدك الحالي: {balance}',
+            'deposit_customer_rejected' => '❌ تم رفض طلب الشحن #{id}. إذا كنت تعتقد أن هناك خطأ، تواصل مع الدعم: @T4J_3R.',
             'deposit_created_failed' => '⚠️ تعذر تسجيل طلب الشحن. لم تتم إضافة أي رصيد؛ أعد المحاولة من زر الإقرار.',
             'deposit_session_expired' => 'انتهت جلسة طلب الشحن. ابدأ من جديد.',
             'deposit_cancelled' => 'تم إلغاء طلب الشحن.',
@@ -1554,6 +1569,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'deposit_registered' => '✅ Top-up request #{id} has been submitted.',
             'deposit_requested' => 'Requested amount:',
             'deposit_admin_review' => 'The exchange rate will be finalized and the balance added after admin review.',
+            'deposit_customer_approved' => '✅ Your top-up request #{id} was approved. {amount} has been added to your wallet. Current balance: {balance}',
+            'deposit_customer_rejected' => '❌ Your top-up request #{id} was rejected. If you believe this is a mistake, contact support: @T4J_3R.',
             'deposit_created_failed' => '⚠️ Could not submit the top-up request. No balance was added. Please retry using the confirmation button.',
             'deposit_session_expired' => 'Your top-up session has expired. Please start again.',
             'deposit_cancelled' => 'Top-up request cancelled.',
@@ -2438,11 +2455,19 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 $result = wallet_approve_deposit($db, $depositId, $userId);
                 $deposit = wallet_get_deposit($db, $depositId);
                 if ($deposit && empty($result['duplicate'])) {
+                    $customerLanguage = wallet_ui_language_for_user((int) $deposit['user_id']);
+                    $customerNoticeText = str_replace(
+                        ['{id}', '{amount}', '{balance}'],
+                        [
+                            (string) $depositId,
+                            wallet_format_usd((int) ($deposit['credited_amount_cents'] ?: ($deposit['actual_amount_cents'] ?: $deposit['amount_cents']))),
+                            wallet_format_usd((int) $result['balance_cents']),
+                        ],
+                        wallet_ui_text('deposit_customer_approved', $customerLanguage)
+                    );
                     $customerNotice = bot('sendMessage', [
                         'chat_id' => (int) $deposit['user_id'],
-                        'text' => '✅ تمت الموافقة على طلب الشحن #' . $depositId . '. تمت إضافة '
-                            . wallet_format_usd((int) ($deposit['credited_amount_cents'] ?: ($deposit['actual_amount_cents'] ?: $deposit['amount_cents']))) . ' إلى محفظتك.\\nرصيدك الحالي: '
-                            . wallet_format_usd((int) $result['balance_cents']),
+                        'text' => $customerNoticeText,
                     ]);
                     $customerNotified = is_object($customerNotice) && !empty($customerNotice->ok);
                     bot('sendMessage', [
@@ -2459,9 +2484,10 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 $deposit = wallet_get_deposit($db, $depositId);
                 $customerNotified = false;
                 if ($deposit) {
+                    $customerLanguage = wallet_ui_language_for_user((int) $deposit['user_id']);
                     $customerNotice = bot('sendMessage', [
                         'chat_id' => (int) $deposit['user_id'],
-                        'text' => '❌ تم رفض طلب الشحن #' . $depositId . '. تواصل مع الإدارة إذا كنت تعتقد أن هناك خطأ.',
+                        'text' => str_replace('{id}', (string) $depositId, wallet_ui_text('deposit_customer_rejected', $customerLanguage)),
                     ]);
                     $customerNotified = is_object($customerNotice) && !empty($customerNotice->ok);
                 }
