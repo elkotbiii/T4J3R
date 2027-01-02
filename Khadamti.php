@@ -623,7 +623,7 @@ if ($data !== null && in_array((string) $data, ['stars_charge_user', 'asia_charg
     $db->commit();
     bot('answerCallbackQuery', [
         'callback_query_id' => $update->callback_query->id ?? '',
-        'text' => 'طريقة الشحن القديمة غير متاحة. استخدم محفظة الدولار.',
+        'text' => 'طريقة الشحن القديمة غير متاحة. استخدم المحفظة.',
         'show_alert' => true
     ]);
     wallet_show_home($db, (int) $chat_id, (int) $from_id);
@@ -639,7 +639,7 @@ if ($message !== null && $from_id && (
     SETJSON($rshq);
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => 'طريقة الشحن القديمة غير متاحة. افتح محفظة الدولار لإرسال طلب شحن جديد.'
+        'text' => 'طريقة الشحن القديمة غير متاحة. افتح المحفظة لإرسال طلب شحن جديد.'
     ]);
     exit;
 }
@@ -2711,7 +2711,7 @@ if ($data === 'hdiamk') {
     bot('EditMessageText', [
         'chat_id' => $chat_id,
         'message_id' => $message_id,
-        'text' => "🎟 <b>إنشاء كود شحن</b>\n\nأرسل قيمة الكود بالدولار. مثال: <code>5.00</code>\n\nسيُنشأ كود صالح لاستخدام واحد فقط.",
+        'text' => "🎟 <b>إنشاء كود شحن</b>\n\n" . ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? "أرسل قيمة الكود بالدينار. مثال: <code>1250</code>." : "أرسل قيمة الكود بالدولار. مثال: <code>5.00</code>.") . "\n\nسيُنشأ كود صالح لاستخدام واحد فقط.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '⬅️ رجوع', 'callback_data' => 'gift_settings']],
@@ -2744,7 +2744,7 @@ if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_admin_amoun
     SETJSON($rshq);
     $db->commit();
     try {
-        $amountCents = wallet_parse_cents((string) $text);
+        $amountCents = wallet_parse_display_amount_to_usd_cents((string) $text);
         $code = wallet_recharge_code_create($db, $amountCents, (int) $from_id);
         bot('sendMessage', [
             'chat_id' => $chat_id,
@@ -2756,7 +2756,7 @@ if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_admin_amoun
             ]]),
         ]);
     } catch (Throwable $e) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ قيمة غير صالحة. أرسل مبلغًا بالدولار مثل 5 أو 5.50.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '❌ قيمة غير صالحة. أرسل مبلغًا صحيحًا بعملة المحفظة الحالية.']);
     }
     exit;
 }
@@ -2779,7 +2779,7 @@ if ($data === 'gift_settings') {
     bot('EditMessageText', [
         'chat_id' => $chat_id,
         'message_id' => $message_id,
-        'text' => "🎟 <b>إدارة أكواد شحن محفظة الدولار</b>\n\nأنشئ كودًا بقيمة بالدولار، ويمكن للعميل استخدامه مرة واحدة لإضافة المبلغ إلى محفظته.",
+        'text' => "🎟 <b>إدارة أكواد شحن المحفظة</b>\n\nأنشئ كودًا بقيمة بعملة المحفظة الحالية، ويمكن للعميل استخدامه مرة واحدة لإضافة المبلغ إلى محفظته.",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '🎟 إنشاء كود شحن', 'callback_data' => 'hdiamk', 'style' => 'success']],
@@ -2794,7 +2794,7 @@ $legacyPointCallback = $data !== null ? explode('|', (string) $data)[0] : '';
 if ($data !== null && legacy_point_callback_is_blocked((string) $data)) {
     bot('answerCallbackQuery', [
         'callback_query_id' => $update->callback_query->id ?? '',
-        'text' => 'هذا المسار المالي القديم غير متاح. استخدم محفظة الدولار.',
+        'text' => 'هذا المسار المالي القديم غير متاح. استخدم المحفظة.',
         'show_alert' => true
     ]);
     if (in_array($legacyPointCallback, ['service', 'jooENT', 'type', 'YESS'], true)) {
@@ -2811,7 +2811,7 @@ if ($message !== null && $from_id && legacy_point_mode_is_blocked($legacyMode)) 
     SETJSON($rshq);
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => 'هذه العملية القديمة غير متاحة. افتح محفظة الدولار أو كتالوج المتجر.'
+        'text' => 'هذه العملية القديمة غير متاحة. افتح المحفظة أو كتالوج المتجر.'
     ]);
     exit;
 }
@@ -7640,7 +7640,7 @@ if (($data ?? '') === 'asia_charge_user'
     SETJSON($rshq);
     bot('sendMessage', [
         'chat_id' => $chat_id,
-        'text' => '⛔ طريقة الشحن القديمة عبر آسياسيل غير متاحة. لم يتم تنفيذ تحويل أو إضافة رصيد. استخدم محفظة الدولار.'
+        'text' => '⛔ طريقة الشحن القديمة عبر آسياسيل غير متاحة. لم يتم تنفيذ تحويل أو إضافة رصيد. استخدم المحفظة.'
     ]);
     exit;
 }
