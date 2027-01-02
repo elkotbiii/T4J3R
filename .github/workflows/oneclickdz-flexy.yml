@@ -60,6 +60,10 @@ jobs:
           php -l config.php
           php -l languages.php
           php -l oneclickdz_flexy.php
+          php -l wallet.php
+          php -l wallet_codes_referrals.php
+          php -l cr7_levels.php
+          php -l tests/wallet_codes_referrals_test.php
           php -l oneclickdz_gifts.php
           php -l oneclickdz_free_gifts.php
           php -l admin.php
