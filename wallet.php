@@ -1424,7 +1424,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'ccp_title' => '🫥 <b>الشحن بـ CCP / BaridiMob</b>\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\n1️⃣ ابعث المبلغ للإدارة\n2️⃣ تستلم بيانات الحساب وتحوّل\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\n\n🛡 الشحن يتمّ عبر الإدارة فقط.',
             'ccp_admin' => '💬 الدفع عبر الإدارة',
             'back' => '⬅️ رجوع',
-            'payment_details' => 'وسيلة الدفع: <b>{method}</b>\\n<blockquote>أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>',
+            'payment_details' => 'وسيلة الدفع: <b>{method}</b>',
+            'payment_amount_dzd' => '\\n<blockquote>أرسل مبلغ الشحن بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>',
             'payment_amount_usd' => '\\n\\nأرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.',
             'payment_amount_local' => '\\nسعر الصرف: <b>{rate} دج = 1 USD</b>. أرسل المبلغ الذي حوّلته بالدينار (مضاعفات 5 دج، والحد الأدنى {rate} دج).',
             'custom_dzd_prompt' => '👛 <b>مبلغ مخصص</b>\\n\\n<blockquote>أرسل المبلغ بالدينار الجزائري (دج).</blockquote>',
@@ -1515,7 +1516,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'ccp_title' => '🫥 <b>Top up via CCP / BaridiMob</b>\n<blockquote>In DZD · handled directly by support</blockquote>\n1️⃣ Send the amount to the admin\n2️⃣ Receive the account details and make the transfer\n3️⃣ Receive a recharge code and enter it here to add the balance\n\n🛡 This top-up method is handled by the admin only.',
             'ccp_admin' => '💬 Pay via admin',
             'back' => '⬅️ Back',
-            'payment_details' => 'Payment method: <b>{method}</b>\\n<blockquote>Enter the amount you want to top up in Algerian dinars (DZD), e.g. <code>1000</code>.</blockquote>',
+            'payment_details' => 'Payment method: <b>{method}</b>',
+            'payment_amount_dzd' => '\\n<blockquote>Enter the top-up amount in Algerian dinars (DZD), e.g. <code>1000</code>.</blockquote>',
             'payment_amount_usd' => '\\n\\nSend the requested amount in USD, e.g. <code>10.00</code>.',
             'payment_amount_local' => '\\nExchange rate: <b>{rate} DZD = 1 USD</b>. Send the amount you transferred in DZD (multiples of 5 DZD; minimum {rate} DZD).',
             'custom_dzd_prompt' => '👛 <b>Custom amount</b>\\n\\n<blockquote>Send the amount in Algerian dinars (DZD).</blockquote>',
@@ -2150,7 +2152,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 'chat_id' => $chatId,
                 'text' => wallet_ui_text('custom_dzd_prompt'),
                 'parse_mode' => 'HTML',
-                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']]]]),
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => wallet_ui_text('cancel'), 'callback_data' => 'w|cancel']]]]),
             ]);
             return;
         }
@@ -2206,8 +2208,14 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             'proof_file_id' => '',
         ];
         SETJSON($rshq);
-        $cardLabel = '💳 CIB / SATIM';
-        // The payment provider is an implementation detail, not customer-facing copy.
+        $cardLabel = match ($key) {
+            'bybit' => 'Bybit',
+            'binance_pay' => 'Binance Pay',
+            'usdt_trc20' => 'USDT TRC20',
+            'chargily_cib', 'chargily_edahabia' => 'CIB / SATIM',
+            default => wallet_public_payment_text((string) ($method['label'] ?? $key)),
+        };
+        // Provider implementation names are never exposed in customer-facing copy.
         $details = str_replace('{method}', htmlspecialchars($cardLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), wallet_ui_text('payment_details'));
         if ($useChargily) {
             $chargilyMethod = 'cib';
@@ -2228,7 +2236,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             ];
             SETJSON($rshq);
             if ($savedCustomer) {
-                $prompt = '';
+                $prompt = wallet_ui_text('payment_amount_dzd');
             } else {
                 $prompt = "\n" . wallet_ui_text('profile_phone_step');
             }
@@ -2253,7 +2261,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             'chat_id' => $chatId,
             'text' => $details . $prompt,
             'parse_mode' => 'HTML',
-            'reply_markup' => json_encode($useChargily && empty($savedCustomer) ? wallet_chargily_profile_keyboard('chargily_customer_phone') : ($useChargily ? wallet_amount_keyboard() : ['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']]]])),
+            'reply_markup' => json_encode($useChargily && empty($savedCustomer) ? wallet_chargily_profile_keyboard('chargily_customer_phone') : ($useChargily ? wallet_amount_keyboard() : ['inline_keyboard' => [[['text' => wallet_ui_text('cancel'), 'callback_data' => 'w|cancel']]]])),
         ]);
         return;
     }
@@ -2617,7 +2625,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $flow['step'] = 'chargily_customer_email';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => "<b>أنشئ دفعك</b>\n\n<b>الخطوة 2 من 3 · البريد الإلكتروني</b>\nأرسل عنوان بريدك الإلكتروني، مثل you@example.com.", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_email'))]);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_email_step'), 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_email'))]);
         return true;
     }
     if ($step === 'chargily_customer_email') {
@@ -2943,7 +2951,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => wallet_ui_text('acknowledge'), 'callback_data' => 'w|ack']],
-                [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
+                [['text' => wallet_ui_text('cancel'), 'callback_data' => 'w|cancel']],
             ]]),
         ]);
         return true;
@@ -3004,7 +3012,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                 . "\n\n" . wallet_ui_text('deposit_admin_review'),
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => wallet_ui_text('acknowledge'), 'callback_data' => 'w|ack']],
-                [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
+                [['text' => wallet_ui_text('cancel'), 'callback_data' => 'w|cancel']],
             ]]),
         ]);
         return true;
