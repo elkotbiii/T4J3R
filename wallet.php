@@ -2101,7 +2101,12 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             $depositValue = in_array((string) $d['payment_method'], ['baridimob', 'ccp'], true)
                 ? wallet_format_dzd((int) $d['actual_amount_dzd']) . ' · ' . wallet_format_usd((int) ($d['credited_amount_cents'] ?: $d['actual_amount_cents']))
                 : wallet_format_usd((int) $d['actual_amount_cents']);
-            $lines[] = '#' . (int) $d['id'] . ' · ' . $depositValue . ' · ' . htmlspecialchars((string) $d['status'], ENT_QUOTES, 'UTF-8');
+            $statusLabels = (strtolower((string) ($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar'))) === 'en')
+                ? ['pending' => 'Pending review', 'approved' => 'Approved', 'rejected' => 'Rejected']
+                : ['pending' => 'قيد المراجعة', 'approved' => 'تمت الموافقة', 'rejected' => 'مرفوض'];
+            $statusKey = (string) $d['status'];
+            $statusLabel = $statusLabels[$statusKey] ?? $statusKey;
+            $lines[] = '#' . (int) $d['id'] . ' · ' . $depositValue . ' · ' . $statusLabel;
         }
         foreach ($ledger as $entry) {
             $lines[] = htmlspecialchars((string) $entry['note'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
@@ -2165,6 +2170,25 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             return;
         }
         $depositId = (int) ($parts[2] ?? 0);
+        $depositBeforeAction = wallet_get_deposit($db, $depositId);
+        if (!$depositBeforeAction) {
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'طلب الشحن غير موجود.', 'show_alert' => true]);
+            return;
+        }
+        if ((string) $depositBeforeAction['status'] !== 'pending') {
+            $statusLabels = [
+                'approved' => 'تم اعتماد هذا الطلب مسبقًا؛ لم تتم إضافة رصيد جديد.',
+                'rejected' => 'هذا الطلب مرفوض مسبقًا ولا يمكن اعتماده أو رفضه مرة أخرى.',
+            ];
+            $currentStatusMessage = $statusLabels[(string) $depositBeforeAction['status']] ?? 'حالة هذا الطلب لم تعد معلّقة.';
+            bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => $currentStatusMessage, 'show_alert' => true]);
+            $staleMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
+            $staleChatId = (int) ($GLOBALS['wallet_callback_chat_id'] ?? 0);
+            if ($staleMessageId > 0 && $staleChatId > 0) {
+                bot('editMessageReplyMarkup', ['chat_id' => $staleChatId, 'message_id' => $staleMessageId, 'reply_markup' => json_encode(['inline_keyboard' => []])]);
+            }
+            return;
+        }
         try {
             if ($action === 'approve') {
                 $result = wallet_approve_deposit($db, $depositId, $userId);
@@ -2185,6 +2209,11 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 $deposit = wallet_get_deposit($db, $depositId);
                 if ($deposit) bot('sendMessage', ['chat_id' => (int) $deposit['user_id'], 'text' => '❌ تم رفض طلب الشحن #' . $depositId . '. تواصل مع الإدارة إذا كنت تعتقد أن هناك خطأ.']);
                 bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم رفض طلب الشحن #' . $depositId . '.']);
+            }
+            $actionMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
+            $actionChatId = (int) ($GLOBALS['wallet_callback_chat_id'] ?? 0);
+            if ($actionMessageId > 0 && $actionChatId > 0) {
+                bot('editMessageReplyMarkup', ['chat_id' => $actionChatId, 'message_id' => $actionMessageId, 'reply_markup' => json_encode(['inline_keyboard' => []])]);
             }
         } catch (Throwable $e) {
             bot('sendMessage', ['chat_id' => $chatId, 'text' => '⚠️ تعذر تنفيذ الإجراء. ربما تمت مراجعة الطلب مسبقًا.']);
