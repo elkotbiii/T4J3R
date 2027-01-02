@@ -2584,7 +2584,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         SETJSON($rshq);
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => t('stars_title', [], $lang),
+            'text' => t('stars_title', ['one_usd' => wallet_format_display_currency(100)], $lang),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => t('btn_cancel', [], $lang), 'callback_data' => 'w|cancel']]]]),
         ]);
@@ -3158,7 +3158,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         // Telegram verifies the XTR invoice before the wallet is credited.
         try {
             $invoiceTitle = t('stars_invoice_title', [], $lang);
-            $invoiceDescription = t('stars_invoice_desc', ['stars' => $stars, 'usd' => $usdDisplay], $lang);
+            $invoiceDescription = t('stars_invoice_desc', ['stars' => $stars, 'usd' => wallet_format_display_currency($usdCents)], $lang);
             $invoiceLabel = t('stars_invoice_label', ['stars' => $stars], $lang);
             $result = bot('sendInvoice', [
                 'chat_id' => $chatId,
