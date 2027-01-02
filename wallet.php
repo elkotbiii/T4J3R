@@ -2210,21 +2210,39 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 $result = wallet_approve_deposit($db, $depositId, $userId);
                 $deposit = wallet_get_deposit($db, $depositId);
                 if ($deposit && empty($result['duplicate'])) {
-                    bot('sendMessage', [
+                    $customerNotice = bot('sendMessage', [
                         'chat_id' => (int) $deposit['user_id'],
                         'text' => '✅ تمت الموافقة على طلب الشحن #' . $depositId . '. تمت إضافة '
-                            . wallet_format_usd((int) ($deposit['credited_amount_cents'] ?: ($deposit['actual_amount_cents'] ?: $deposit['amount_cents']))) . ' إلى محفظتك.\nرصيدك الحالي: '
+                            . wallet_format_usd((int) ($deposit['credited_amount_cents'] ?: ($deposit['actual_amount_cents'] ?: $deposit['amount_cents']))) . ' إلى محفظتك.\\nرصيدك الحالي: '
                             . wallet_format_usd((int) $result['balance_cents']),
                     ]);
-                    bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم اعتماد طلب الشحن #' . $depositId . ' وإضافة الرصيد مرة واحدة.']);
+                    $customerNotified = is_object($customerNotice) && !empty($customerNotice->ok);
+                    bot('sendMessage', [
+                        'chat_id' => $chatId,
+                        'text' => $customerNotified
+                            ? 'تم اعتماد طلب الشحن #' . $depositId . ' وإضافة الرصيد مرة واحدة، وتم إشعار العميل.'
+                            : 'تم اعتماد طلب الشحن #' . $depositId . ' وإضافة الرصيد مرة واحدة، لكن تعذر إرسال إشعار Telegram للعميل. يرجى إبلاغه يدويًا.',
+                    ]);
                 } else {
                     bot('sendMessage', ['chat_id' => $chatId, 'text' => 'هذا الطلب معتمد سابقًا. لم تتم إضافة أي رصيد جديد.']);
                 }
             } else {
                 wallet_reject_deposit($db, $depositId, $userId);
                 $deposit = wallet_get_deposit($db, $depositId);
-                if ($deposit) bot('sendMessage', ['chat_id' => (int) $deposit['user_id'], 'text' => '❌ تم رفض طلب الشحن #' . $depositId . '. تواصل مع الإدارة إذا كنت تعتقد أن هناك خطأ.']);
-                bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم رفض طلب الشحن #' . $depositId . '.']);
+                $customerNotified = false;
+                if ($deposit) {
+                    $customerNotice = bot('sendMessage', [
+                        'chat_id' => (int) $deposit['user_id'],
+                        'text' => '❌ تم رفض طلب الشحن #' . $depositId . '. تواصل مع الإدارة إذا كنت تعتقد أن هناك خطأ.',
+                    ]);
+                    $customerNotified = is_object($customerNotice) && !empty($customerNotice->ok);
+                }
+                bot('sendMessage', [
+                    'chat_id' => $chatId,
+                    'text' => $customerNotified
+                        ? 'تم رفض طلب الشحن #' . $depositId . ' وتم إشعار العميل.'
+                        : 'تم رفض طلب الشحن #' . $depositId . '، لكن تعذر إرسال إشعار Telegram للعميل. يرجى إبلاغه يدويًا.',
+                ]);
             }
             if ($callbackId !== '') {
                 bot('answerCallbackQuery', [
