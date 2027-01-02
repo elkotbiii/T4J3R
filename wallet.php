@@ -1877,7 +1877,11 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     $parts = explode('|', $data);
     $action = $parts[1] ?? 'home';
     $callbackId = (string) ($GLOBALS['store_cq_id'] ?? '');
-    if ($callbackId !== '') bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+    // Keep approve/reject callbacks unanswered until their atomic outcome is known.
+    // This lets stale/racing admin buttons show the actual final state in an alert.
+    if ($callbackId !== '' && !in_array($action, ['approve', 'reject'], true)) {
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId]);
+    }
 
     if ($action === 'home') {
         wallet_show_home($db, $chatId, $userId);
@@ -2210,13 +2214,46 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 if ($deposit) bot('sendMessage', ['chat_id' => (int) $deposit['user_id'], 'text' => '❌ تم رفض طلب الشحن #' . $depositId . '. تواصل مع الإدارة إذا كنت تعتقد أن هناك خطأ.']);
                 bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم رفض طلب الشحن #' . $depositId . '.']);
             }
+            if ($callbackId !== '') {
+                bot('answerCallbackQuery', [
+                    'callback_query_id' => $callbackId,
+                    'text' => $action === 'approve' ? 'تمت مراجعة طلب الشحن.' : 'تم رفض طلب الشحن.',
+                ]);
+            }
             $actionMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
             $actionChatId = (int) ($GLOBALS['wallet_callback_chat_id'] ?? 0);
             if ($actionMessageId > 0 && $actionChatId > 0) {
                 bot('editMessageReplyMarkup', ['chat_id' => $actionChatId, 'message_id' => $actionMessageId, 'reply_markup' => json_encode(['inline_keyboard' => []])]);
             }
         } catch (Throwable $e) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => '⚠️ تعذر تنفيذ الإجراء. ربما تمت مراجعة الطلب مسبقًا.']);
+            // Another administrator may have completed the opposite action after
+            // our initial read. Report the committed state, not a misleading error.
+            $latestDeposit = null;
+            try {
+                $latestDeposit = wallet_get_deposit($db, $depositId);
+            } catch (Throwable $readError) {
+                error_log('[wallet] Could not reload deposit after admin action conflict: ' . get_class($readError));
+            }
+            $latestStatus = (string) ($latestDeposit['status'] ?? '');
+            $finalMessages = [
+                'approved' => 'تم اعتماد هذا الطلب بالفعل؛ لم تتم إضافة رصيد جديد من هذه المحاولة.',
+                'rejected' => 'تم رفض هذا الطلب بالفعل؛ لا يمكن تغيير حالته.',
+            ];
+            $callbackMessage = $finalMessages[$latestStatus] ?? 'تعذر تنفيذ الإجراء. تحقق من حالة الطلب قبل إعادة المحاولة.';
+            if ($callbackId !== '') {
+                bot('answerCallbackQuery', [
+                    'callback_query_id' => $callbackId,
+                    'text' => $callbackMessage,
+                    'show_alert' => true,
+                ]);
+            }
+            if ($latestStatus !== 'pending') {
+                $actionMessageId = (int) ($GLOBALS['wallet_callback_message_id'] ?? 0);
+                $actionChatId = (int) ($GLOBALS['wallet_callback_chat_id'] ?? 0);
+                if ($actionMessageId > 0 && $actionChatId > 0) {
+                    bot('editMessageReplyMarkup', ['chat_id' => $actionChatId, 'message_id' => $actionMessageId, 'reply_markup' => json_encode(['inline_keyboard' => []])]);
+                }
+            }
         }
         return;
     }
