@@ -10,6 +10,9 @@ on:
       - 'languages.php'
       - 'oneclickdz_flexy.php'
       - 'wallet.php'
+      - 'store.php'
+      - 'fox_usd.php'
+      - 'tests/wallet_money_test.php'
       - 'binance_pay.php'
       - 'binance_pay_webhook.php'
       - 'tron_usdt.php'
@@ -73,6 +76,9 @@ jobs:
           php -l languages.php
           php -l oneclickdz_flexy.php
           php -l wallet.php
+          php -l store.php
+          php -l fox_usd.php
+          php -l tests/wallet_money_test.php
           php -l binance_pay.php
           php -l binance_pay_webhook.php
           php -l tron_usdt.php
@@ -86,6 +92,8 @@ jobs:
           php -l oneclickdz_free_gifts.php
           php -l admin.php
           php -l tests/oneclickdz_flexy_test.php
+      - name: Wallet money and currency formatting tests
+        run: php tests/wallet_money_test.php
       - name: OneClickDZ helper tests
         run: php tests/oneclickdz_flexy_test.php
       - name: Binance Pay webhook and signature tests
