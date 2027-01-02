@@ -1136,6 +1136,25 @@ try {
 }
 $check($duplicateTronReferenceRejected && wallet_balance($db, 910054) === 0,
     'TRC-20 TXID cannot be reused by a second user with a fresh deposit idempotency key');
+$alternateTronReferenceRejected = false;
+try {
+    wallet_create_deposit(
+        $db,
+        910055,
+        500,
+        'usdt_trc20',
+        '0x' . strtoupper($tronDepositTxid),
+        'ci-trc20-alternate-spelling',
+        'wallet-deposit:910055:' . bin2hex(random_bytes(16)),
+        500,
+        true,
+        true
+    );
+} catch (DomainException $e) {
+    $alternateTronReferenceRejected = true;
+}
+$check($alternateTronReferenceRejected && wallet_balance($db, 910055) === 0,
+    'TRC-20 TXID reuse is rejected across uppercase and optional 0x spellings');
 $tronMatch = tron_usdt_match_verified_event($db, $tronTransaction, 7, $tronRecipient);
 $tronMatchAgain = tron_usdt_match_verified_event($db, $tronTransaction, 7, $tronRecipient);
 $tronMatchStmt = $db->prepare('SELECT matched_deposit_id,match_status FROM tron_usdt_events WHERE transaction_id=? AND event_index=7');
