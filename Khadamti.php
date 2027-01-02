@@ -2659,10 +2659,22 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     $flow['qr_payload'] = $payload;
     $rshq['oneclickdz_flow'][$from_id] = $flow;
     SETJSON($rshq);
-    bot('sendMessage', ['chat_id' => $chat_id,
-        'text' => "✅ تم فك رمز QR بنجاح.\n\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\nلم أرسل هذه البيانات إلى OneClickDZ بعد؛ صيغة QR الخاصة بهذه الفاتورة تحتاج مطابقة موثوقة قبل تحويلها إلى حقول الحساب. أرسل البيانات يدويًا الآن أو احتفظ بالنص المستخرج لإكمال ربط الصيغة.",
-        'parse_mode' => 'HTML']);
-    exit;
+    if ($partner === 'ADE') {
+        $epk = oneclickdz_ade_epk_normalize($payload);
+        if ($epk === null) {
+            bot('sendMessage', ['chat_id' => $chat_id,
+                'text' => "⚠️ تم فك QR لكن محتواه لا يطابق مفتاح ADE ذي 25 خانة.\\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\nأدخل المفتاح المطبوع يدويًا.",
+                'parse_mode' => 'HTML']);
+            exit;
+        }
+        // ADE QR payload is the printed electronic payment key; reuse manual validation and discovery.
+        $text = $epk;
+    } else {
+        bot('sendMessage', ['chat_id' => $chat_id,
+            'text' => "✅ تم فك رمز QR بنجاح.\\n\\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n\\nلم أرسل هذه البيانات إلى OneClickDZ بعد؛ صيغة QR الخاصة بهذه الفاتورة تحتاج مطابقة موثوقة قبل تحويلها إلى حقول الحساب. أرسل البيانات يدويًا الآن أو احتفظ بالنص المستخرج لإكمال ربط الصيغة.",
+            'parse_mode' => 'HTML']);
+        exit;
+    }
 }
 
 if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') === 'oneclickdz_bill_input') {
