@@ -4,7 +4,7 @@ ENV PHP_CLI_SERVER_WORKERS=8 \
     PORT=8080
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libonig-dev libcurl4-openssl-dev zbar-tools \
+ && apt-get install -y --no-install-recommends libonig-dev libcurl4-openssl-dev zbar-tools zxing-cpp-tools \
  && docker-php-ext-install mysqli mbstring curl \
  && rm -rf /var/lib/apt/lists/* \
  && printf '%s\n' \
