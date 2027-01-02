@@ -1013,6 +1013,20 @@ function oneclickdz_bill_payment_get_record(mysqli $db, int $userId, string $tra
     return $row;
 }
 
+/** Resolve a bill payment reference to its exact quote identifiers for safe status settlement. */
+function oneclickdz_bill_payment_find_by_reference(mysqli $db, int $userId, string $paymentRef): ?array
+{
+    if ($userId <= 0 || !preg_match('/^[A-Z0-9-]{8,80}$/', $paymentRef)) return null;
+    $stmt = $db->prepare("SELECT transaction_id, bill_id, status FROM oneclickdz_bill_quotes
+        WHERE user_id=? AND payment_ref=? LIMIT 1");
+    if (!$stmt) throw new RuntimeException('تعذر البحث عن عملية الفاتورة.');
+    $stmt->bind_param('is', $userId, $paymentRef);
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر البحث عن عملية الفاتورة.'); }
+    $row = $stmt->get_result()->fetch_assoc() ?: null;
+    $stmt->close();
+    return $row;
+}
+
 function oneclickdz_bill_payment_mark_receipt_sent(mysqli $db, int $userId, string $transactionId, string $billId): void
 {
     $stmt = $db->prepare("UPDATE oneclickdz_bill_quotes SET receipt_sent_at=COALESCE(receipt_sent_at,CURRENT_TIMESTAMP)
