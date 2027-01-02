@@ -13,6 +13,7 @@ $check = static function (bool $condition, string $label) use (&$checks): void {
     $checks++;
 };
 
+$check(oneclickdz_qr_decode_file('/path/that/does/not/exist') === null, 'QR decoder rejects missing files safely');
 $check(oneclickdz_mobile_operator('0779145485') === 'DJEZZY', '07 maps to Djezzy');
 $check(oneclickdz_mobile_refund_message(['refund_message' => '  سبب الإرجاع  ']) === 'سبب الإرجاع', 'mobile refund message is trimmed and preserved');
 $check(oneclickdz_mobile_refund_message([]) === 'لم تكتمل التعبئة وأعاد المزود المبلغ إلى محفظتك.', 'mobile refund message has a safe Arabic fallback');
