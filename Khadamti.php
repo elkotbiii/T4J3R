@@ -672,8 +672,8 @@ if (!function_exists('cr7_send_currency_picker')) {
     {
         $lang = $GLOBALS['ACTIVE_USER_LANG'] ?? 'ar';
         $title = $lang === 'en'
-            ? "💱 <b>Choose your display currency</b>\nPrices and balances will be shown in your selected currency. This does not convert or move your funds."
-            : "💱 <b>اختر العملة التي تريد عرضها</b>\nستظهر الأسعار والأرصدة بالعملة المختارة. هذا الاختيار لا يحوّل أموالك ولا يغيّر قيمتها.";
+            ? "💱 <b>Choose your wallet currency</b>\nYour wallet balance and product prices will use the selected currency."
+            : "💱 <b>اختر عملة المحفظة</b>\nسيتم تحويل عرض رصيد محفظتك وأسعار المنتجات إلى العملة المختارة بسعر 250 دج لكل دولار.";
         $rows = [
             [['text' => '🇺🇸 USD — US Dollar', 'callback_data' => 'currency|set|USD']],
             [['text' => '🇩🇿 DZD — الدينار الجزائري', 'callback_data' => 'currency|set|DZD']],
@@ -708,7 +708,7 @@ if ($data !== null && strpos((string) $data, 'currency|') === 0) {
     $GLOBALS['ACTIVE_USER_CURRENCY'] = $nextCurrency;
     SETJSON($rshq);
     bot('answerCallbackQuery', ['callback_query_id' => $callbackId,
-        'text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? 'Display currency updated.' : 'تم تغيير عملة العرض.']);
+        'text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? 'Wallet currency changed.' : 'تم تحويل عملة المحفظة.']);
     bot('deleteMessage', ['chat_id' => $chat_id, 'message_id' => $message_id]);
     if (cr7_auth_is_logged_in($db, (int) $from_id)) {
         cr7_auth_send_main_menu((int) $chat_id, (int) $from_id);
