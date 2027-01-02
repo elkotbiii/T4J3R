@@ -25,6 +25,8 @@ on:
       - 'oneclickdz_free_gifts.php'
       - 'admin.php'
       - 'tests/oneclickdz_flexy_test.php'
+      - 'tests/store_usd_checkout_test.php'
+      - 'tests/fox_usd_helpers_test.php'
       - '.github/workflows/oneclickdz-flexy.yml'
   pull_request:
     branches:
@@ -45,6 +47,8 @@ on:
       - 'tests/wallet_codes_referrals_test.php'
       - 'oneclickdz_free_gifts.php'
       - 'tests/oneclickdz_flexy_test.php'
+      - 'tests/store_usd_checkout_test.php'
+      - 'tests/fox_usd_helpers_test.php'
       - '.github/workflows/oneclickdz-flexy.yml'
 
 jobs:
@@ -92,10 +96,16 @@ jobs:
           php -l oneclickdz_free_gifts.php
           php -l admin.php
           php -l tests/oneclickdz_flexy_test.php
+          php -l tests/store_usd_checkout_test.php
+          php -l tests/fox_usd_helpers_test.php
       - name: Wallet money and currency formatting tests
         run: php tests/wallet_money_test.php
       - name: OneClickDZ helper tests
         run: php tests/oneclickdz_flexy_test.php
+      - name: S7SH store pricing and checkout tests
+        run: php tests/store_usd_checkout_test.php
+      - name: FOX USD helper tests
+        run: php tests/fox_usd_helpers_test.php
       - name: Binance Pay webhook and signature tests
         run: php tests/binance_pay_webhook_test.php
       - name: Wallet recharge code and referral integration tests
