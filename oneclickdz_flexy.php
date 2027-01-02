@@ -1014,9 +1014,16 @@ function oneclickdz_apply_order_provider_status(
         : ['PENDING', 'HANDLING', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'];
     if (!in_array($status, $allowed, true)) $status = 'UNKNOWN';
 
-    // Telegram webhook handlers may already own a transaction. Keep this
-    // operation inside it rather than issuing a nested START TRANSACTION.
-    $ownsTransaction = ((mysqli_get_server_status($db) & 1) === 0); // SERVER_STATUS_IN_TRANS
+    // Telegram webhook handlers may already own a transaction. Read the
+    // session status without committing or replacing that outer transaction.
+    $transactionStatus = $db->query("SHOW SESSION STATUS LIKE 'In_transaction'");
+    if (!$transactionStatus) throw new RuntimeException('تعذر التحقق من معاملة قاعدة البيانات.');
+    $transactionRow = $transactionStatus->fetch_assoc();
+    $transactionStatus->free();
+    if (!is_array($transactionRow) || !array_key_exists('Value', $transactionRow)) {
+        throw new RuntimeException('تعذر تحديد حالة معاملة قاعدة البيانات.');
+    }
+    $ownsTransaction = (string) $transactionRow['Value'] !== '1';
     if ($ownsTransaction) $db->begin_transaction();
     try {
         $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_usd_cents
