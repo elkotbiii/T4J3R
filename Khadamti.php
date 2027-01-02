@@ -593,7 +593,7 @@ if (isset($update->message->successful_payment)) {
             unset($rshq['wallet_flow'][$targetUserId]);
             SETJSON($rshq);
         }
-        $usdDisplay = sprintf('%.2f', $starsResult['usd_cents'] / 100);
+        $usdDisplay = wallet_format_display_currency((int) $starsResult['usd_cents']);
         bot('sendMessage', [
             'chat_id' => $replyChatId,
             'text' => t('stars_success', ['stars' => $starsResult['stars'], 'usd' => $usdDisplay], $lang),
