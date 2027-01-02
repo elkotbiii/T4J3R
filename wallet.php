@@ -1235,6 +1235,26 @@ function wallet_user_deposits(mysqli $db, int $userId, int $limit = 20): array
     return $rows;
 }
 
+/** Return a stable customer-facing deposit status in the selected language. */
+function wallet_deposit_status_label(string $status, ?string $language = null): string
+{
+    $language = strtolower((string) ($language ?? ($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar'))));
+    $labels = [
+        'ar' => [
+            'pending' => 'قيد المراجعة',
+            'approved' => 'تمت الموافقة',
+            'rejected' => 'مرفوض',
+        ],
+        'en' => [
+            'pending' => 'Pending review',
+            'approved' => 'Approved',
+            'rejected' => 'Rejected',
+        ],
+    ];
+    $language = $language === 'en' ? 'en' : 'ar';
+    return $labels[$language][strtolower(trim($status))] ?? ($language === 'en' ? 'Unknown status' : 'حالة غير معروفة');
+}
+
 function wallet_recent_ledger(mysqli $db, int $userId, int $limit = 20): array
 {
     if ($userId <= 0) return [];
@@ -2099,17 +2119,15 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     if ($action === 'history') {
         $ledger = wallet_recent_ledger($db, $userId, 15);
         $deposits = wallet_user_deposits($db, $userId, 15);
-        $lines = ['📒 <b>سجل محفظتك</b>', 'الرصيد: <b>' . wallet_format_usd(wallet_balance($db, $userId)) . '</b>', ''];
-        $userDeposits = array_values(array_filter($deposits, static fn($d) => (int) $d['user_id'] === $userId));
-        foreach ($userDeposits as $d) {
+        $historyLanguage = strtolower((string) ($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar'))) === 'en' ? 'en' : 'ar';
+        $lines = $historyLanguage === 'en'
+            ? ['📒 <b>Wallet History</b>', 'Balance: <b>' . wallet_format_usd(wallet_balance($db, $userId)) . '</b>', '']
+            : ['📒 <b>سجل محفظتك</b>', 'الرصيد: <b>' . wallet_format_usd(wallet_balance($db, $userId)) . '</b>', ''];
+        foreach ($deposits as $d) {
             $depositValue = in_array((string) $d['payment_method'], ['baridimob', 'ccp'], true)
                 ? wallet_format_dzd((int) $d['actual_amount_dzd']) . ' · ' . wallet_format_usd((int) ($d['credited_amount_cents'] ?: $d['actual_amount_cents']))
-                : wallet_format_usd((int) $d['actual_amount_cents']);
-            $statusLabels = (strtolower((string) ($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar'))) === 'en')
-                ? ['pending' => 'Pending review', 'approved' => 'Approved', 'rejected' => 'Rejected']
-                : ['pending' => 'قيد المراجعة', 'approved' => 'تمت الموافقة', 'rejected' => 'مرفوض'];
-            $statusKey = (string) $d['status'];
-            $statusLabel = $statusLabels[$statusKey] ?? $statusKey;
+                : wallet_format_usd((int) ($d['actual_amount_cents'] ?: $d['amount_cents']));
+            $statusLabel = wallet_deposit_status_label((string) $d['status'], $historyLanguage);
             $lines[] = '#' . (int) $d['id'] . ' · ' . $depositValue . ' · ' . $statusLabel;
         }
         foreach ($ledger as $entry) {
@@ -2117,12 +2135,12 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 . ' · ' . wallet_format_usd((int) $entry['amount_cents'])
                 . ' · ' . wallet_format_usd((int) $entry['balance_after_cents']);
         }
-        if (count($lines) === 3) $lines[] = 'لا توجد حركات بعد.';
+        if (count($lines) === 3) $lines[] = $historyLanguage === 'en' ? 'No wallet activity yet.' : 'لا توجد حركات بعد.';
         bot('sendMessage', [
             'chat_id' => $chatId,
             'text' => implode("\n", $lines),
             'parse_mode' => 'HTML',
-            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '🔙 المحفظة', 'callback_data' => 'w|home']]]]),
+            'reply_markup' => json_encode(['inline_keyboard' => [[['text' => $historyLanguage === 'en' ? '🔙 Wallet' : '🔙 المحفظة', 'callback_data' => 'w|home']]]]),
         ]);
         return;
     }
