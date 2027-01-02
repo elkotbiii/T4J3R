@@ -1424,6 +1424,73 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'ccp_title' => '🫥 <b>الشحن بـ CCP / BaridiMob</b>\n<blockquote>بالدينار · مع الدعم مباشرة</blockquote>\n1️⃣ ابعث المبلغ للإدارة\n2️⃣ تستلم بيانات الحساب وتحوّل\n3️⃣ تستلم كود الشحن وتكتبه هنا لإضافة الرصيد\n\n🛡 الشحن يتمّ عبر الإدارة فقط.',
             'ccp_admin' => '💬 الدفع عبر الإدارة',
             'back' => '⬅️ رجوع',
+            'payment_details' => 'وسيلة الدفع: <b>{method}</b>\\n<blockquote>أرسل المبلغ الذي تريد شحنه بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>',
+            'payment_amount_usd' => '\\n\\nأرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.',
+            'payment_amount_local' => '\\nسعر الصرف: <b>{rate} دج = 1 USD</b>. أرسل المبلغ الذي حوّلته بالدينار (مضاعفات 5 دج، والحد الأدنى {rate} دج).',
+            'custom_dzd_prompt' => '👛 <b>مبلغ مخصص</b>\\n\\n<blockquote>أرسل المبلغ بالدينار الجزائري (دج).</blockquote>',
+            'start_again' => 'ابدأ اختيار وسيلة الدفع من جديد.',
+            'method_unavailable' => 'وسيلة الدفع هذه غير متاحة حاليًا. اختر وسيلة أخرى.',
+            'binance_unconfigured' => 'خدمة Binance Pay غير مهيأة بالكامل حاليًا.',
+            'binance_config_required' => 'Binance Pay غير مهيأ: يلزم ضبط إعدادات التاجر ورابط webhook الآمن في Railway.',
+            'card_unavailable' => 'تعذر تفعيل الدفع الإلكتروني حاليًا. يرجى التواصل مع الإدارة.',
+            'local_unavailable' => 'وسائل الدفع المحلية غير متاحة مؤقتًا بسبب عدم ضبط سعر الصرف في إعدادات النظام.',
+            'amount_invalid_usd' => 'أرسل مبلغًا صالحًا بالدولار، مثال: 10.00 (الحد الأقصى 1,000,000 دولار).',
+            'amount_invalid_local' => 'أرسل مبلغًا صحيحًا بالدينار دون كسور، مثال: 2500.',
+            'amount_local_min' => 'المبلغ غير صالح. الحد الأدنى {rate} دج، ويجب أن يكون من مضاعفات 5 دج.',
+            'amount_invalid_dzd' => 'المبلغ غير صالح للشحن بالدولار. الحد الأدنى هو {rate}، ويجب أن يقبل التحويل الدقيق إلى سنتيمات الدولار. لم يتم إنشاء أي فاتورة.',
+            'amount_over_limit' => 'المبلغ يتجاوز الحد المسموح. لم يتم إنشاء أي فاتورة.',
+            'actual_amount_prompt' => 'أرسل المبلغ الذي حوّلته فعليًا بالدولار (مثال: 10.00).',
+            'actual_amount_exceeds' => 'المبلغ المحوّل لا يمكن أن يتجاوز المبلغ المطلوب. أرسل المبلغ الصحيح أو ألغِ الطلب وابدأ من جديد.',
+            'reference_prompt' => 'أرسل رقم العملية أو TXID الخاص بالتحويل.',
+            'txid_prompt' => 'أرسل TXID معاملة TRON (64 خانة hex). يمكنك إرسال المعرّف مع أو دون 0x.',
+            'baridi_reference_prompt' => 'أرسل رقم عملية BaridiMob الرقمي كما هو، مع الحفاظ على الأصفار في بدايته.',
+            'ccp_proof_prompt' => 'أرسل صورة إيصال CCP. لا نطلب رقم عملية لـ CCP.',
+            'baridi_reference_invalid' => 'مرجع BaridiMob يجب أن يحتوي على أرقام فقط، مع الحفاظ على الأصفار الأولى.',
+            'ccp_no_reference' => 'CCP لا يحتاج إلى رقم عملية. أرسل صورة الإيصال مباشرة.',
+            'reference_invalid' => 'أرسل مرجع تحويل صالحًا لا يتجاوز 160 حرفًا.',
+            'txid_invalid' => 'TXID غير صالح. أرسل معرّف معاملة TRON المكوّن من 64 خانة hex، ويمكنك نسخه مع أو دون 0x.',
+            'proof_prompt' => 'أرسل صورة واضحة لإثبات التحويل.',
+            'proof_as_photo' => 'أرسل صورة الإيصال كصورة، أو اكتب /cancel للإلغاء.',
+            'proof_image_error' => 'تعذر قراءة الصورة. أعد إرسالها.',
+            'review_title' => 'راجع بيانات طلب الشحن:',
+            'review_transferred' => 'المبلغ المحوّل:',
+            'review_expected' => 'الرصيد المتوقع:',
+            'review_reference' => 'المرجع:',
+            'review_ccp_not_required' => 'غير مطلوب لـ CCP',
+            'acknowledge' => '☑️ أقر بصحة البيانات وأوافق على المراجعة',
+            'deposit_registered' => '✅ تم تسجيل طلب الشحن #{id}.',
+            'deposit_requested' => 'المبلغ المطلوب:',
+            'deposit_admin_review' => 'سيتم تثبيت سعر الصرف وإضافة الرصيد بعد مراجعة الإدارة.',
+            'deposit_created_failed' => '⚠️ تعذر تسجيل طلب الشحن. لم تتم إضافة أي رصيد؛ أعد المحاولة من زر الإقرار.',
+            'deposit_session_expired' => 'انتهت جلسة طلب الشحن. ابدأ من جديد.',
+            'deposit_cancelled' => 'تم إلغاء طلب الشحن.',
+            'binance_open_button' => '💳 فتح الدفع الآمن عبر Binance Pay',
+            'binance_status_button' => '🔄 تحقّق من حالة الدفع',
+            'binance_ready' => 'تم تجهيز طلب الدفع بالدولار عبر Binance Pay.\\nرقم الطلب: <code>{trade}</code>\\nبعد إتمام الدفع، اضغط «تحقّق من حالة الدفع». لا تنشئ طلبًا جديدًا إذا تأخر الرد.',
+            'binance_pending' => 'لم تؤكد Binance Pay اكتمال الدفع بعد. الحالة الحالية: {status}',
+            'binance_closed' => 'تم إغلاق طلب Binance Pay دون دفع. يمكنك بدء طلب شحن جديد.',
+            'binance_review' => 'وصلت نتيجة دفع تحتاج إلى مراجعة يدوية بسبب عدم تطابق بيانات الطلب. لم يتم إنشاء رصيد.',
+            'binance_link_mismatch' => 'تعذر مطابقة الدفع مع الطلب المحلي. تم إيقاف الإضافة للمراجعة اليدوية.',
+            'binance_deposit_pending' => '✅ تم التحقق من الدفع بنجاح وتسجيل طلب شحن معلّق للإدارة (#{id}).\\nالمبلغ: {amount}\\nسيُضاف الرصيد بعد اعتماد الإدارة فقط.',
+            'binance_deposit_duplicate' => 'تم تسجيل الدفع سابقًا وربطه بطلب الشحن #{id}. لا يلزم إنشاء طلب آخر؛ الرصيد ينتظر اعتماد الإدارة.',
+            'binance_check_failed' => 'تعذر التحقق من الدفع الآن. لم تتم إضافة أي رصيد. أعد المحاولة من زر التحقق في الطلب نفسه.',
+            'binance_conflict' => 'توجد نتيجة متعارضة بين حالة الطلب وإشعار الدفع. أوقفنا الإجراء وأحلنا الطلب للمراجعة اليدوية.',
+            'binance_not_found' => 'طلب الدفع غير موجود أو لا يخص حسابك.',
+            'binance_create_failed' => 'تعذر إنشاء طلب Binance Pay لأن إعدادات التاجر أو رابط HTTPS للـ webhook غير مكتملة. لم ننشئ طلبًا جديدًا.',
+            'binance_disabled' => 'تم إيقاف Binance Pay من الإدارة قبل إنشاء الطلب. اختر وسيلة دفع متاحة.',
+            'binance_keep_order' => 'تعذر تأكيد إنشاء رابط الدفع. احتفظنا برقم الطلب نفسه لتجنب التكرار؛ استخدم زر التحقق أو تواصل مع الإدارة إذا لم يظهر رابط الدفع.',
+            'binance_existing' => 'لديك طلب Binance Pay قائم. استخدم أزرار فتح الدفع أو التحقق في الرسالة السابقة.',
+            'binance_cancel_blocked' => 'لديك طلب Binance Pay قائم. تحقّق من حالته أولاً؛ لا تنشئ طلبًا جديدًا لنفس عملية الدفع.',
+            'cib_invoice_created' => '✅ <b>تم إنشاء طلب الدفع بنجاح</b>\\nالمبلغ: <b>{dzd}</b> (الرصيد المتوقع: {usd} USD)\\nطريقة الدفع: <b>{method}</b>\\nالمرجع: <code>{order}</code>\\n\\nاضغط زر الدفع لإكمال العملية. بعد تأكيد الدفع، سيُضاف الرصيد تلقائيًا إلى محفظتك. لا تحتاج إلى إرسال صورة إيصال.',
+            'cib_pay_button' => '💳 إتمام الدفع',
+            'cib_cancel' => '❌ إلغاء',
+            'cib_invoice_failed' => 'تعذر إنشاء رابط الدفع حاليًا. جرب لاحقًا أو تواصل مع الإدارة.',
+            'cib_invoice_link_error' => 'تم تجهيز الفاتورة لكن تعذر ربطها بطلب محفظتك بأمان. لا تكمل الدفع؛ تواصل مع الإدارة.',
+            'cib_pending' => '⏳ طلب الدفع ما زال قيد الانتظار. افتح زر الدفع لإكمال العملية؛ سيُضاف الرصيد تلقائيًا بعد تأكيد العملية.',
+            'cib_proof_review' => 'راجع بيانات طلب الدفع:\\nالوسيلة: <b>{method}</b>\\nالمبلغ: <b>{dzd}</b> (تقريباً {usd} USD)\\nرقم الفاتورة: <code>{invoice}</code>\\n\\nاضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
+            'generic_review' => 'اضغط زر الإقرار في رسالة مراجعة البيانات لإرسال طلبك.',
+            'cancel_blocked_binance' => 'طلب Binance Pay تم إنشاؤه أو قد يكون قيد الإنشاء. استخدم زر التحقق أولاً ولا تبدأ طلبًا جديدًا.',
+            'binance_not_paid_yet' => 'لم تؤكد Binance Pay اكتمال الدفع بعد. الحالة الحالية: {status}',
         ],
         'en' => [
             'main_menu' => '🔙 Main menu',
@@ -1433,6 +1500,73 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'ccp_title' => '🫥 <b>Top up via CCP / BaridiMob</b>\n<blockquote>In DZD · handled directly by support</blockquote>\n1️⃣ Send the amount to the admin\n2️⃣ Receive the account details and make the transfer\n3️⃣ Receive a recharge code and enter it here to add the balance\n\n🛡 This top-up method is handled by the admin only.',
             'ccp_admin' => '💬 Pay via admin',
             'back' => '⬅️ Back',
+            'payment_details' => 'Payment method: <b>{method}</b>\\n<blockquote>Enter the amount you want to top up in Algerian dinars (DZD), e.g. <code>1000</code>.</blockquote>',
+            'payment_amount_usd' => '\\n\\nSend the requested amount in USD, e.g. <code>10.00</code>.',
+            'payment_amount_local' => '\\nExchange rate: <b>{rate} DZD = 1 USD</b>. Send the amount you transferred in DZD (multiples of 5 DZD; minimum {rate} DZD).',
+            'custom_dzd_prompt' => '👛 <b>Custom amount</b>\\n\\n<blockquote>Send the amount in Algerian dinars (DZD).</blockquote>',
+            'start_again' => 'Please choose a payment method again from your wallet.',
+            'method_unavailable' => 'This payment method is currently unavailable. Choose another method.',
+            'binance_unconfigured' => 'Binance Pay is not fully configured at the moment.',
+            'binance_config_required' => 'Binance Pay is not configured. The merchant settings and secure webhook URL must be configured in Railway.',
+            'card_unavailable' => 'Electronic payment is temporarily unavailable. Please contact support.',
+            'local_unavailable' => 'Local payment methods are temporarily unavailable because the system exchange rate is not configured.',
+            'amount_invalid_usd' => 'Send a valid USD amount, e.g. 10.00 (maximum: $1,000,000).',
+            'amount_invalid_local' => 'Send a valid whole amount in DZD, e.g. 2500.',
+            'amount_local_min' => 'Invalid amount. Minimum: {rate} DZD, in multiples of 5 DZD.',
+            'amount_invalid_dzd' => 'This DZD amount cannot be converted precisely to USD cents. Minimum: {rate}. No invoice was created.',
+            'amount_over_limit' => 'The amount exceeds the allowed limit. No invoice was created.',
+            'actual_amount_prompt' => 'Send the amount you actually transferred in USD (e.g. 10.00).',
+            'actual_amount_exceeds' => 'The transferred amount cannot exceed the requested amount. Send the correct amount or cancel and start again.',
+            'reference_prompt' => 'Send the transfer reference or TXID.',
+            'txid_prompt' => 'Send the TRON transaction TXID (64 hexadecimal characters). You may include or omit the 0x prefix.',
+            'baridi_reference_prompt' => 'Send the BaridiMob transaction number exactly as shown, preserving any leading zeros.',
+            'ccp_proof_prompt' => 'Send a photo of your CCP receipt. A transaction number is not required for CCP.',
+            'baridi_reference_invalid' => 'The BaridiMob reference must contain digits only. Preserve any leading zeros.',
+            'ccp_no_reference' => 'CCP does not require a transaction number. Send the receipt photo directly.',
+            'reference_invalid' => 'Send a valid transfer reference of no more than 160 characters.',
+            'txid_invalid' => 'Invalid TXID. Send the 64-character hexadecimal TRON transaction ID, with or without 0x.',
+            'proof_prompt' => 'Send a clear photo of your transfer receipt.',
+            'proof_as_photo' => 'Send the receipt as a photo, or type /cancel to cancel.',
+            'proof_image_error' => 'We could not read the image. Please send it again.',
+            'review_title' => 'Review your top-up details:',
+            'review_transferred' => 'Amount transferred:',
+            'review_expected' => 'Expected balance:',
+            'review_reference' => 'Reference:',
+            'review_ccp_not_required' => 'Not required for CCP',
+            'acknowledge' => '☑️ I confirm these details and agree to the review',
+            'deposit_registered' => '✅ Top-up request #{id} has been submitted.',
+            'deposit_requested' => 'Requested amount:',
+            'deposit_admin_review' => 'The exchange rate will be finalized and the balance added after admin review.',
+            'deposit_created_failed' => '⚠️ Could not submit the top-up request. No balance was added. Please retry using the confirmation button.',
+            'deposit_session_expired' => 'Your top-up session has expired. Please start again.',
+            'deposit_cancelled' => 'Top-up request cancelled.',
+            'binance_open_button' => '💳 Pay securely with Binance Pay',
+            'binance_status_button' => '🔄 Check payment status',
+            'binance_ready' => 'Your Binance Pay USD payment request is ready.\\nOrder: <code>{trade}</code>\\nAfter paying, tap “Check payment status”. Do not create another request if the response is delayed.',
+            'binance_pending' => 'Binance Pay has not confirmed the payment yet. Current status: {status}',
+            'binance_closed' => 'The Binance Pay request was closed without payment. You can start a new top-up.',
+            'binance_review' => 'The payment result requires manual review because the order details do not match. No wallet balance was created.',
+            'binance_link_mismatch' => 'We could not match the payment to the local order. Credit has been stopped for manual review.',
+            'binance_deposit_pending' => '✅ Payment verified. Top-up request #{id} is awaiting admin review.\\nAmount: {amount}\\nFunds will be added only after admin approval.',
+            'binance_deposit_duplicate' => 'This payment was already recorded and linked to top-up request #{id}. Do not create another request; the balance is awaiting admin approval.',
+            'binance_check_failed' => 'Could not verify the payment right now. No balance was added. Retry using the verification button on the same request.',
+            'binance_conflict' => 'The order status conflicts with the payment notification. We stopped processing and sent the request for manual review.',
+            'binance_not_found' => 'Payment request not found, or it does not belong to your account.',
+            'binance_create_failed' => 'Could not create a Binance Pay request because the merchant settings or HTTPS webhook URL are incomplete. No new request was created.',
+            'binance_disabled' => 'Binance Pay was disabled by the administrator before the request was created. Choose an available payment method.',
+            'binance_keep_order' => 'We could not confirm that the payment link was created. The same order number has been retained to prevent duplicates. Use the status button or contact support if no link appears.',
+            'binance_existing' => 'You already have a Binance Pay request. Use the payment or status buttons in the previous message.',
+            'binance_cancel_blocked' => 'You already have a Binance Pay request. Check its status first; do not create another request for the same payment.',
+            'cib_invoice_created' => '✅ <b>Your payment request has been created</b>\\nAmount: <b>{dzd}</b> (expected balance: {usd} USD)\\nPayment method: <b>{method}</b>\\nReference: <code>{order}</code>\\n\\nTap Pay to complete the transaction. Once payment is confirmed, your wallet will be credited automatically. No receipt photo is needed.',
+            'cib_pay_button' => '💳 Complete payment',
+            'cib_cancel' => '❌ Cancel',
+            'cib_invoice_failed' => 'Could not create the payment link right now. Please try later or contact support.',
+            'cib_invoice_link_error' => 'The invoice was created, but we could not securely link it to your wallet request. Do not pay; contact support.',
+            'cib_pending' => '⏳ Your payment request is still pending. Open the payment button to complete it; your wallet will be credited automatically after confirmation.',
+            'cib_proof_review' => 'Review your payment details:\\nMethod: <b>{method}</b>\\nAmount: <b>{dzd}</b> (approximately {usd} USD)\\nInvoice: <code>{invoice}</code>\\n\\nTap confirm to submit the request for review. Funds will not be added before admin approval.',
+            'generic_review' => 'Tap the confirmation button in the details review message to submit your request.',
+            'cancel_blocked_binance' => 'Your Binance Pay request has been created or may still be processing. Check its status first; do not start another request.',
+            'binance_not_paid_yet' => 'Binance Pay has not confirmed the payment yet. Current status: {status}',
         ],
     ];
     $language = $language === 'en' ? 'en' : 'ar';
@@ -1786,9 +1920,9 @@ function wallet_send_binance_checkout(int $chatId, string $tradeNo, string $chec
 {
     $keyboard = [];
     if ($checkoutUrl !== '') {
-        $keyboard[] = [['text' => '💳 فتح الدفع الآمن عبر Binance Pay', 'url' => $checkoutUrl]];
+        $keyboard[] = [['text' => wallet_ui_text('binance_open_button'), 'url' => $checkoutUrl]];
     }
-    $keyboard[] = [['text' => '🔄 تحقّق من حالة الدفع', 'callback_data' => 'w|binance_status|' . $tradeNo]];
+    $keyboard[] = [['text' => wallet_ui_text('binance_status_button'), 'callback_data' => 'w|binance_status|' . $tradeNo]];
     bot('sendMessage', [
         'chat_id' => $chatId,
         'text' => "تم تجهيز طلب الدفع بالدولار عبر Binance Pay.\n"
@@ -1803,13 +1937,13 @@ function wallet_send_binance_checkout(int $chatId, string $tradeNo, string $chec
 function wallet_binance_check_payment(mysqli $db, array &$rshq, int $chatId, int $userId, string $tradeNo): void
 {
     if (!wallet_binance_is_configured()) {
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'خدمة Binance Pay غير مهيأة بالكامل حاليًا.']);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_unconfigured')]);
         return;
     }
     try {
         $order = binance_pay_get_local_order($db, $tradeNo);
         if (!$order || (int) $order['user_id'] !== $userId) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'طلب الدفع غير موجود أو لا يخص حسابك.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_not_found')]);
             return;
         }
         $query = binance_pay_query_order(
@@ -1827,7 +1961,7 @@ function wallet_binance_check_payment(mysqli $db, array &$rshq, int $chatId, int
                 ''
             );
             if ($closeResult !== 'closed') {
-                bot('sendMessage', ['chat_id' => $chatId, 'text' => 'توجد نتيجة متعارضة بين حالة الطلب وإشعار الدفع. أوقفنا الإجراء وأحلنا الطلب للمراجعة اليدوية.']);
+                bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_conflict')]);
                 return;
             }
             $activeFlow = $rshq['wallet_flow'][$userId] ?? null;
@@ -1835,19 +1969,19 @@ function wallet_binance_check_payment(mysqli $db, array &$rshq, int $chatId, int
                 unset($rshq['wallet_flow'][$userId]);
                 SETJSON($rshq);
             }
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم إغلاق طلب Binance Pay دون دفع. يمكنك بدء طلب شحن جديد.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_closed')]);
             return;
         }
         if ($query['status'] !== 'PAID') {
             $checkoutUrl = (string) ($order['checkout_url'] ?? '');
             $keyboard = [];
             if ($checkoutUrl !== '') {
-                $keyboard[] = [['text' => '💳 فتح الدفع الآمن عبر Binance Pay', 'url' => $checkoutUrl]];
+                $keyboard[] = [['text' => wallet_ui_text('binance_open_button'), 'url' => $checkoutUrl]];
             }
-            $keyboard[] = [['text' => '🔄 إعادة التحقق', 'callback_data' => 'w|binance_status|' . $tradeNo]];
+            $keyboard[] = [['text' => wallet_ui_text('binance_status_button'), 'callback_data' => 'w|binance_status|' . $tradeNo]];
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => 'لم تؤكد Binance Pay اكتمال الدفع بعد. الحالة الحالية: ' . htmlspecialchars((string) $query['status'], ENT_QUOTES, 'UTF-8'),
+                'text' => str_replace('{status}', htmlspecialchars((string) $query['status'], ENT_QUOTES, 'UTF-8'), wallet_ui_text('binance_pending')),
                 'reply_markup' => json_encode(['inline_keyboard' => $keyboard]),
             ]);
             return;
@@ -1865,14 +1999,14 @@ function wallet_binance_check_payment(mysqli $db, array &$rshq, int $chatId, int
         if (!in_array($reconciliation, ['matched', 'duplicate'], true)) {
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => 'وصلت نتيجة دفع تحتاج إلى مراجعة يدوية بسبب عدم تطابق بيانات الطلب. لم يتم إنشاء رصيد.',
+                'text' => wallet_ui_text('binance_review'),
             ]);
             return;
         }
         $order = binance_pay_get_local_order($db, $tradeNo);
         if (!$order || $order['status'] !== 'payment_received'
             || (int) $order['amount_cents'] !== (int) $query['amount_cents']) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر مطابقة الدفع مع الطلب المحلي. تم إيقاف الإضافة للمراجعة اليدوية.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_link_mismatch')]);
             return;
         }
 
@@ -1909,13 +2043,13 @@ function wallet_binance_check_payment(mysqli $db, array &$rshq, int $chatId, int
         } else {
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => "تم تسجيل الدفع سابقًا وربطه بطلب الشحن #{$depositId}. لا يلزم إنشاء طلب آخر؛ الرصيد ينتظر اعتماد الإدارة.",
+                'text' => str_replace('{id}', (string) $depositId, wallet_ui_text('binance_deposit_duplicate')),
             ]);
         }
     } catch (Throwable $e) {
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => 'تعذر التحقق من الدفع الآن. لم تتم إضافة أي رصيد. أعد المحاولة من زر التحقق في الطلب نفسه.',
+            'text' => wallet_ui_text('binance_check_failed'),
         ]);
     }
 }
@@ -1980,13 +2114,13 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     if ($action === 'quick' || $action === 'custom') {
         $flow = $rshq['wallet_flow'][$userId] ?? null;
         if (!is_array($flow) || ($flow['step'] ?? '') !== 'chargily_dzd_amount') {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'ابدأ اختيار وسيلة الدفع من جديد.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('start_again')]);
             return;
         }
         if ($action === 'custom') {
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => "👛 <b>مبلغ مخصص</b>\\n\\n<blockquote>أرسل المبلغ بالدينار الجزائري (دج).</blockquote>",
+                'text' => wallet_ui_text('custom_dzd_prompt'),
                 'parse_mode' => 'HTML',
                 'reply_markup' => json_encode(['inline_keyboard' => [[['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']]]]),
             ]);
@@ -2015,21 +2149,21 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
                 return;
             }
         if ($key === 'binance_pay' && !wallet_binance_is_configured()) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'Binance Pay غير مهيأ: يلزم ضبط BINANCE_PAY_API_KEY وBINANCE_PAY_SECRET_KEY وBINANCE_PAY_WEBHOOK_URL في Railway.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_config_required')]);
             return;
         }
         $isChargily = in_array($key, ['chargily_edahabia', 'chargily_cib'], true);
         $isLocalDzd = in_array($key, ['baridimob', 'ccp'], true);
         $useChargily = $isChargily && chargily_is_configured();
         if ($isChargily && !$useChargily) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر تفعيل الدفع الإلكتروني حاليًا. يرجى التواصل مع الإدارة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('card_unavailable')]);
             return;
         }
         if ($isLocalDzd && !$useChargily) {
             try {
                 wallet_local_exchange_rate();
             } catch (Throwable $e) {
-                bot('sendMessage', ['chat_id' => $chatId, 'text' => 'وسائل الدفع المحلية غير متاحة مؤقتًا بسبب عدم ضبط سعر الصرف في إعدادات النظام.']);
+                bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('local_unavailable')]);
                 return;
             }
         }
@@ -2097,18 +2231,18 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
     if ($action === 'cancel') {
         $activeFlow = $rshq['wallet_flow'][$userId] ?? null;
         if (is_array($activeFlow) && ($activeFlow['step'] ?? '') === 'binance_pending') {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'لديك طلب Binance Pay قائم. تحقّق من حالته أولاً؛ لا تنشئ طلبًا جديدًا لنفس عملية الدفع.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_cancel_blocked')]);
             return;
         }
         unset($rshq['wallet_flow'][$userId]);
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم إلغاء طلب الشحن.']);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('deposit_cancelled')]);
         return;
     }
     if ($action === 'ack') {
         $flow = $rshq['wallet_flow'][$userId] ?? null;
         if (!is_array($flow) || ($flow['step'] ?? '') !== 'acknowledge' || empty($flow['proof_file_id'])) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'انتهت جلسة طلب الشحن. ابدأ من جديد.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('deposit_session_expired')]);
             return;
         }
         unset($rshq['wallet_flow'][$userId]);
@@ -2152,7 +2286,7 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
         } catch (Throwable $e) {
             $rshq['wallet_flow'][$userId] = $flow;
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => '⚠️ تعذر تسجيل طلب الشحن. لم تتم إضافة أي رصيد؛ أعد المحاولة من زر الإقرار.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('deposit_created_failed')]);
         }
         return;
     }
@@ -2647,13 +2781,13 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
     if ($step === 'local_dzd_amount') {
         $digits = preg_replace('/[ ,٬]/u', '', $text);
         if (!is_string($digits) || !preg_match('/^[0-9]{1,9}$/', $digits)) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل مبلغًا صحيحًا بالدينار دون كسور، مثال: 2500.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('amount_invalid_local')]);
             return true;
         }
         $dzd = (int) $digits;
         try { $usdCents = wallet_dzd_to_usd_cents($dzd); }
         catch (Throwable $e) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'المبلغ غير صالح. الحد الأدنى ' . wallet_local_exchange_rate() . ' دج، ويجب أن يكون من مضاعفات 5 دج.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => str_replace('{rate}', (string) wallet_local_exchange_rate(), wallet_ui_text('amount_local_min'))]);
             return true;
         }
         if ($usdCents > 100000000) {
@@ -2667,8 +2801,8 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
         bot('sendMessage', ['chat_id' => $chatId, 'text' => (string) $flow['method'] === 'baridimob'
-            ? 'أرسل رقم عملية BaridiMob الرقمي كما هو، مع الحفاظ على الأصفار في بدايته.'
-            : 'أرسل صورة إيصال CCP. لا نطلب رقم عملية لـ CCP.']);
+            ? wallet_ui_text('baridi_reference_prompt')
+            : wallet_ui_text('ccp_proof_prompt')]);
         return true;
     }
     if ($step === 'requested_amount' || $step === 'actual_amount') {
@@ -2677,14 +2811,14 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             if ($amount < 100) throw new InvalidArgumentException('الحد الأدنى دولار واحد.');
             if ($amount > 100000000) throw new InvalidArgumentException('المبلغ أكبر من الحد.');
         } catch (Throwable $e) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل مبلغًا بالدولار صالحًا، مثال: 10.00 (الحد الأقصى 1,000,000 دولار).']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('amount_invalid_usd')]);
             return true;
         }
         if ($step === 'requested_amount') {
             $flow['requested_cents'] = $amount;
             if (($flow['method'] ?? '') === 'binance_pay') {
                 if (!wallet_binance_is_configured()) {
-                    bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر إنشاء طلب Binance Pay لأن إعدادات التاجر أو رابط HTTPS للـ webhook غير مكتملة. لم ننشئ طلبًا جديدًا.']);
+                    bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_create_failed')]);
                     return true;
                 }
                 $binanceEnabled = false;
@@ -2695,7 +2829,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                     }
                 }
                 if (!$binanceEnabled) {
-                    bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم إيقاف Binance Pay من الإدارة قبل إنشاء الطلب. اختر وسيلة دفع متاحة.']);
+                    bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('binance_disabled')]);
                     return true;
                 }
                 $tradeNo = (string) ($flow['merchant_trade_no'] ?? '');
@@ -2725,7 +2859,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                     wallet_send_binance_checkout($chatId, $tradeNo, '');
                     bot('sendMessage', [
                         'chat_id' => $chatId,
-                        'text' => 'تعذر تأكيد إنشاء رابط الدفع. احتفظنا برقم الطلب نفسه لتجنب التكرار؛ استخدم زر التحقق أو تواصل مع الإدارة إذا لم يظهر رابط الدفع.',
+                        'text' => wallet_ui_text('binance_keep_order'),
                     ]);
                 }
                 return true;
@@ -2733,12 +2867,12 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             $flow['step'] = 'actual_amount';
             $rshq['wallet_flow'][$userId] = $flow;
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل المبلغ الذي حوّلته فعليًا بالدولار (مثال: 10.00).']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('actual_amount_prompt')]);
         } else {
             if ($amount > (int) ($flow['requested_cents'] ?? 0)) {
                 bot('sendMessage', [
                     'chat_id' => $chatId,
-                    'text' => 'المبلغ المحوّل لا يمكن أن يتجاوز المبلغ المطلوب. أرسل المبلغ الصحيح أو ألغِ الطلب وابدأ من جديد.',
+                    'text' => wallet_ui_text('actual_amount_exceeds'),
                 ]);
                 return true;
             }
@@ -2747,8 +2881,8 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             $rshq['wallet_flow'][$userId] = $flow;
             SETJSON($rshq);
             $referencePrompt = (string) ($flow['method'] ?? '') === 'usdt_trc20'
-                ? 'أرسل TXID معاملة TRON (64 خانة hex). يمكنك إرسال المعرّف مع أو دون 0x.'
-                : 'أرسل رقم العملية أو TXID الخاص بالتحويل.';
+                ? wallet_ui_text('txid_prompt')
+                : wallet_ui_text('reference_prompt');
             bot('sendMessage', ['chat_id' => $chatId, 'text' => $referencePrompt]);
         }
         return true;
@@ -2756,7 +2890,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
     if ($step === 'chargily_pending_payment') {
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => '⏳ طلب الدفع ما زال قيد الانتظار. افتح زر الدفع لإكمال العملية؛ سيُضاف الرصيد تلقائيًا بعد تأكيد العملية.',
+            'text' => wallet_ui_text('cib_pending'),
         ]);
         return true;
     }
@@ -2770,7 +2904,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $lastPhoto = $photos[count($photos) - 1] ?? null;
         $fileId = is_object($lastPhoto) ? (string) ($lastPhoto->file_id ?? '') : (string) ($lastPhoto['file_id'] ?? '');
         if ($fileId === '') {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر قراءة الصورة. أعد إرسالها.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('proof_image_error')]);
             return true;
         }
         $flow['proof_file_id'] = $fileId;
@@ -2789,7 +2923,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
                 . 'اضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '☑️ أقر بصحة البيانات وأوافق على المراجعة', 'callback_data' => 'w|ack']],
+                [['text' => wallet_ui_text('acknowledge'), 'callback_data' => 'w|ack']],
                 [['text' => '❌ إلغاء', 'callback_data' => 'w|cancel']],
             ]]),
         ]);
@@ -2798,14 +2932,14 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
     if ($step === 'reference') {
         if ((string) ($flow['method'] ?? '') === 'baridimob') {
             if (!preg_match('/^[0-9]{6,32}$/', $text)) {
-                bot('sendMessage', ['chat_id' => $chatId, 'text' => 'مرجع BaridiMob يجب أن يحتوي على أرقام فقط، مع الحفاظ على الأصفار الأولى.']);
+                bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('baridi_reference_invalid')]);
                 return true;
             }
         } elseif ((string) ($flow['method'] ?? '') === 'ccp') {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'CCP لا يحتاج إلى رقم عملية. أرسل صورة الإيصال مباشرة.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('ccp_no_reference')]);
             return true;
         } elseif ($text === '' || mb_strlen($text) > 160) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل مرجع تحويل صالحًا لا يتجاوز 160 حرفًا.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('reference_invalid')]);
             return true;
         }
         if ((string) ($flow['method'] ?? '') === 'usdt_trc20') {
@@ -2814,7 +2948,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             } catch (InvalidArgumentException $e) {
                 bot('sendMessage', [
                     'chat_id' => $chatId,
-                    'text' => 'TXID غير صالح. أرسل معرّف معاملة TRON المكوّن من 64 خانة hex، ويمكنك نسخه مع أو دون 0x.',
+                    'text' => wallet_ui_text('txid_invalid'),
                 ]);
                 return true;
             }
@@ -2823,13 +2957,13 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $flow['step'] = 'proof';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل صورة واضحة لإثبات التحويل.']);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('proof_prompt')]);
         return true;
     }
     if ($step === 'proof') {
         $photos = $message->photo ?? [];
         if (!is_array($photos) || !$photos) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'أرسل صورة الإيصال كصورة، أو اكتب /cancel للإلغاء.']);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('proof_as_photo')]);
             return true;
         }
         $lastPhoto = $photos[count($photos) - 1] ?? null;
@@ -2857,7 +2991,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         return true;
     }
     if ($step === 'acknowledge') {
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'اضغط زر الإقرار في رسالة مراجعة البيانات لإرسال طلبك.']);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('generic_review')]);
         return true;
     }
     return false;
