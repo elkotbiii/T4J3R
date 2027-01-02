@@ -130,6 +130,10 @@ $check(array_column(oneclickdz_bill_input_schema('SEACO'), 'key') === ['client',
 $check(array_column(oneclickdz_bill_input_schema('AADL'), 'key') === ['codeloc'], 'AADL manual form field');
 $check(array_column(oneclickdz_bill_input_schema('Algérie Télécom'), 'key') === ['phone_number'], 'Algerie Telecom manual-only phone field');
 $check(oneclickdz_ade_epk_normalize('17040 2E103 152HK 0331P 1GI6Q') === '170402E103152HK0331P1GI6Q', 'ADE EPK five groups normalized');
+$check(oneclickdz_seaal_qr_parse('https://fatourati.seaal.dz/142384/140127') === ['code_client' => '142384', 'code_contrat' => '140127'], 'SEAAL QR URL extracts client and contract codes');
+$check(oneclickdz_seaal_qr_parse('https://fatourati.seaal.dz/142384/140127?x=1') === null, 'SEAAL QR parser rejects query-bearing URLs');
+$check(oneclickdz_seaal_qr_parse('https://evil.example/142384/140127') === null, 'SEAAL QR parser rejects non-SEAAL hosts');
+
 $check(oneclickdz_ade_epk_normalize('170402E103152HK0331P1GI6Q') !== null, 'ADE EPK compact value accepted');
 $check(oneclickdz_ade_epk_normalize('17040 2E103') === null, 'short ADE EPK rejected');
 $check(oneclickdz_bill_account_is_valid('ADE', ['electronic_payment_key' => '17040 2E103 152HK 0331P 1GI6Q']), 'valid ADE EPK accepted');
