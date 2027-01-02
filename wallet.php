@@ -683,6 +683,7 @@ function wallet_chargily_record_verified_payment(mysqli $db, string $checkoutId,
         if((int)$verified['amount']!==(int)$local['amount_dzd']
             || strtoupper((string)$verified['currency'])!==strtoupper((string)$local['currency'])
             || !in_array((string)$local['payment_method'],['cib','edahabia'],true)
+            || (trim((string)($verified['payment_method']??''))!=='' && strtolower(trim((string)$verified['payment_method']))!==strtolower((string)$local['payment_method']))
             || ((string)($local['checkout_id']??'')!=='' && !hash_equals((string)$local['checkout_id'],$checkoutId))){
             $db->rollback();error_log('[chargily] paid checkout amount/currency/order mismatch');
             return ['ok'=>false,'http_code'=>422,'error'=>'checkout mismatch'];
