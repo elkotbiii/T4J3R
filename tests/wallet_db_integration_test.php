@@ -2227,11 +2227,18 @@ $mobileLedgerStmt->bind_param('s', $mobileLedgerKey);
 $mobileLedgerStmt->execute();
 $mobileLedgerCount = (int) $mobileLedgerStmt->get_result()->fetch_assoc()['n'];
 $mobileOrder = oneclickdz_order_find($db, 910071, $mobileRefundRef);
+$mobileRefundDiagnostics = [
+    'first_state' => $mobileRefundState,
+    'retry_state' => $mobileRefundRetry,
+    'order_status' => $mobileOrder['status'] ?? null,
+    'balance' => wallet_balance($db, 910071),
+    'ledger_count' => $mobileLedgerCount,
+];
 $check($mobileRefundState === 'REFUNDED' && $mobileRefundRetry === 'REFUNDED'
     && $mobileOrder && $mobileOrder['status'] === 'REFUNDED'
     && wallet_balance($db, 910071) === 500
     && $mobileLedgerCount === 1,
-    'mobile provider refund and REFUNDED order state commit atomically and remain idempotent');
+    'mobile provider refund and REFUNDED order state commit atomically and remain idempotent: ' . json_encode($mobileRefundDiagnostics));
 
 $fulfilledMobileResult = oneclickdz_mobile_apply_status($db, 910073, $fulfilledMobileRef, 'REFUNDED');
 $check($fulfilledMobileResult === 'FULFILLED'
