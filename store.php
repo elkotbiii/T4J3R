@@ -2426,7 +2426,7 @@ function store_show_offer(mysqli $db, array $rshq, $chat_id, $message_id, int $o
         bot('EditMessageText', [
             'chat_id' => $chat_id,
             'message_id' => $message_id,
-            'text' => '⚠️ هذا العرض غير متاح حاليًا أو لم يُضبط سعره بالدولار.',
+            'text' => '⚠️ هذا العرض غير متاح حاليًا أو لم يُضبط سعره.',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => '🔙 العودة إلى العروض', 'callback_data' => 'st|s|' . (int) $svc['id'] . '|0']],
             ]]),
@@ -2568,7 +2568,7 @@ function store_begin_offer(mysqli $db, array &$rshq, $chat_id, $uid, int $offerI
         || (string) ($svc['availability_status'] ?? 'available') !== 'available'
         || !store_service_has_verified_provider_cost($svc)
         || (int) ($offer['price_usd_cents'] ?? 0) <= 0) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ هذا العرض غير متاح أو لم يُضبط سعره بالدولار بعد.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ هذا العرض غير متاح أو لم يُضبط سعره بعد.']);
         return;
     }
     if ((string) ($svc['provider'] ?? '') === 'canboso') {
@@ -2637,7 +2637,7 @@ function store_send_confirm(mysqli $db, array &$rshq, $chat_id, $uid): void
         || (string) ($svc['availability_status'] ?? 'available') !== 'available'
         || !store_service_has_verified_provider_cost($svc)) {
         store_flow_set($rshq, $uid, null);
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ لا يمكن بيع هذا المنتج قبل توفر سعر موثوق من المزود بالدولار.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ لا يمكن بيع هذا المنتج قبل توفر سعر موثوق من المزود.']);
         return;
     }
     $inputs = is_array($flow['values'] ?? null) ? $flow['values'] : [];
@@ -2662,7 +2662,7 @@ function store_send_confirm(mysqli $db, array &$rshq, $chat_id, $uid): void
         : (int) ($offer['price_usd_cents'] ?? 0);
     if ($price <= 0) {
         store_flow_set($rshq, $uid, null);
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ هذا العرض لا يملك سعرًا صالحًا بالدولار؛ أوقفنا الشراء.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ هذا العرض لا يملك سعرًا صالحًا؛ أوقفنا الشراء.']);
         return;
     }
 
@@ -2727,7 +2727,7 @@ function store_send_confirm(mysqli $db, array &$rshq, $chat_id, $uid): void
         '💰 السعر: <b>' . store_usd_money($price) . '</b>',
     ];
     if ($useProvider && $totalMinor > 0) {
-        $lines[] = '💵 سعر المزود: $' . number_format($totalMinor / 100, 2, '.', '');
+        $lines[] = '💵 سعر المزود: ' . store_usd_money($totalMinor);
     }
     $lines[] = '💳 رصيد محفظتك: <b>' . store_usd_money($balance) . '</b>';
     if (!empty($flow['values'])) {
@@ -2743,8 +2743,8 @@ function store_send_confirm(mysqli $db, array &$rshq, $chat_id, $uid): void
     $lines[] = '';
     $enough = $price > 0 && $balance >= $price;
     $lines[] = $enough
-        ? '✅ رصيد الدولار كافٍ. اضغط «تأكيد الدفع» ليُخصم المبلغ ويُرسل الطلب.'
-        : ($price <= 0 ? '⛔ سعر هذا العرض بالدولار غير مضبوط؛ أوقفنا الشراء لحماية رصيدك.' : '⚠️ رصيد الدولار لا يكفي. اشحن محفظتك أولًا ثم أعد المعاينة.');
+        ? '✅ رصيد محفظتك كافٍ. اضغط «تأكيد الدفع» ليُخصم المبلغ ويُرسل الطلب.'
+        : ($price <= 0 ? '⛔ سعر هذا العرض غير مضبوط؛ أوقفنا الشراء لحماية رصيدك.' : '⚠️ رصيد محفظتك لا يكفي. اشحنها أولًا ثم أعد المعاينة.');
 
     $buttons = [];
     if ($enough) {
@@ -3214,12 +3214,12 @@ function store_pay(mysqli $db, array &$rshq, $chat_id, $uid): void
         || !store_service_has_verified_provider_cost($svc)
         || (int) ($offer['price_usd_cents'] ?? 0) <= 0) {
         store_flow_set($rshq, $uid, null);
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ هذا العرض لم يعد متاحًا أو لا يملك سعرًا صالحًا بالدولار.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ هذا العرض لم يعد متاحًا أو لا يملك سعرًا صالحًا.']);
         return;
     }
     if (($flow['currency'] ?? '') !== 'USD') {
         store_flow_set($rshq, $uid, null);
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'ℹ️ تم تحديث نظام الدفع إلى الدولار. أعد بدء الطلب للحصول على معاينة جديدة.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => 'ℹ️ تم تحديث إعدادات الطلب. أعد بدءه للحصول على معاينة جديدة.']);
         return;
     }
     $providerType = (string) ($svc['provider'] ?? 's7sh');
@@ -3251,11 +3251,11 @@ function store_pay(mysqli $db, array &$rshq, $chat_id, $uid): void
     }
     $balance = wallet_balance($db, (int) $uid);
     if ($price <= 0) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ سعر هذا العرض بالدولار غير مضبوط. أوقفنا الشراء، راجع الإدارة.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⛔ سعر هذا العرض غير مضبوط. أوقفنا الشراء، راجع الإدارة.']);
         return;
     }
     if ($balance < $price) {
-        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ رصيد محفظتك بالدولار لا يكفي لإتمام الطلب.']);
+        bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ رصيد محفظتك لا يكفي لإتمام الطلب.']);
         return;
     }
 
