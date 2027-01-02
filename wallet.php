@@ -3456,26 +3456,6 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
     }
     return false;
 }
- . intdiv($absolute, 100) . '.' . str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT);
-}
-
-/**
- * Format a USD-cent amount in the active user's display currency.
- * Ledger values remain USD cents; this function only changes presentation.
- */
-function wallet_format_display_currency(int $usdCents, ?string $currency = null): string
-{
-    $currency = $currency ?? (string) ($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD');
-    if ($currency !== 'DZD') return wallet_format_display_currency($usdCents);
-
-    $rate = wallet_local_exchange_rate();
-    $negative = $usdCents < 0;
-    $absolute = abs($usdCents);
-    $wholeDzd = intdiv($absolute, 100) * $rate;
-    $fractionDzd = intdiv(($absolute % 100) * $rate + 50, 100);
-    $dzd = $wholeDzd + $fractionDzd;
-    return ($negative ? '-' : '') . wallet_format_dzd($dzd);
-}
 
 function wallet_env_value(string $name): string
 {
