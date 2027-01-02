@@ -1161,6 +1161,13 @@ function wallet_approve_deposit(mysqli $db, int $depositId, int $adminId, ?calla
         $update->bind_param('ss', $adminString, $depositIdString);
         if (!$update->execute() || $update->affected_rows !== 1) throw new RuntimeException('تعذر اعتماد طلب الإيداع.');
         $update->close();
+        if ((string)$deposit['payment_method']==='chargily_cib') {
+            $cu=$db->prepare("UPDATE wallet_chargily_checkouts SET status='approved',credited_at=CURRENT_TIMESTAMP WHERE deposit_id=? AND status='payment_received'");
+            if(!$cu)throw new RuntimeException('تعذر تثبيت اعتماد فاتورة CIB / SATIM.');
+            $cu->bind_param('i',$depositId);
+            if(!$cu->execute()||$cu->affected_rows!==1){$cu->close();throw new RuntimeException('تعذر تثبيت اعتماد فاتورة CIB / SATIM.');}
+            $cu->close();
+        }
         $db->commit();
         return $credit;
     } catch (Throwable $e) {
@@ -1337,13 +1344,6 @@ function wallet_refund_store_order(mysqli $db, int $orderId, int $actorId = 0, s
             throw new RuntimeException('تعذر تثبيت استرجاع الطلب.');
         }
         $update->close();
-        if ((string)$deposit['payment_method']==='chargily_cib') {
-            $cu=$db->prepare("UPDATE wallet_chargily_checkouts SET status='approved',credited_at=CURRENT_TIMESTAMP WHERE deposit_id=? AND status='payment_received'");
-            if(!$cu)throw new RuntimeException('تعذر تثبيت اعتماد فاتورة CIB / SATIM.');
-            $cu->bind_param('i',$depositId);
-            if(!$cu->execute()||$cu->affected_rows!==1){$cu->close();throw new RuntimeException('تعذر تثبيت اعتماد فاتورة CIB / SATIM.');}
-            $cu->close();
-        }
         $db->commit();
         return $credit;
     } catch (Throwable $e) {
