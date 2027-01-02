@@ -1556,6 +1556,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'admin_match_deposit_closed' => 'طلب الشحن مغلق أو مرفوض',
             'admin_match_receipt_mismatch' => 'الإيصال لا يطابق الحدث',
             'admin_txid' => 'TXID:',
+            'admin_contract' => 'عقد USDT:',
             'admin_event_index' => 'فهرس الحدث:',
             'admin_sender' => 'المرسل:',
             'admin_recipient' => 'المستلم:',
@@ -1723,6 +1724,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'admin_match_deposit_closed' => 'Top-up request is closed or rejected',
             'admin_match_receipt_mismatch' => 'Receipt does not match the event',
             'admin_txid' => 'TXID:',
+            'admin_contract' => 'USDT contract:',
             'admin_event_index' => 'Event index:',
             'admin_sender' => 'Sender:',
             'admin_recipient' => 'Recipient:',
@@ -1981,7 +1983,7 @@ function wallet_show_admin(mysqli $db, int $chatId): void
 
     // TRC-20 events are evidence-only. Show verified receipt matches and
     // quarantined mismatches for visibility; never offer a wallet-credit button here.
-    $tronEvents = $db->query("SELECT transaction_id,event_index,sender_address,recipient_address,
+    $tronEvents = $db->query("SELECT transaction_id,event_index,contract_address,sender_address,recipient_address,
         amount_cents,status,matched_deposit_id,match_status,created_at FROM tron_usdt_events
         WHERE status IN ('pending_review','review_required')
         ORDER BY created_at DESC,id DESC LIMIT 20");
@@ -2001,6 +2003,7 @@ function wallet_show_admin(mysqli $db, int $chatId): void
                 'chat_id' => $chatId,
                 'text' => $statusLabel
                     . "\n" . wallet_ui_text('admin_txid', $lang) . ' ' . (string) $event['transaction_id']
+                    . "\n" . wallet_ui_text('admin_contract', $lang) . ' ' . (string) $event['contract_address']
                     . "\n" . wallet_ui_text('admin_event_index', $lang) . ' ' . (int) $event['event_index']
                     . "\n" . wallet_ui_text('admin_sender', $lang) . ' ' . (string) $event['sender_address']
                     . "\n" . wallet_ui_text('admin_recipient', $lang) . ' ' . (string) $event['recipient_address']
