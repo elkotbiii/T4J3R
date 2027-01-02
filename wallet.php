@@ -3153,7 +3153,6 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $flow['step'] = 'stars_invoice';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
-        $usdDisplay = sprintf('%.2f', $usdCents / 100);
         $invoicePayload = 'stars_payment|' . $stars . '|' . (int) $userId . '|' . $nonce;
         // Telegram verifies the XTR invoice before the wallet is credited.
         try {
