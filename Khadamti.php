@@ -2485,6 +2485,22 @@ if ($message !== null && $from_id && str_starts_with((string) ($rshq['mode'][$fr
                 $providerId = $providerId !== '' ? $providerId : (string) ($statusResult['data']['topupId'] ?? $statusResult['data']['_id'] ?? '');
                 $trackedOrder['status'] = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
                     $supplierStatus, $providerId !== '' ? $providerId : null);
+            } elseif ($serviceKey === 'bill') {
+                // Bill tracking must settle the reserved wallet through the quote record;
+                // updating only the order row would leave refunds/receipts inconsistent.
+                $billPayment = oneclickdz_bill_payment_find_by_reference($db, (int) $from_id, $reference);
+                if ($billPayment && preg_match('/^[a-f0-9]{24}$/i', (string) ($billPayment['transaction_id'] ?? ''))
+                    && (string) ($billPayment['bill_id'] ?? '') !== '') {
+                    $applied = oneclickdz_bill_apply_provider_state(
+                        $db, (int) $from_id, (int) $chat_id,
+                        (string) $billPayment['transaction_id'], (string) $billPayment['bill_id'],
+                        $supplierStatus
+                    );
+                    $trackedOrder['status'] = (string) ($applied['status'] ?? 'UNKNOWN');
+                } else {
+                    // Fail closed: don't alter order/wallet state without the matching quote.
+                    error_log('OneClickDZ bill tracking could not resolve payment reference to quote.');
+                }
             } else {
                 oneclickdz_order_update_status($db, (int) $from_id, $reference, $supplierStatus, $providerId !== '' ? $providerId : null);
                 $trackedOrder['status'] = $supplierStatus;
