@@ -47,6 +47,57 @@ $invalidMobileRef = false;
 try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'bad'); }
 catch (InvalidArgumentException $e) { $invalidMobileRef = true; }
 $check($invalidMobileRef, 'mobile send rejects malformed reference before API access');
+$check(oneclickdz_mobile_customer_price_dzd(500, '0.98') === 500, 'Mobilis 2 percent supplier discount keeps 500 DZD customer price');
+$check(oneclickdz_mobile_customer_price_dzd(1000, '0.995') === 1000, 'Djezzy/Ooredoo 0.5 percent supplier discount keeps 1000 DZD customer price');
+$check(oneclickdz_mobile_customer_price_dzd(10000, '0.995') === 10000, 'mobile customer price remains exact for 10000 DZD top-up');
+require_once __DIR__ . '/../oneclickdz_flexy.php';
+require_once __DIR__ . '/../oneclickdz_gifts.php';
+require_once __DIR__ . '/../oneclickdz_free_gifts.php';
+require_once __DIR__ . '/../cr7_levels.php';
+
+$checks = 0;
+$check = static function (bool $condition, string $label) use (&$checks): void {
+    if (!$condition) {
+        fwrite(STDERR, "FAIL: {$label}\n");
+        exit(1);
+    }
+    $checks++;
+};
+
+$check(oneclickdz_mobile_operator('0779145485') === 'DJEZZY', '07 maps to Djezzy');
+$check(oneclickdz_mobile_refund_message(['refund_message' => '  سبب الإرجاع  ']) === 'سبب الإرجاع', 'mobile refund message is trimmed and preserved');
+$check(oneclickdz_mobile_refund_message([]) === 'لم تكتمل التعبئة وأعاد المزود المبلغ إلى محفظتك.', 'mobile refund message has a safe Arabic fallback');
+$check(mb_strlen(oneclickdz_mobile_refund_message(['refund_message' => str_repeat('a', 600)]), 'UTF-8') === 400, 'mobile refund message is bounded to 400 UTF-8 characters');
+$check(oneclickdz_mobile_operator('0551234567') === 'OOREDOO', '05 maps to Ooredoo');
+$check(oneclickdz_mobile_operator('0661234567') === 'MOBILIS', '06 maps to Mobilis');
+$check(oneclickdz_mobile_operator('0461234567') === null, 'unsupported prefix rejected');
+$check(oneclickdz_mobile_operator('061234567') === null, 'short number rejected');
+$check(oneclickdz_normalize_mobile('07 79-145-485') === '0779145485', 'mobile number normalized');
+$mobilePlanFixture = [
+    'dynamicPlans' => [
+        ['code' => 'PREPAID_DJEZZY', 'name' => 'Djezzy Prepaid', 'operator' => 'Djezzy', 'cost' => 0.995, 'isEnabled' => true, 'min_amount' => 100, 'max_amount' => 10000],
+        ['code' => 'FACTURE_DJEZZY', 'name' => 'Djezzy Bill', 'operator' => 'Djezzy', 'cost' => 0.995, 'isEnabled' => true, 'min_amount' => 100, 'max_amount' => 10000],
+        ['code' => 'PREPAID_OOREDOO', 'name' => 'Ooredoo Prepaid', 'operator' => 'Ooredoo', 'cost' => 0.98, 'isEnabled' => true, 'min_amount' => 100, 'max_amount' => 5000],
+        ['code' => 'PREPAID_MOBILIS_OFF', 'name' => 'Disabled Mobilis', 'operator' => 'Mobilis', 'cost' => 0.98, 'isEnabled' => false, 'min_amount' => 100, 'max_amount' => 5000],
+    ],
+];
+$regularMobilePlans = oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'DJEZZY', 'REGULAR');
+$check(count($regularMobilePlans) === 1 && $regularMobilePlans[0]['code'] === 'PREPAID_DJEZZY', 'mobile regular plans are filtered by operator and enabled status');
+$invoiceMobilePlans = oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'DJEZZY', 'INVOICE');
+$check(count($invoiceMobilePlans) === 1 && $invoiceMobilePlans[0]['code'] === 'FACTURE_DJEZZY', 'mobile invoice plans use FACTURE plan codes');
+$check(count(oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'OOREDOO', 'REGULAR')) === 1, 'mobile plan filtering supports Ooredoo');
+$check(count(oneclickdz_mobile_dynamic_plans($mobilePlanFixture, 'MOBILIS', 'REGULAR')) === 0, 'disabled mobile plans are never offered');
+$check(oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'CR7MOB-20270102120000-0123456789ABCDEF') === [
+    'plan_code' => 'PREPAID_DJEZZY', 'MSSIDN' => '0779145485', 'amount' => 500, 'ref' => 'CR7MOB-20270102120000-0123456789ABCDEF'
+], 'mobile send payload matches documented v3 contract');
+$invalidMobilePayload = false;
+try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 0, 'CR7MOB-20270102120000-0123456789ABCDEF'); }
+catch (InvalidArgumentException $e) { $invalidMobilePayload = true; }
+$check($invalidMobilePayload, 'mobile send rejects zero amount before API access');
+$invalidMobileRef = false;
+try { oneclickdz_mobile_send_payload('PREPAID_DJEZZY', '0779145485', 500, 'bad'); }
+catch (InvalidArgumentException $e) { $invalidMobileRef = true; }
+$check($invalidMobileRef, 'mobile send rejects malformed reference before API access');
 $check(oneclickdz_mobile_customer_price_dzd(500, '0.995') === 500, '498 DZD supplier cost rounds to 500 DZD with 2 DZD margin');
 $check(oneclickdz_mobile_customer_price_dzd(1000, '0.998') === 1000, '998 DZD supplier cost rounds to 1000 DZD with 2 DZD margin');
 $check(oneclickdz_mobile_customer_price_dzd(1000, '0.997') === 1000, '997 DZD supplier cost rounds to 1000 DZD with 3 DZD margin');
@@ -126,7 +177,12 @@ $check($invalid4g['ok'] === false && $invalid4g['error_code'] === 'ERR_PHONE', '
 $invalidTypeRejected = false;
 try { oneclickdz_internet_products('MOBILE'); } catch (InvalidArgumentException $e) { $invalidTypeRejected = true; }
 $check($invalidTypeRejected, 'internet products only accept ADSL or 4G');
-$check(oneclickdz_internet_customer_price(980) === 1030, 'internet customer price adds configured default fixed markup');
+$check(oneclickdz_internet_customer_price(490, 500) === 500, 'ADSL/4G 500 DZD offer is sold at face value');
+$check(oneclickdz_internet_customer_price(980, 1000) === 1000, 'internet 1000 DZD offer is sold at face value');
+$check(oneclickdz_internet_customer_price(1960, 2000) === 2000, 'internet 2000 DZD offer is sold at face value');
+$check(oneclickdz_internet_customer_price(2940, 3000) === 3000, 'internet 3000 DZD offer is sold at face value');
+$check(oneclickdz_internet_customer_price(9800, 10000) === 10000, 'internet 10000 DZD offer is sold at face value');
+$check(oneclickdz_internet_customer_price(500, 500) === 500, 'internet exact supplier cost keeps face value');
 $check(oneclickdz_internet_send_payload('ADSL', '033123456', 1500, 'CR7-TEST-123456') === [
     'type' => 'ADSL', 'number' => '033123456', 'value' => 1500, 'ref' => 'CR7-TEST-123456'
 ], 'internet send uses documented v3 payload');
