@@ -144,6 +144,10 @@ $check(oneclickdz_sandbox_sonelgaz_invoice_is_test('4004004004'), 'SONELGAZ sand
 $check(oneclickdz_sandbox_sonelgaz_invoice_is_test('6006006006'), 'SONELGAZ sandbox refund test invoice is recognized');
 $check(oneclickdz_sandbox_sonelgaz_invoice_is_test('0000000003'), 'SONELGAZ sandbox no-bills test invoice is recognized');
 $check(!oneclickdz_sandbox_sonelgaz_invoice_is_test('116260203374'), 'real customer SONELGAZ invoice is blocked from misleading sandbox default');
+$check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '9876543210', 'amount_without_stamp' => '1200.00', 'ebb_key' => '123456']), 'documented SONELGAZ sandbox account with 10-digit invoice and 6-digit EBB is accepted');
+$check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827']), 'SONELGAZ QR account with 12-digit invoice and 3-digit EBB remains accepted');
+$check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '9876543210', 'amount_without_stamp' => '1200.00', 'ebb_key' => '12']), 'SONELGAZ EBB shorter than documented formats is rejected');
+
 
 
 
