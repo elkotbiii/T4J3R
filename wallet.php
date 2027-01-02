@@ -914,6 +914,11 @@ function wallet_create_deposit(
     bool $allowDisabledMethod = false,
     int $actualAmountDzd = 0
 ): int {
+    if ($paymentMethod === 'usdt_trc20') {
+        // Canonicalize at the persistence boundary so alternate TXID spellings
+        // (uppercase or an optional 0x prefix) cannot bypass the single-use guard.
+        $paymentReference = tron_usdt_normalize_transaction_id($paymentReference);
+    }
     $isLocalDzd = in_array($paymentMethod, ['baridimob', 'ccp'], true);
     $validReference = $paymentMethod === 'ccp' ? trim($paymentReference) === ''
         : ($paymentMethod === 'baridimob' ? (bool) preg_match('/^[0-9]{6,32}$/', $paymentReference)
