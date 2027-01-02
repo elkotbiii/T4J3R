@@ -97,6 +97,12 @@ putenv('LOCAL_DZD_PER_USD=250');
 $check(wallet_format_usd(0) === '$0.00', 'zero formatting');
 $check(wallet_format_usd(12345) === '$123.45', 'positive formatting');
 $check(wallet_format_usd(-5) === '-$0.05', 'negative formatting');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
+$check(wallet_format_display_currency(100) === '$1.00', 'USD display preference preserves dollar formatting');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
+$check(wallet_format_display_currency(100) === '250 دج', 'DZD display preference converts one dollar to 250 DZD');
+$check(wallet_format_display_currency(123) === '308 دج', 'DZD display preference rounds half dinars consistently');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
 $check(wallet_reference_hash(' TX-001 ') === wallet_reference_hash('tx-001'), 'payment reference normalization');
 $txidFixture = str_repeat('a1', 32);
 $check(tron_usdt_normalize_transaction_id($txidFixture) === $txidFixture,
