@@ -17,6 +17,9 @@ $check(store_pricing_calculate_cents(1000, 'percent', 0) === 1000, 'zero markup'
 $check(store_usd_decimal_to_micros('0.000001') === 1, 'S7SH provider price parsing preserves exact micro-dollar values');
 $check(store_usd_unit_micros_to_cents(5000, 1000) === 500, 'S7SH unit pricing multiplies before cent rounding');
 $check(store_usd_money(12345) === '$123.45', 'USD formatting');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
+$check(store_usd_money(400) === '1,000 دج', 'S7SH catalog price follows the selected DZD display currency');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
 $adminInputNotice = store_admin_order_input_notice(['email' => 'customer@example.test', 'password' => 'do-not-send-this']);
 $check(strpos($adminInputNotice, 'customer@example.test') === false && strpos($adminInputNotice, 'do-not-send-this') === false, 'admin order notice never includes customer input values');
 $check(strpos($adminInputNotice, 'محفوظة في سجل الطلب') !== false, 'admin order notice explains that inputs remain in the order record');
