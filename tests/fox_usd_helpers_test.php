@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../wallet.php';
 require_once __DIR__ . '/../fox_usd.php';
 
 function fox_usd_test_assert(bool $condition, string $message): void
@@ -17,6 +18,9 @@ fox_usd_test_assert(fox_stock(['stock' => 0]) === '0', 'zero stock is preserved'
 fox_usd_test_assert(fox_stock(['available' => true]) === 'متاح', 'boolean stock mapping');
 fox_usd_test_assert(fox_list(['data' => ['countries' => [['id' => 'US']]]])[0]['id'] === 'US', 'nested country list mapping');
 fox_usd_test_assert(fox_usd(125) === '$1.25', 'USD display formatting');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'DZD';
+fox_usd_test_assert(fox_usd(400) === '1,000 دج', 'FOX product prices follow the selected DZD display currency');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = 'USD';
 fox_usd_test_assert(fox_country_display_name(['country_code' => 'DZ', 'country_name' => 'Algeria']) === 'الجزائر', 'Arabic country name');
 fox_usd_test_assert(fox_country_display_name(['name' => 'dz']) === 'الجزائر', 'lowercase country code in name field resolves to Arabic');
 fox_usd_test_assert(fox_country_display_name(['country_code' => 'AF']) === 'أفغانستان', 'country names cover countries outside the previous short list');
