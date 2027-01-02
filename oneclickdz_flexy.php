@@ -585,6 +585,30 @@ function oneclickdz_seaal_qr_parse(string $payload): ?array
     return ['code_client' => $segments[0], 'code_contrat' => $segments[1]];
 }
 
+/** Parse the observed SONELGAZ QR payload layout into the three OneClickDZ account fields.
+ * Layout: invoice-reference-internal-reference-amount-EBP-EBB.
+ * EBP is retained only as a format check; the API schema requires EBB.
+ */
+function oneclickdz_sonelgaz_qr_parse(string $payload): ?array
+{
+    $parts = explode('-', trim($payload));
+    if (count($parts) !== 6
+        || !preg_match('/^[0-9]{12}$/', $parts[0])
+        || !preg_match('/^[A-Z0-9]{6,30}$/i', $parts[1])
+        || !preg_match('/^[0-9]{6,30}$/', $parts[2])
+        || !preg_match('/^(?:0|[1-9][0-9]*)(?:\\.[0-9]{1,2})?$/', $parts[3])
+        || !preg_match('/^[0-9]{3}$/', $parts[4])
+        || !preg_match('/^[0-9]{3}$/', $parts[5])) return null;
+    try { oneclickdz_parse_dzd_centimes($parts[3]); }
+    catch (Throwable $e) { return null; }
+    return [
+        'invoice_number' => $parts[0],
+        'amount_without_stamp' => $parts[3],
+        'ebb_key' => $parts[5],
+        'ebp_key' => $parts[4],
+    ];
+}
+
 function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
 {
     $fields = oneclickdz_bill_partner_fields($partner);
