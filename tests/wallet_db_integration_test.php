@@ -388,6 +388,43 @@ $check(str_contains(wallet_ui_text('ccp_title', 'ar'), 'الشحن بـ CCP / Ba
 $check(wallet_ui_text('cancel', 'en') === '❌ Cancel'
     && wallet_ui_text('back', 'en') === '⬅️ Back',
     'wallet payment keyboard navigation is localized');
+
+$walletPromptKeys = [
+    'payment_details', 'payment_amount_dzd', 'payment_amount_usd', 'payment_amount_local',
+    'custom_dzd_prompt', 'amount_invalid_usd', 'amount_invalid_local', 'amount_local_min',
+    'amount_invalid_dzd', 'actual_amount_prompt', 'actual_amount_exceeds',
+    'reference_prompt', 'txid_prompt', 'baridi_reference_prompt', 'ccp_proof_prompt',
+    'baridi_reference_invalid', 'ccp_no_reference', 'reference_invalid', 'txid_invalid',
+    'proof_prompt', 'proof_as_photo', 'proof_image_error', 'review_title',
+    'review_transferred', 'review_expected', 'review_reference', 'review_ccp_not_required',
+    'acknowledge', 'deposit_registered', 'deposit_requested', 'deposit_admin_review',
+    'deposit_created_failed', 'deposit_session_expired', 'deposit_cancelled',
+    'binance_open_button', 'binance_status_button', 'binance_ready', 'binance_pending',
+    'binance_closed', 'binance_review', 'binance_link_mismatch', 'binance_deposit_pending',
+    'binance_deposit_duplicate', 'binance_check_failed', 'binance_conflict',
+    'binance_not_found', 'binance_create_failed', 'binance_disabled', 'binance_keep_order',
+    'binance_existing', 'binance_cancel_blocked', 'cib_invoice_created', 'cib_pay_button',
+    'cib_cancel', 'cib_invoice_failed', 'cib_invoice_link_error', 'cib_pending',
+    'cib_proof_review', 'generic_review', 'profile_phone_step', 'profile_email_step',
+    'profile_name_step', 'profile_phone_invalid', 'profile_phone_wrong_user',
+    'profile_phone_share', 'profile_email_invalid', 'profile_name_invalid',
+    'profile_save_failed', 'profile_saved', 'profile_cancelled', 'profile_back',
+    'cib_exchange_unavailable', 'cib_customer_unavailable', 'cib_intent_failed',
+];
+foreach ($walletPromptKeys as $promptKey) {
+    $check(wallet_ui_text($promptKey, 'ar') !== $promptKey
+        && wallet_ui_text($promptKey, 'en') !== $promptKey,
+        'wallet prompt ' . $promptKey . ' is localized in Arabic and English');
+}
+$binancePrompt = str_replace('{trade}', 'CI-ORDER-123', wallet_ui_text('binance_ready', 'en'));
+$depositPrompt = str_replace('{id}', '42', wallet_ui_text('deposit_registered', 'en'));
+$check(str_contains($binancePrompt, 'CI-ORDER-123') && str_contains($binancePrompt, "\n")
+    && !str_contains($binancePrompt, chr(92) . 'n'),
+    'localized Binance checkout prompt interpolates order number and renders real line breaks');
+$check(str_contains($depositPrompt, '#42')
+    && str_contains(wallet_ui_text('payment_details', 'en'), 'Payment method')
+    && str_contains(wallet_ui_text('payment_details', 'ar'), 'وسيلة الدفع'),
+    'localized deposit confirmation and method labels render correctly');
 // Local DZD deposits: CCP requires no transfer reference; BaridiMob keeps leading zeros.
 // Neither request credits funds until an admin approves it, and the approval stores the FX snapshot.
 putenv('LOCAL_DZD_PER_USD=250');
