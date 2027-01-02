@@ -1096,6 +1096,29 @@ function store_product_custom_emoji_id(string $name): string
     return '';
 }
 
+/**
+ * Resolve a Telegram Premium custom emoji ID for a button from its semantic label.
+ * The catalogue IDs are shared with the custom emoji renderer used in message text.
+ */
+function store_button_custom_emoji_id(string $label): string
+{
+    $normalized = mb_strtolower(trim($label), 'UTF-8');
+    if ($normalized === '') {
+        return '';
+    }
+
+    foreach (store_custom_emoji_catalog() as [$emoji, $id, $needles]) {
+        foreach ($needles as $needle) {
+            $needle = mb_strtolower(trim((string) $needle), 'UTF-8');
+            if ($needle !== '' && mb_strpos($normalized, $needle) !== false) {
+                return (string) $id;
+            }
+        }
+    }
+
+    return '';
+}
+
 /** Wrap only a product/payment icon immediately followed by its matching name. */
 function store_apply_custom_emoji_html(string $text): string
 {
