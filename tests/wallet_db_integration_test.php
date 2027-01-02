@@ -393,7 +393,24 @@ $adminDepositMessages = [
     'admin_approved_notified', 'admin_approved_notify_failed', 'admin_approved_duplicate',
     'admin_rejected_notified', 'admin_rejected_notify_failed', 'admin_callback_approved',
     'admin_callback_rejected', 'admin_final_approved', 'admin_final_rejected',
-    'admin_action_failed',
+    'admin_action_failed', 'admin_new_deposit_title', 'admin_user', 'admin_method',
+    'admin_requested_amount', 'admin_local_amount', 'admin_fx_rate', 'admin_estimated_balance',
+    'admin_fx_unavailable', 'admin_transferred_amount', 'admin_reference', 'admin_ccp_reference',
+    'admin_acknowledged', 'admin_ack_missing', 'admin_approve_button', 'admin_reject_button',
+    'admin_proof_caption', 'admin_settings_title', 'admin_settings_description', 'admin_enabled',
+    'admin_disabled', 'admin_refresh_pending', 'admin_wallet_home', 'admin_binance_review_title',
+    'admin_binance_review_description', 'admin_provider_order', 'admin_original_amount',
+    'admin_transaction_id', 'admin_deposit_id', 'admin_deposit_status', 'admin_unlinked',
+    'admin_tron_review_title', 'admin_tron_review_description', 'admin_tron_pending',
+    'admin_tron_quarantined', 'admin_match_matched', 'admin_match_unmatched',
+    'admin_match_amount_mismatch', 'admin_match_ambiguous', 'admin_match_deposit_closed',
+    'admin_match_receipt_mismatch', 'admin_txid', 'admin_event_index', 'admin_sender',
+    'admin_recipient', 'admin_amount', 'admin_match_status', 'admin_linked_deposit',
+    'admin_date', 'admin_no_pending', 'admin_pending_title', 'admin_amount_transferred',
+    'admin_payment_method', 'admin_receipt_caption', 'admin_access_only', 'admin_action_only',
+    'admin_deposit_not_found', 'admin_already_approved', 'admin_already_rejected',
+    'admin_not_pending', 'admin_method_account_missing', 'admin_binance_config_missing',
+    'admin_method_update_failed',
 ];
 foreach ($adminDepositMessages as $messageKey) {
     $check(wallet_ui_text($messageKey, 'ar') !== $messageKey
@@ -404,6 +421,14 @@ $check(str_contains(wallet_ui_text('admin_approved_notified', 'en'), '#{id}')
     && str_contains(wallet_ui_text('admin_approved_notified', 'ar'), '#{id}')
     && str_contains(wallet_ui_text('admin_rejected_notify_failed', 'en'), 'Telegram'),
     'admin deposit notifications preserve request placeholders and delivery status');
+$check(str_contains(wallet_ui_text('admin_new_deposit_title', 'en'), '#{id}')
+    && str_contains(wallet_ui_text('admin_pending_title', 'en'), '{user}')
+    && str_contains(wallet_ui_text('admin_approve_button', 'en'), 'Approve')
+    && str_contains(wallet_ui_text('admin_approve_button', 'ar'), 'اعتماد'),
+    'wallet admin deposit queue translations preserve identifiers and localized actions');
+$check(str_contains(wallet_ui_text('admin_binance_review_description', 'en'), 'No automatic debit or credit')
+    && str_contains(wallet_ui_text('admin_tron_review_description', 'en'), 'cannot approve or credit'),
+    'localized provider review notices preserve manual-only wallet credit safeguards');
 
 $walletPromptKeys = [
     'payment_details', 'payment_amount_dzd', 'payment_amount_usd', 'payment_amount_local',
