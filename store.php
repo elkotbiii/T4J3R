@@ -1107,11 +1107,50 @@ function store_button_custom_emoji_id(string $label): string
         return '';
     }
 
-    foreach (store_custom_emoji_catalog() as [$emoji, $id, $needles]) {
+    $catalog = store_custom_emoji_catalog();
+    foreach ($catalog as [$emoji, $id, $needles]) {
         foreach ($needles as $needle) {
             $needle = mb_strtolower(trim((string) $needle), 'UTF-8');
             if ($needle !== '' && mb_strpos($normalized, $needle) !== false) {
                 return (string) $id;
+            }
+        }
+    }
+
+    // General-purpose interface meanings mapped to the matching icons in the
+    // existing CR7 custom-emoji pack (use the generic UI entry, not a product logo).
+    $semanticIcons = [
+        '💲' => ['المحفظة', 'wallet', 'balance', 'الرصيد', 'السعر', 'المبلغ'],
+        '💱' => ['العملة', 'currency', 'exchange', 'تحويل العملات'],
+        '🖥' => ['المنتجات', 'المنتج', 'المتجر', 'catalog', 'products', 'store'],
+        '➡️' => ['التالي', 'متابعة', 'next', 'continue'],
+        '⚙️' => ['الإعدادات', 'اعدادات', 'settings'],
+        '❓' => ['مساعدة', 'help', 'سؤال'],
+        '💬' => ['الدعم', 'تواصل', 'support', 'contact'],
+        '🏠' => ['الرئيسية', 'home', 'main menu'],
+        '📊' => ['الإحصائيات', 'احصائيات', 'statistics', 'stats'],
+        '🆓' => ['مجاني', 'free'],
+        '🎁' => ['دعوة', 'الدعوات', 'referral', 'invite'],
+        '✔️' => ['تأكيد', 'حفظ', 'تم', 'confirm', 'save', 'success'],
+        '❌' => ['إلغاء', 'الغاء', 'رفض', 'cancel', 'reject'],
+        '🌐' => ['اللغة', 'language', 'internet', 'الإنترنت'],
+        '💳' => ['شحن', 'إيداع', 'ايداع', 'top up', 'deposit', 'recharge', 'payment', 'دفع'],
+    ];
+    foreach ($semanticIcons as $symbol => $terms) {
+        foreach ($terms as $term) {
+            if (mb_strpos($normalized, mb_strtolower($term, 'UTF-8')) === false) {
+                continue;
+            }
+            // The catalogue contains product-specific and generic variants;
+            // retain the last matching ID, which is the general UI icon.
+            $matchedId = '';
+            foreach ($catalog as [$catalogEmoji, $catalogId]) {
+                if ($catalogEmoji === $symbol) {
+                    $matchedId = (string) $catalogId;
+                }
+            }
+            if ($matchedId !== '') {
+                return $matchedId;
             }
         }
     }
