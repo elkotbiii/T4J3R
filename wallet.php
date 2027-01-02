@@ -656,8 +656,8 @@ function wallet_chargily_checkout_mark_failed(mysqli $db, string $orderId): void
 }
 
 /**
- * Verify Chargily's raw-body HMAC, then independently retrieve the checkout
- * from Chargily before atomically crediting the matching local wallet.
+ * Persist a provider-verified paid checkout as one pending admin-review deposit.
+ * This function never changes the wallet balance or ledger.
  */
 function wallet_chargily_record_verified_payment(mysqli $db, string $checkoutId, array $verified): array {
     $orderId = trim((string) ($verified['raw']['metadata']['order_id'] ?? ''));
