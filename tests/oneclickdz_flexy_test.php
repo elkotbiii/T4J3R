@@ -163,7 +163,8 @@ $check(oneclickdz_bill_account_is_valid('SONELGAZ', $sonelgazUserInvoice), 'SONE
 $sonelgazUserPayload = oneclickdz_bill_account_payload('SONELGAZ', $sonelgazUserInvoice);
 $check($sonelgazUserPayload === ['sonelgaz' => ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827']], 'SONELGAZ supplied invoice maps to exact nested API payload');
 $check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '123', 'amount_without_stamp' => '10328.13', 'ebb_key' => '827']), 'SONELGAZ rejects malformed invoice number');
-$check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '9234']), 'SONELGAZ rejects malformed EBB key');
+$check(oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '9876543210', 'amount_without_stamp' => '1200.00', 'ebb_key' => '123456']), 'SONELGAZ accepts documented six-digit sandbox EBB key');
+$check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '116260203374', 'amount_without_stamp' => '10328.13', 'ebb_key' => '1234567']), 'SONELGAZ rejects EBB keys longer than six digits');
 
 $check(!oneclickdz_bill_account_is_valid('SONELGAZ', ['invoice_number' => '313260119713', 'amount_without_stamp' => '0.00', 'ebb_key' => '169']), 'zero SONELGAZ amount rejected');
 $check(!oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '123']), 'missing SEAAL contract rejected');
