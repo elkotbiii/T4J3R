@@ -288,6 +288,8 @@ function wallet_bootstrap(mysqli $db): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4")) {
         throw new RuntimeException('تعذر تجهيز سجل فواتير مزود الدفع.');
     }
+    wallet_ensure_column($db, 'wallet_chargily_checkouts', 'deposit_id',
+        'deposit_id BIGINT UNSIGNED NULL');
     if (!$db->query("CREATE TABLE IF NOT EXISTS wallet_chargily_customers (
         user_id BIGINT NOT NULL PRIMARY KEY,
         full_name VARCHAR(120) NOT NULL,
@@ -628,11 +630,21 @@ function wallet_chargily_checkout_attach(mysqli $db, string $orderId, string $ch
         WHERE order_id=? AND status='creating' AND checkout_id IS NULL");
     if (!$stmt) throw new RuntimeException('تعذر ربط فاتورة مزود الدفع بطلب الشحن.');
     $stmt->bind_param('ss', $checkoutId, $orderId);
-    if (!$stmt->execute() || $stmt->affected_rows !== 1) {
-        $stmt->close();
+    if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر تأكيد ربط فاتورة مزود الدفع بطلب الشحن.'); }
+    $changed = $stmt->affected_rows;
+    $stmt->close();
+    if ($changed === 1) return;
+    // The paid webhook can win the race and attach this exact checkout first.
+    $check = $db->prepare("SELECT checkout_id,status FROM wallet_chargily_checkouts WHERE order_id=? LIMIT 1");
+    if (!$check) throw new RuntimeException('تعذر التحقق من ربط فاتورة مزود الدفع.');
+    $check->bind_param('s', $orderId);
+    if (!$check->execute()) { $check->close(); throw new RuntimeException('تعذر التحقق من ربط فاتورة مزود الدفع.'); }
+    $row = $check->get_result()->fetch_assoc();
+    $check->close();
+    if (!$row || !hash_equals($checkoutId, (string) ($row['checkout_id'] ?? ''))
+        || !in_array((string) ($row['status'] ?? ''), ['pending','payment_received','approved','rejected'], true)) {
         throw new RuntimeException('تعذر تأكيد ربط فاتورة مزود الدفع بطلب الشحن.');
     }
-    $stmt->close();
 }
 
 function wallet_chargily_checkout_mark_failed(mysqli $db, string $orderId): void {
@@ -647,119 +659,105 @@ function wallet_chargily_checkout_mark_failed(mysqli $db, string $orderId): void
  * Verify Chargily's raw-body HMAC, then independently retrieve the checkout
  * from Chargily before atomically crediting the matching local wallet.
  */
-function wallet_chargily_handle_webhook(mysqli $db, string $rawBody, string $signature): array {
-    $secret = trim((string) CHARGLILY_SECRET_KEY);
-    if ($secret === '' || $rawBody === '' || strlen($rawBody) > 1048576 || trim($signature) === '') {
-        return ['ok' => false, 'http_code' => 403, 'error' => 'invalid webhook envelope'];
-    }
-    $expectedSignature = hash_hmac('sha256', $rawBody, $secret);
-    if (!hash_equals($expectedSignature, trim($signature))) {
-        return ['ok' => false, 'http_code' => 403, 'error' => 'invalid webhook signature'];
-    }
-
-    $event = json_decode($rawBody, true);
-    if (!is_array($event) || !is_string($event['type'] ?? null) || !is_array($event['data'] ?? null)) {
-        return ['ok' => false, 'http_code' => 400, 'error' => 'invalid webhook payload'];
-    }
-    if ($event['type'] !== 'checkout.paid') {
-        return ['ok' => true, 'credited' => false, 'ignored' => true];
-    }
-    $checkoutId = trim((string) ($event['data']['id'] ?? ''));
-    if ($checkoutId === '' || strlen($checkoutId) > 80) {
-        return ['ok' => false, 'http_code' => 400, 'error' => 'missing checkout id'];
-    }
-
-    $verified = chargily_verify_checkout($checkoutId);
-    if (!$verified['ok']) {
-        return ['ok' => false, 'http_code' => 503, 'retry' => true, 'error' => (string) ($verified['error'] ?? 'checkout verification failed')];
-    }
-    if (!hash_equals($checkoutId, (string) ($verified['checkout_id'] ?? ''))
+function wallet_chargily_record_verified_payment(mysqli $db, string $checkoutId, array $verified): array {
+    $orderId = trim((string) ($verified['raw']['metadata']['order_id'] ?? ''));
+    if ($checkoutId === '' || strlen($checkoutId) > 80
+        || !hash_equals($checkoutId, (string) ($verified['checkout_id'] ?? ''))
         || strtolower((string) ($verified['status'] ?? '')) !== 'paid'
-        || strtoupper((string) ($verified['currency'] ?? '')) !== 'DZD') {
-        error_log('[chargily] paid webhook rejected: remote checkout identity/status/currency mismatch');
-        return ['ok' => true, 'credited' => false, 'rejected' => true];
+        || strtoupper((string) ($verified['currency'] ?? '')) !== 'DZD'
+        || !preg_match('/^KILWA-[0-9]+-[a-f0-9]{12}$/', $orderId)
+        || (int) ($verified['amount'] ?? 0) < 100) {
+        return ['ok'=>false,'http_code'=>422,'error'=>'verified checkout does not match a valid local intent'];
     }
-
     $db->begin_transaction();
     try {
-        $stmt = $db->prepare("SELECT id,order_id,user_id,amount_dzd,credit_amount_cents,currency,payment_method,status
-            FROM wallet_chargily_checkouts WHERE checkout_id=? LIMIT 1 FOR UPDATE");
-        if (!$stmt) throw new RuntimeException('تعذر قراءة سجل فاتورة مزود الدفع.');
-        $stmt->bind_param('s', $checkoutId);
-        if (!$stmt->execute()) { $stmt->close(); throw new RuntimeException('تعذر قراءة سجل فاتورة مزود الدفع.'); }
-        $local = $stmt->get_result()->fetch_assoc() ?: null;
-        $stmt->close();
+        // Match the pre-created order intent, not checkout_id: the webhook may
+        // arrive before Telegram has attached the provider checkout identifier.
+        $stmt=$db->prepare("SELECT id,order_id,user_id,amount_dzd,credit_amount_cents,currency,payment_method,status,checkout_id,deposit_id
+            FROM wallet_chargily_checkouts WHERE order_id=? LIMIT 1 FOR UPDATE");
+        if(!$stmt) throw new RuntimeException('تعذر قراءة سجل فاتورة مزود الدفع.');
+        $stmt->bind_param('s',$orderId);
+        if(!$stmt->execute()){ $stmt->close(); throw new RuntimeException('تعذر قراءة سجل فاتورة مزود الدفع.'); }
+        $local=$stmt->get_result()->fetch_assoc() ?: null; $stmt->close();
+        if(!$local){$db->rollback();error_log('[chargily] paid checkout has no local intent; requesting retry');return ['ok'=>false,'http_code'=>503,'retry'=>true,'error'=>'local intent not found'];}
+        if((int)$verified['amount']!==(int)$local['amount_dzd']
+            || strtoupper((string)$verified['currency'])!==strtoupper((string)$local['currency'])
+            || !in_array((string)$local['payment_method'],['cib','edahabia'],true)
+            || ((string)($local['checkout_id']??'')!=='' && !hash_equals((string)$local['checkout_id'],$checkoutId))){
+            $db->rollback();error_log('[chargily] paid checkout amount/currency/order mismatch');
+            return ['ok'=>false,'http_code'=>422,'error'=>'checkout mismatch'];
+        }
+        if(in_array((string)$local['status'],['payment_received','approved','rejected'],true) && (int)($local['deposit_id']??0)>0){
+            $db->commit();
+            return ['ok'=>true,'credited'=>false,'duplicate'=>true,'deposit_id'=>(int)$local['deposit_id'],
+                'user_id'=>(int)$local['user_id'],'amount_cents'=>(int)$local['credit_amount_cents']];
+        }
+        if(!in_array((string)$local['status'],['creating','pending'],true)){
+            $db->rollback();return ['ok'=>false,'http_code'=>503,'retry'=>true,'error'=>'local intent is not eligible'];
+        }
+        $uid=(int)$local['user_id'];$cents=(int)$local['credit_amount_cents'];
+        if($uid<=0||$cents<100||$cents>100000000) throw new DomainException('مبلغ فاتورة مزود الدفع غير صالح.');
+        $method='chargily_cib';$reference='CHARGILY:'.$checkoutId;$proof='chargilypay:'.$checkoutId;
+        $idem='wallet-deposit:'.$uid.':'.substr(hash('sha256','chargily:'.$checkoutId),0,32);
+        $hash=wallet_reference_hash($reference);
+        $priorStmt=$db->prepare("SELECT id,user_id,amount_cents,actual_amount_cents,payment_method,payment_reference,proof_file_id FROM wallet_deposits WHERE idempotency_key=? LIMIT 1 FOR UPDATE");
+        if(!$priorStmt)throw new RuntimeException('تعذر فحص طلب الإيداع السابق.');
+        $priorStmt->bind_param('s',$idem);
+        if(!$priorStmt->execute()){$priorStmt->close();throw new RuntimeException('تعذر فحص طلب الإيداع السابق.');}
+        $prior=$priorStmt->get_result()->fetch_assoc() ?: null;$priorStmt->close();
+        if($prior){
+            if((int)$prior['user_id']!==$uid||(int)$prior['amount_cents']!==$cents||(int)$prior['actual_amount_cents']!==$cents
+                ||$prior['payment_method']!==$method||!hash_equals((string)$prior['payment_reference'],$reference)||!hash_equals((string)$prior['proof_file_id'],$proof))
+                throw new RuntimeException('تعارض طلب إيداع مزود الدفع المكرر.');
+            $depositId=(int)$prior['id'];
+        }else{
+            $guard=$db->prepare("INSERT IGNORE INTO wallet_deposit_reference_guard(method_key,reference_hash) VALUES(?,?)");
+            if(!$guard)throw new RuntimeException('تعذر تأمين مرجع الفاتورة.');
+            $guard->bind_param('ss',$method,$hash);
+            if(!$guard->execute()||$guard->affected_rows!==1){$guard->close();throw new DomainException('مرجع فاتورة مزود الدفع مستخدم مسبقًا.');}
+            $guard->close();
+            $ins=$db->prepare("INSERT INTO wallet_deposits(user_id,amount_cents,actual_amount_cents,acknowledged,payment_method,payment_reference,proof_file_id,idempotency_key)
+                VALUES(?,?,?,1,?,?,?,?)");
+            if(!$ins)throw new RuntimeException('تعذر تجهيز طلب الإيداع.');
+            $uidS=(string)$uid;$centsS=(string)$cents;
+            $ins->bind_param('sssssss',$uidS,$centsS,$centsS,$method,$reference,$proof,$idem);
+            if(!$ins->execute()){$ins->close();throw new RuntimeException('تعذر تسجيل طلب الإيداع.');}
+            $depositId=(int)$ins->insert_id;$ins->close();
+            $link=$db->prepare("UPDATE wallet_deposit_reference_guard SET deposit_id=? WHERE method_key=? AND reference_hash=?");
+            if(!$link)throw new RuntimeException('تعذر ربط مرجع الفاتورة.');
+            $link->bind_param('iss',$depositId,$method,$hash);
+            if(!$link->execute()||$link->affected_rows!==1){$link->close();throw new RuntimeException('تعذر تثبيت مرجع الفاتورة.');}
+            $link->close();
+        }
+        $paid=(string)($verified['paid_at']??'');$ts=$paid!==''?strtotime($paid):false;$paidAt=$ts!==false?date('Y-m-d H:i:s',$ts):null;
+        $up=$db->prepare("UPDATE wallet_chargily_checkouts SET checkout_id=?,status='payment_received',paid_at=COALESCE(?,CURRENT_TIMESTAMP),deposit_id=? WHERE id=? AND status IN ('creating','pending')");
+        if(!$up)throw new RuntimeException('تعذر تحديث حالة الفاتورة.');
+        $depositS=(string)$depositId;$localS=(string)$local['id'];
+        $up->bind_param('ssss',$checkoutId,$paidAt,$depositS,$localS);
+        if(!$up->execute()||$up->affected_rows!==1){$up->close();throw new RuntimeException('تعذر تثبيت حالة الدفع المستلمة.');}
+        $up->close();$db->commit();
+        return ['ok'=>true,'credited'=>false,'duplicate'=>false,'deposit_id'=>$depositId,'user_id'=>$uid,'amount_cents'=>$cents,'checkout_id'=>$checkoutId];
+    }catch(Throwable $e){$db->rollback();throw $e;}
+}
 
-        if (!$local) {
-            $db->commit();
-            error_log('[chargily] paid webhook ignored: checkout is not linked to a local wallet intent');
-            return ['ok' => true, 'credited' => false, 'rejected' => true];
-        }
-        $metadataOrderId = (string) ($verified['raw']['metadata']['order_id'] ?? '');
-        if ((int) $verified['amount'] !== (int) $local['amount_dzd']
-            || strtoupper((string) $verified['currency']) !== strtoupper((string) $local['currency'])
-            || ($metadataOrderId !== '' && !hash_equals((string) $local['order_id'], $metadataOrderId))) {
-            $db->commit();
-            error_log('[chargily] paid webhook rejected: amount/currency/order metadata mismatch');
-            return ['ok' => true, 'credited' => false, 'rejected' => true];
-        }
-        if ((string) $local['status'] === 'credited') {
-            $balanceStmt = $db->prepare('SELECT balance_cents FROM wallet_accounts WHERE user_id=? LIMIT 1');
-            if (!$balanceStmt) throw new RuntimeException('تعذر قراءة رصيد المحفظة بعد الدفع.');
-            $uid = (string) $local['user_id'];
-            $balanceStmt->bind_param('s', $uid);
-            if (!$balanceStmt->execute()) { $balanceStmt->close(); throw new RuntimeException('تعذر قراءة رصيد المحفظة بعد الدفع.'); }
-            $balanceRow = $balanceStmt->get_result()->fetch_assoc() ?: ['balance_cents' => 0];
-            $balanceStmt->close();
-            $db->commit();
-            return ['ok' => true, 'credited' => true, 'duplicate' => true, 'user_id' => (int) $local['user_id'], 'balance_cents' => (int) $balanceRow['balance_cents']];
-        }
-        if ((string) $local['status'] !== 'pending') {
-            $db->commit();
-            return ['ok' => true, 'credited' => false, 'rejected' => true];
-        }
-
-        $userId = (int) $local['user_id'];
-        $creditCents = (int) $local['credit_amount_cents'];
-        $ledgerKey = 'chargily-checkout:' . $checkoutId;
-        $credit = wallet_apply_in_transaction(
-            $db,
-            $userId,
-            $creditCents,
-            'credit',
-            $ledgerKey,
-            'chargily_pay',
-            $checkoutId,
-            'Chargily Pay verified automatic wallet credit'
-        );
-        $update = $db->prepare("UPDATE wallet_chargily_checkouts
-            SET status='credited', paid_at=COALESCE(?,CURRENT_TIMESTAMP), credited_at=CURRENT_TIMESTAMP
-            WHERE id=? AND status='pending'");
-        if (!$update) throw new RuntimeException('تعذر تحديث حالة فاتورة مزود الدفع.');
-        $paidAt = trim((string) ($verified['paid_at'] ?? ''));
-        $paidTimestamp = $paidAt !== '' ? strtotime($paidAt) : false;
-        $paidAtValue = $paidTimestamp !== false ? date('Y-m-d H:i:s', $paidTimestamp) : null;
-        $localId = (string) $local['id'];
-        $update->bind_param('ss', $paidAtValue, $localId);
-        if (!$update->execute() || $update->affected_rows !== 1) {
-            $update->close();
-            throw new RuntimeException('تعذر تثبيت إضافة رصيد مزود الدفع.');
-        }
-        $update->close();
-        $db->commit();
-        return [
-            'ok' => true,
-            'credited' => true,
-            'duplicate' => (bool) ($credit['duplicate'] ?? false),
-            'user_id' => $userId,
-            'amount_cents' => $creditCents,
-            'balance_cents' => (int) $credit['balance_cents'],
-            'checkout_id' => $checkoutId,
-        ];
-    } catch (Throwable $e) {
-        $db->rollback();
-        throw $e;
+/** Verify provider signature and remote checkout; record a pending deposit only. */
+function wallet_chargily_handle_webhook(mysqli $db, string $rawBody, string $signature): array {
+    $secret=trim((string)CHARGLILY_SECRET_KEY);
+    if($secret===''||$rawBody===''||strlen($rawBody)>1048576||trim($signature)==='')return ['ok'=>false,'http_code'=>403,'error'=>'invalid webhook envelope'];
+    if(!hash_equals(hash_hmac('sha256',$rawBody,$secret),trim($signature)))return ['ok'=>false,'http_code'=>403,'error'=>'invalid webhook signature'];
+    $event=json_decode($rawBody,true);
+    if(!is_array($event)||!is_string($event['type']??null)||!is_array($event['data']??null))return ['ok'=>false,'http_code'=>400,'error'=>'invalid webhook payload'];
+    if($event['type']!=='checkout.paid')return ['ok'=>true,'credited'=>false,'ignored'=>true];
+    $checkoutId=trim((string)($event['data']['id']??''));
+    if($checkoutId===''||strlen($checkoutId)>80)return ['ok'=>false,'http_code'=>400,'error'=>'missing checkout id'];
+    $verified=chargily_verify_checkout($checkoutId);
+    if(empty($verified['ok']))return ['ok'=>false,'http_code'=>503,'retry'=>true,'error'=>(string)($verified['error']??'checkout verification failed')];
+    if(!hash_equals($checkoutId,(string)($verified['checkout_id']??''))
+        ||strtolower((string)($verified['status']??''))!=='paid'||strtoupper((string)($verified['currency']??''))!=='DZD'){
+        error_log('[chargily] paid webhook rejected: remote identity/status/currency mismatch');
+        return ['ok'=>false,'http_code'=>422,'error'=>'remote checkout mismatch'];
     }
+    return wallet_chargily_record_verified_payment($db,$checkoutId,$verified);
 }
 
 /** Must be called inside an active transaction. */
@@ -1091,6 +1089,17 @@ function wallet_approve_deposit(mysqli $db, int $depositId, int $adminId, ?calla
             }
         }
 
+        if ((string) $deposit['payment_method'] === 'chargily_cib') {
+            $cs=$db->prepare("SELECT user_id,credit_amount_cents,checkout_id,status FROM wallet_chargily_checkouts WHERE deposit_id=? LIMIT 1 FOR UPDATE");
+            if(!$cs)throw new RuntimeException('تعذر التحقق من فاتورة CIB / SATIM.');
+            $cs->bind_param('i',$depositId);
+            if(!$cs->execute()){$cs->close();throw new RuntimeException('تعذر قراءة فاتورة CIB / SATIM.');}
+            $co=$cs->get_result()->fetch_assoc();$cs->close();
+            if(!$co||(int)$co['user_id']!==(int)$deposit['user_id']||(int)$co['credit_amount_cents']!==(int)$deposit['actual_amount_cents']
+                ||$co['status']!=='payment_received'||!hash_equals('CHARGILY:'.(string)$co['checkout_id'],(string)$deposit['payment_reference']))
+                throw new DomainException('فاتورة CIB / SATIM غير متحققة أو غير مطابقة؛ لم تتم إضافة الرصيد.');
+        }
+
         if ((string) $deposit['payment_method'] === 'usdt_trc20') {
             try {
                 $txid = tron_usdt_normalize_transaction_id((string) $deposit['payment_reference']);
@@ -1328,6 +1337,13 @@ function wallet_refund_store_order(mysqli $db, int $orderId, int $actorId = 0, s
             throw new RuntimeException('تعذر تثبيت استرجاع الطلب.');
         }
         $update->close();
+        if ((string)$deposit['payment_method']==='chargily_cib') {
+            $cu=$db->prepare("UPDATE wallet_chargily_checkouts SET status='approved',credited_at=CURRENT_TIMESTAMP WHERE deposit_id=? AND status='payment_received'");
+            if(!$cu)throw new RuntimeException('تعذر تثبيت اعتماد فاتورة CIB / SATIM.');
+            $cu->bind_param('i',$depositId);
+            if(!$cu->execute()||$cu->affected_rows!==1){$cu->close();throw new RuntimeException('تعذر تثبيت اعتماد فاتورة CIB / SATIM.');}
+            $cu->close();
+        }
         $db->commit();
         return $credit;
     } catch (Throwable $e) {
@@ -1348,6 +1364,12 @@ function wallet_reject_deposit(mysqli $db, int $depositId, int $adminId): void
         $stmt->bind_param('ss', $adminString, $depositIdString);
         if (!$stmt->execute() || $stmt->affected_rows !== 1) throw new DomainException('طلب الإيداع غير موجود أو تمت مراجعته مسبقاً.');
         $stmt->close();
+        $cu=$db->prepare("UPDATE wallet_chargily_checkouts c JOIN wallet_deposits d ON d.id=c.deposit_id
+            SET c.status='rejected' WHERE d.id=? AND d.payment_method='chargily_cib' AND c.status='payment_received'");
+        if(!$cu)throw new RuntimeException('تعذر تحديث حالة فاتورة CIB / SATIM.');
+        $cu->bind_param('i',$depositId);
+        if(!$cu->execute()){$cu->close();throw new RuntimeException('تعذر تحديث حالة فاتورة CIB / SATIM.');}
+        $cu->close();
         $db->commit();
     } catch (Throwable $e) {
         $db->rollback();
@@ -1895,7 +1917,7 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
             ]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
-        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
+        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:') && !str_starts_with($proofId, 'chargilypay:')) {
             bot('sendPhoto', [
                 'chat_id' => $adminId,
                 'photo' => $proofId,
@@ -2019,7 +2041,7 @@ function wallet_show_admin(mysqli $db, int $chatId): void
             ]]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
-        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
+        if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:') && !str_starts_with($proofId, 'chargilypay:')) {
             bot('sendPhoto', [
                 'chat_id' => $chatId,
                 'photo' => $proofId,
