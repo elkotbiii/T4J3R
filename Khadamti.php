@@ -3006,8 +3006,12 @@ if ($data !== null && (string)$data === 'cr7level|home') {
     $purchasePoints = number_format((int)$levelStats['purchase_points']);
     $bonusPoints = number_format((int)$levelStats['bonus_points']);
     $levelNames = '⚪ Default  →  🥉 Bronze  →  🥈 Silver  →  🥇 Gold  →  💎 Platinum';
-    $thresholdsAr = "Default: أقل من $20\nBronze: $20\nSilver: $100\nGold: $250\nPlatinum: $500";
-    $thresholdsEn = "Default: under $20\nBronze: $20\nSilver: $100\nGold: $250\nPlatinum: $500";
+    $threshold20 = wallet_format_display_currency(2000);
+    $threshold100 = wallet_format_display_currency(10000);
+    $threshold250 = wallet_format_display_currency(25000);
+    $threshold500 = wallet_format_display_currency(50000);
+    $thresholdsAr = "Default: أقل من {$threshold20}\nBronze: {$threshold20}\nSilver: {$threshold100}\nGold: {$threshold250}\nPlatinum: {$threshold500}";
+    $thresholdsEn = "Default: under {$threshold20}\nBronze: {$threshold20}\nSilver: {$threshold100}\nGold: {$threshold250}\nPlatinum: {$threshold500}";
     $inactiveDays = (int)$levelStats['inactive_days'];
     $hasPurchase = (string)$levelStats['last_purchase'] !== '';
     $downgradeAr = !$hasPurchase
@@ -3434,7 +3438,7 @@ $adm = [
 [['text'=>"إدارة متجر Canboso",'callback_data'=>"st|a|canboso"]],
 
 [['text'=>"إدارة مزود الرشق SMM",'callback_data'=>"smm_panel"]],
-[['text'=>"إدارة محفظة الدولار",'callback_data'=>"member_control"]],
+[['text'=>"إدارة المحفظة",'callback_data'=>"member_control"]],
 [['text'=>"🎟 أكواد الشحن",'callback_data'=>"gift_settings",'style'=>'success']],
 [['text'=>"قنوات البوت ",'callback_data'=>"admin_bot_channels"]],
 [['text'=>"🛒 إدارة المتجر",'callback_data'=>"st|a"],['text'=>"النسخ الاحطياطي",'callback_data'=>"backup_panel"]],
@@ -7620,11 +7624,11 @@ if($data == "buy") {
     bot('EditMessageText', [
         'chat_id' => $chat_id,
         'message_id' => $message_id,
-        'text' => '💵 الشحن متاح الآن عبر محفظة الدولار. أرسل طلب الشحن وأرفق إثبات التحويل، ثم تنتظر العملية مراجعة الإدارة.',
+        'text' => '💳 الشحن متاح الآن عبر المحفظة. أرسل طلب الشحن وأرفق إثبات التحويل، ثم تنتظر العملية مراجعة الإدارة.',
         'parse_mode' => 'markdown',
         'reply_markup' => json_encode([
             'inline_keyboard' => [
-                [['text' => '💵 فتح محفظة الدولار', 'callback_data' => 'w|home', 'style' => 'success']],
+                [['text' => '💳 فتح المحفظة', 'callback_data' => 'w|home', 'style' => 'success']],
                 [['text' => $NamesBACK, 'callback_data' => 'tobot', 'style' => 'danger']],
             ]
         ])
