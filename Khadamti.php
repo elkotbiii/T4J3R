@@ -2762,6 +2762,8 @@ if ($data !== null && strpos((string) $data, 'w|') === 0) {
     // before wallet handlers start their own atomic ledger transactions.
     $db->commit();
     $GLOBALS['store_cq_id'] = $update->callback_query->id ?? '';
+    $GLOBALS['wallet_callback_message_id'] = (int) ($update->callback_query->message->message_id ?? 0);
+    $GLOBALS['wallet_callback_chat_id'] = (int) ($update->callback_query->message->chat->id ?? 0);
     wallet_callback($db, $rshq, (int) $chat_id, (int) $from_id, (string) $data);
     exit;
 }
