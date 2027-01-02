@@ -1487,6 +1487,68 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'admin_final_approved' => 'تم اعتماد هذا الطلب بالفعل؛ لم تتم إضافة رصيد جديد من هذه المحاولة.',
             'admin_final_rejected' => 'تم رفض هذا الطلب بالفعل؛ لا يمكن تغيير حالته.',
             'admin_action_failed' => 'تعذر تنفيذ الإجراء. تحقق من حالة الطلب قبل إعادة المحاولة.',
+            'admin_new_deposit_title' => '💵 <b>طلب شحن جديد #{id}</b>',
+            'admin_user' => 'المستخدم:',
+            'admin_method' => 'وسيلة الدفع:',
+            'admin_requested_amount' => 'المبلغ المطلوب:',
+            'admin_local_amount' => 'المبلغ بالدينار:',
+            'admin_fx_rate' => 'سعر الصرف المتوقع عند الاعتماد:',
+            'admin_estimated_balance' => 'الرصيد التقديري:',
+            'admin_fx_unavailable' => 'غير قابل للتحويل بدقة بالسعر الحالي',
+            'admin_transferred_amount' => 'المبلغ المحوّل:',
+            'admin_reference' => 'المرجع:',
+            'admin_ccp_reference' => 'غير مطلوب (CCP)',
+            'admin_acknowledged' => 'تم',
+            'admin_ack_missing' => 'غير موجود',
+            'admin_approve_button' => '✅ اعتماد وإضافة المبلغ المحوّل',
+            'admin_reject_button' => '❌ رفض الطلب',
+            'admin_proof_caption' => 'إثبات تحويل طلب الشحن #{id}',
+            'admin_settings_title' => '⚙️ <b>إدارة محفظة الدولار</b>',
+            'admin_settings_description' => 'فعّل أو عطّل وسيلة الدفع. بيانات الاستلام للقراءة فقط وتُدار من متغيرات Railway.',
+            'admin_enabled' => '🟢 مفعّلة',
+            'admin_disabled' => '⚪ معطّلة',
+            'admin_refresh_pending' => '🔄 تحديث طلبات الشحن المعلّقة',
+            'admin_wallet_home' => '🔙 المحفظة',
+            'admin_binance_review_title' => '⚠️ <b>طلبات Binance Pay تحتاج إلى مراجعة يدوية</b>',
+            'admin_binance_review_description' => 'لم يتم تنفيذ أي خصم أو إضافة تلقائية. راجع حالة الاسترداد والدفتر المالي قبل التسوية.',
+            'admin_provider_order' => 'طلب المزود:',
+            'admin_original_amount' => 'المبلغ الأصلي:',
+            'admin_transaction_id' => 'رقم المعاملة:',
+            'admin_deposit_id' => 'طلب الشحن:',
+            'admin_deposit_status' => 'حالة الإيداع:',
+            'admin_unlinked' => 'غير مرتبط',
+            'admin_tron_review_title' => '🔎 <b>تحويلات USDT TRC-20 المطابقة للإيصال أو المعزولة للمراجعة</b>',
+            'admin_tron_review_description' => 'لا يوجد اعتماد أو إضافة رصيد من هذه القائمة؛ طابق التحويل مع طلب العميل وراجع المعاملة يدوياً.',
+            'admin_tron_pending' => 'إيصال موثّق — بانتظار المراجعة',
+            'admin_tron_quarantined' => 'تعارض في الإيصال — معزول للمراجعة',
+            'admin_match_matched' => 'مرتبط بطلب شحن محدد',
+            'admin_match_unmatched' => 'لم يُربط بطلب شحن بعد',
+            'admin_match_amount_mismatch' => 'اختلاف في المبلغ',
+            'admin_match_ambiguous' => 'معاملة ملتبسة — أكثر من حدث',
+            'admin_match_deposit_closed' => 'طلب الشحن مغلق أو مرفوض',
+            'admin_match_receipt_mismatch' => 'الإيصال لا يطابق الحدث',
+            'admin_txid' => 'TXID:',
+            'admin_event_index' => 'فهرس الحدث:',
+            'admin_sender' => 'المرسل:',
+            'admin_recipient' => 'المستلم:',
+            'admin_amount' => 'المبلغ:',
+            'admin_match_status' => 'حالة المطابقة:',
+            'admin_linked_deposit' => 'طلب الإيداع المرتبط:',
+            'admin_date' => 'التاريخ:',
+            'admin_no_pending' => 'لا توجد طلبات شحن معلّقة حاليًا.',
+            'admin_pending_title' => 'طلب الشحن #{id} · المستخدم {user}',
+            'admin_amount_transferred' => 'المحوّل:',
+            'admin_payment_method' => 'الوسيلة:',
+            'admin_receipt_caption' => 'إثبات طلب الشحن #{id}',
+            'admin_access_only' => '⛔ هذا القسم للإدارة فقط.',
+            'admin_action_only' => '⛔ هذا الإجراء مخصص للإدارة فقط.',
+            'admin_deposit_not_found' => 'طلب الشحن غير موجود.',
+            'admin_already_approved' => 'تم اعتماد هذا الطلب مسبقًا؛ لم تتم إضافة رصيد جديد.',
+            'admin_already_rejected' => 'هذا الطلب مرفوض مسبقًا ولا يمكن اعتماده أو رفضه مرة أخرى.',
+            'admin_not_pending' => 'حالة هذا الطلب لم تعد معلّقة.',
+            'admin_method_account_missing' => 'لا يمكن تفعيل الوسيلة قبل ضبط بيانات الاستلام في Railway Variables.',
+            'admin_binance_config_missing' => 'لا يمكن تفعيل Binance Pay قبل ضبط مفاتيح API ورابط HTTPS للـ webhook في Railway Variables.',
+            'admin_method_update_failed' => 'تعذر تحديث وسيلة الدفع. حاول مجددًا.',
             'deposit_created_failed' => '⚠️ تعذر تسجيل طلب الشحن. لم تتم إضافة أي رصيد؛ أعد المحاولة من زر الإقرار.',
             'deposit_session_expired' => 'انتهت جلسة طلب الشحن. ابدأ من جديد.',
             'deposit_cancelled' => 'تم إلغاء طلب الشحن.',
@@ -1591,6 +1653,68 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'admin_final_approved' => 'This request was already approved. No additional balance was added by this attempt.',
             'admin_final_rejected' => 'This request was already rejected and cannot be changed.',
             'admin_action_failed' => 'Could not complete the action. Check the request status before trying again.',
+            'admin_new_deposit_title' => '💵 <b>New top-up request #{id}</b>',
+            'admin_user' => 'User:',
+            'admin_method' => 'Payment method:',
+            'admin_requested_amount' => 'Requested amount:',
+            'admin_local_amount' => 'Amount in DZD:',
+            'admin_fx_rate' => 'Exchange rate at approval:',
+            'admin_estimated_balance' => 'Estimated balance:',
+            'admin_fx_unavailable' => 'Cannot be converted precisely at the current rate',
+            'admin_transferred_amount' => 'Amount transferred:',
+            'admin_reference' => 'Reference:',
+            'admin_ccp_reference' => 'Not required (CCP)',
+            'admin_acknowledged' => 'Confirmed',
+            'admin_ack_missing' => 'Missing',
+            'admin_approve_button' => '✅ Approve and credit transferred amount',
+            'admin_reject_button' => '❌ Reject request',
+            'admin_proof_caption' => 'Transfer proof for top-up request #{id}',
+            'admin_settings_title' => '⚙️ <b>Wallet administration</b>',
+            'admin_settings_description' => 'Enable or disable payment methods. Receiving details are read-only and managed through Railway variables.',
+            'admin_enabled' => '🟢 Enabled',
+            'admin_disabled' => '⚪ Disabled',
+            'admin_refresh_pending' => '🔄 Refresh pending top-up requests',
+            'admin_wallet_home' => '🔙 Wallet',
+            'admin_binance_review_title' => '⚠️ <b>Binance Pay requests requiring manual review</b>',
+            'admin_binance_review_description' => 'No automatic debit or credit was performed. Review the refund state and ledger before reconciliation.',
+            'admin_provider_order' => 'Provider order:',
+            'admin_original_amount' => 'Original amount:',
+            'admin_transaction_id' => 'Transaction ID:',
+            'admin_deposit_id' => 'Top-up request:',
+            'admin_deposit_status' => 'Deposit status:',
+            'admin_unlinked' => 'Not linked',
+            'admin_tron_review_title' => '🔎 <b>USDT TRC-20 transfers matched to receipts or quarantined for review</b>',
+            'admin_tron_review_description' => 'This list cannot approve or credit funds. Match each transfer to the customer request and review it manually.',
+            'admin_tron_pending' => 'Verified receipt — awaiting review',
+            'admin_tron_quarantined' => 'Receipt conflict — quarantined for review',
+            'admin_match_matched' => 'Linked to a specific top-up request',
+            'admin_match_unmatched' => 'Not linked to a top-up request',
+            'admin_match_amount_mismatch' => 'Amount mismatch',
+            'admin_match_ambiguous' => 'Ambiguous transaction — multiple events',
+            'admin_match_deposit_closed' => 'Top-up request is closed or rejected',
+            'admin_match_receipt_mismatch' => 'Receipt does not match the event',
+            'admin_txid' => 'TXID:',
+            'admin_event_index' => 'Event index:',
+            'admin_sender' => 'Sender:',
+            'admin_recipient' => 'Recipient:',
+            'admin_amount' => 'Amount:',
+            'admin_match_status' => 'Match status:',
+            'admin_linked_deposit' => 'Linked deposit:',
+            'admin_date' => 'Date:',
+            'admin_no_pending' => 'There are no pending top-up requests.',
+            'admin_pending_title' => 'Top-up request #{id} · user {user}',
+            'admin_amount_transferred' => 'Transferred:',
+            'admin_payment_method' => 'Method:',
+            'admin_receipt_caption' => 'Receipt for request #{id}',
+            'admin_access_only' => '⛔ This section is for administrators only.',
+            'admin_action_only' => '⛔ This action is restricted to administrators.',
+            'admin_deposit_not_found' => 'Top-up request not found.',
+            'admin_already_approved' => 'This request was already approved. No additional balance was added.',
+            'admin_already_rejected' => 'This request was already rejected and cannot be approved or rejected again.',
+            'admin_not_pending' => 'This request is no longer pending.',
+            'admin_method_account_missing' => 'Set the receiving details in Railway Variables before enabling this method.',
+            'admin_binance_config_missing' => 'Configure the Binance Pay API keys and HTTPS webhook URL in Railway Variables before enabling this method.',
+            'admin_method_update_failed' => 'Could not update the payment method. Please try again.',
             'deposit_created_failed' => '⚠️ Could not submit the top-up request. No balance was added. Please retry using the confirmation button.',
             'deposit_session_expired' => 'Your top-up session has expired. Please start again.',
             'deposit_cancelled' => 'Top-up request cancelled.',
@@ -1744,27 +1868,30 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
     foreach (wallet_payment_methods($db, false) as $method) {
         if ($method['method_key'] === $deposit['payment_method']) $methodLabel = wallet_public_payment_text((string) $method['label']);
     }
-    $text = "💵 <b>طلب شحن دولار جديد #{$deposit['id']}</b>\n"
-        . 'المستخدم: <code>' . (int) $deposit['user_id'] . "</code>\n"
-        . 'الوسيلة: ' . htmlspecialchars($methodLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
-        . 'المبلغ المطلوب: <b>' . wallet_format_usd((int) $deposit['amount_cents']) . "</b>\n"
-        . (in_array((string) $deposit['payment_method'], ['baridimob', 'ccp'], true)
-            ? 'المبلغ بالدينار: <b>' . wallet_format_dzd((int) $deposit['actual_amount_dzd']) . "</b>\n"
-                . 'سعر الصرف المتوقع عند الاعتماد: ' . wallet_local_rate_display() . "\n"
-                . 'الرصيد التقديري: <b>' . (($previewUsd = wallet_local_preview_usd_cents((int) $deposit['actual_amount_dzd'])) === null
-                    ? 'غير قابل للتحويل بدقة بالسعر الحالي' : wallet_format_usd($previewUsd)) . "</b>\n"
-            : 'المبلغ المحوّل: <b>' . wallet_format_usd((int) $deposit['actual_amount_cents']) . "</b>\n")
-        . 'المرجع: <code>' . htmlspecialchars((string) $deposit['payment_method'] === 'ccp'
-            ? 'غير مطلوب (CCP)' : (string) $deposit['payment_reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n"
-        . 'إقرار المستخدم: ' . (!empty($deposit['acknowledged']) ? 'تم' : 'غير موجود');
     foreach (wallet_admin_ids($db) as $adminId) {
+        $lang = wallet_ui_language_for_user((int) $adminId);
+        $local = in_array((string) $deposit['payment_method'], ['baridimob', 'ccp'], true);
+        $estimated = $local ? wallet_local_preview_usd_cents((int) $deposit['actual_amount_dzd']) : null;
+        $text = str_replace('{id}', (string) (int) $deposit['id'], wallet_ui_text('admin_new_deposit_title', $lang)) . "\n"
+            . wallet_ui_text('admin_user', $lang) . ' <code>' . (int) $deposit['user_id'] . "</code>\n"
+            . wallet_ui_text('admin_method', $lang) . ' ' . htmlspecialchars($methodLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n"
+            . wallet_ui_text('admin_requested_amount', $lang) . ' <b>' . wallet_format_usd((int) $deposit['amount_cents']) . "</b>\n"
+            . ($local
+                ? wallet_ui_text('admin_local_amount', $lang) . ' <b>' . wallet_format_dzd((int) $deposit['actual_amount_dzd']) . "</b>\n"
+                    . wallet_ui_text('admin_fx_rate', $lang) . ' ' . wallet_local_rate_display() . "\n"
+                    . wallet_ui_text('admin_estimated_balance', $lang) . ' <b>' . ($estimated === null
+                        ? wallet_ui_text('admin_fx_unavailable', $lang) : wallet_format_usd($estimated)) . "</b>\n"
+                : wallet_ui_text('admin_transferred_amount', $lang) . ' <b>' . wallet_format_usd((int) $deposit['actual_amount_cents']) . "</b>\n")
+            . wallet_ui_text('admin_reference', $lang) . ' <code>' . htmlspecialchars((string) $deposit['payment_method'] === 'ccp'
+                ? wallet_ui_text('admin_ccp_reference', $lang) : (string) $deposit['payment_reference'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n"
+            . (!empty($deposit['acknowledged']) ? wallet_ui_text('admin_acknowledged', $lang) : wallet_ui_text('admin_ack_missing', $lang));
         bot('sendMessage', [
             'chat_id' => $adminId,
             'text' => $text,
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '✅ اعتماد وإضافة المبلغ المحوّل', 'callback_data' => 'w|approve|' . (int) $deposit['id']]],
-                [['text' => '❌ رفض الطلب', 'callback_data' => 'w|reject|' . (int) $deposit['id']]],
+                [['text' => wallet_ui_text('admin_approve_button', $lang), 'callback_data' => 'w|approve|' . (int) $deposit['id']],
+                [['text' => wallet_ui_text('admin_reject_button', $lang), 'callback_data' => 'w|reject|' . (int) $deposit['id']],
             ]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
@@ -1772,7 +1899,7 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
             bot('sendPhoto', [
                 'chat_id' => $adminId,
                 'photo' => $proofId,
-                'caption' => 'إثبات تحويل طلب الشحن #' . (int) $deposit['id'],
+                'caption' => str_replace('{id}', (string) (int) $deposit['id'], wallet_ui_text('admin_proof_caption', $lang)),
             ]);
         }
     }
@@ -1780,21 +1907,23 @@ function wallet_notify_admins(mysqli $db, array $deposit): void
 
 function wallet_show_admin(mysqli $db, int $chatId): void
 {
+    $lang = wallet_ui_language_for_user($chatId);
     $methods = wallet_payment_methods($db, false);
     $rows = [];
     foreach ($methods as $method) {
         if ((string) $method['method_key'] === 'telegram_stars') continue;
-        $state = ((int) $method['enabled'] === 1 && $method['account_info'] !== '') ? '🟢 مفعّلة' : '⚪ معطّلة';
+        $state = ((int) $method['enabled'] === 1 && $method['account_info'] !== '')
+            ? wallet_ui_text('admin_enabled', $lang) : wallet_ui_text('admin_disabled', $lang);
         $rows[] = [[
-            'text' => $state . ' · ' . $method['label'],
+            'text' => $state . ' · ' . wallet_public_payment_text((string) $method['label']),
             'callback_data' => 'w|toggle|' . $method['method_key'],
         ]];
     }
-    $rows[] = [['text' => '🔄 تحديث طلبات الشحن المعلّقة', 'callback_data' => 'w|admin']];
-    $rows[] = [['text' => '🔙 المحفظة', 'callback_data' => 'w|home']];
+    $rows[] = [['text' => wallet_ui_text('admin_refresh_pending', $lang), 'callback_data' => 'w|admin']];
+    $rows[] = [['text' => wallet_ui_text('admin_wallet_home', $lang), 'callback_data' => 'w|home']];
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => '⚙️ <b>إدارة محفظة الدولار</b>\nفعّل أو عطّل وسيلة الدفع. بيانات الاستلام للقراءة فقط وتُدار من متغيرات Railway.',
+        'text' => wallet_ui_text('admin_settings_title', $lang) . "\n" . wallet_ui_text('admin_settings_description', $lang),
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => $rows]),
     ]);
@@ -1802,20 +1931,20 @@ function wallet_show_admin(mysqli $db, int $chatId): void
     if ($reviewOrders) {
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => '⚠️ <b>طلبات Binance Pay تحتاج إلى مراجعة يدوية</b>\nلم يتم تنفيذ أي خصم أو إضافة تلقائية. راجع حالة الاسترداد والدفتر المالي قبل التسوية.',
+            'text' => wallet_ui_text('admin_binance_review_title', $lang) . "\n" . wallet_ui_text('admin_binance_review_description', $lang),
             'parse_mode' => 'HTML',
         ]);
         foreach ($reviewOrders as $reviewOrder) {
-            $depositStatus = (string) ($reviewOrder['deposit_status'] ?? 'غير مرتبط');
-            $depositLabel = $depositStatus === '' ? 'غير مرتبط' : $depositStatus;
+            $depositStatus = (string) ($reviewOrder['deposit_status'] ?? '');
+            $depositLabel = $depositStatus === '' ? wallet_ui_text('admin_unlinked', $lang) : $depositStatus;
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => 'طلب المزود: ' . (string) $reviewOrder['merchant_trade_no']
-                    . "\\nالمستخدم: " . (int) $reviewOrder['user_id']
-                    . "\\nالمبلغ الأصلي: " . wallet_format_usd((int) $reviewOrder['amount_cents'])
-                    . "\\nرقم المعاملة: " . (string) ($reviewOrder['transaction_id'] ?? '')
-                    . "\\nطلب الشحن: " . (int) ($reviewOrder['deposit_id'] ?? 0)
-                    . "\\nحالة الإيداع: " . $depositLabel,
+                'text' => wallet_ui_text('admin_provider_order', $lang) . ' ' . (string) $reviewOrder['merchant_trade_no']
+                    . "\n" . wallet_ui_text('admin_user', $lang) . ' ' . (int) $reviewOrder['user_id']
+                    . "\n" . wallet_ui_text('admin_original_amount', $lang) . ' ' . wallet_format_usd((int) $reviewOrder['amount_cents'])
+                    . "\n" . wallet_ui_text('admin_transaction_id', $lang) . ' ' . (string) ($reviewOrder['transaction_id'] ?? '')
+                    . "\n" . wallet_ui_text('admin_deposit_id', $lang) . ' ' . (int) ($reviewOrder['deposit_id'] ?? 0)
+                    . "\n" . wallet_ui_text('admin_deposit_status', $lang) . ' ' . $depositLabel,
             ]);
         }
     }
@@ -1829,71 +1958,77 @@ function wallet_show_admin(mysqli $db, int $chatId): void
     if ($tronEvents && $tronEvents->num_rows > 0) {
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => '🔎 <b>تحويلات USDT TRC-20 المطابقة للإيصال أو المعزولة للمراجعة</b>\\nلا يوجد اعتماد أو إضافة رصيد من هذه القائمة؛ طابق التحويل مع طلب العميل وراجع المعاملة يدوياً.',
+            'text' => wallet_ui_text('admin_tron_review_title', $lang) . "\n" . wallet_ui_text('admin_tron_review_description', $lang),
             'parse_mode' => 'HTML',
         ]);
         while ($event = $tronEvents->fetch_assoc()) {
-            $statusLabel = $event['status'] === 'pending_review' ? 'إيصال موثّق — بانتظار المراجعة' : 'تعارض في الإيصال — معزول للمراجعة';
-            $matchLabels = [
-                'matched' => 'مرتبط بطلب شحن محدد',
-                'unmatched' => 'لم يُربط بطلب شحن بعد',
-                'amount_mismatch' => 'اختلاف في المبلغ',
-                'ambiguous' => 'معاملة ملتبسة — أكثر من حدث',
-                'deposit_closed' => 'طلب الشحن مغلق أو مرفوض',
-                'receipt_mismatch' => 'الإيصال لا يطابق الحدث',
-            ];
-            $matchStatusLabel = $matchLabels[(string) $event['match_status']] ?? (string) $event['match_status'];
+            $statusLabel = $event['status'] === 'pending_review'
+                ? wallet_ui_text('admin_tron_pending', $lang) : wallet_ui_text('admin_tron_quarantined', $lang);
+            $matchKey = 'admin_match_' . (string) $event['match_status'];
+            $matchStatusLabel = wallet_ui_text($matchKey, $lang);
+            if ($matchStatusLabel === $matchKey) $matchStatusLabel = wallet_ui_text('admin_match_unmatched', $lang);
             bot('sendMessage', [
                 'chat_id' => $chatId,
                 'text' => $statusLabel
-                    . "\\nTXID: " . (string) $event['transaction_id']
-                    . "\\nفهرس الحدث: " . (int) $event['event_index']
-                    . "\\nالمرسل: " . (string) $event['sender_address']
-                    . "\\nالمستلم: " . (string) $event['recipient_address']
-                    . "\\nالمبلغ: " . wallet_format_usd((int) $event['amount_cents'])
-                    . "\\nحالة المطابقة: " . $matchStatusLabel
-                    . "\\nطلب الإيداع المرتبط: " . (int) ($event['matched_deposit_id'] ?? 0)
-                    . "\\nالتاريخ: " . (string) $event['created_at'],
+                    . "\n" . wallet_ui_text('admin_txid', $lang) . ' ' . (string) $event['transaction_id']
+                    . "\n" . wallet_ui_text('admin_event_index', $lang) . ' ' . (int) $event['event_index']
+                    . "\n" . wallet_ui_text('admin_sender', $lang) . ' ' . (string) $event['sender_address']
+                    . "\n" . wallet_ui_text('admin_recipient', $lang) . ' ' . (string) $event['recipient_address']
+                    . "\n" . wallet_ui_text('admin_amount', $lang) . ' ' . wallet_format_usd((int) $event['amount_cents'])
+                    . "\n" . wallet_ui_text('admin_match_status', $lang) . ' ' . $matchStatusLabel
+                    . "\n" . wallet_ui_text('admin_linked_deposit', $lang) . ' ' . (int) ($event['matched_deposit_id'] ?? 0)
+                    . "\n" . wallet_ui_text('admin_date', $lang) . ' ' . (string) $event['created_at'],
             ]);
         }
     }
 
     $pending = wallet_recent_deposits($db, 'pending', 30);
     if (!$pending) {
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'لا توجد طلبات شحن معلّقة حاليًا.']);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('admin_no_pending', $lang)]);
         return;
     }
     foreach ($pending as $deposit) {
         $methodLabel = $deposit['payment_method'];
-        foreach ($methods as $method) if ($method['method_key'] === $deposit['payment_method']) $methodLabel = $method['label'];
+        foreach ($methods as $method) {
+            if ($method['method_key'] === $deposit['payment_method']) $methodLabel = wallet_public_payment_text((string) $method['label']);
+        }
+        $local = in_array((string) $deposit['payment_method'], ['baridimob', 'ccp'], true);
+        $estimated = $local ? wallet_local_preview_usd_cents((int) $deposit['actual_amount_dzd']) : null;
+        $pendingTitle = str_replace(
+            ['{id}', '{user}'],
+            [(string) (int) $deposit['id'], (string) (int) $deposit['user_id']],
+            wallet_ui_text('admin_pending_title', $lang)
+        );
+        $pendingText = $pendingTitle . "\n"
+            . wallet_ui_text('admin_requested_amount', $lang) . ' ' . wallet_format_usd((int) $deposit['amount_cents']) . "\n"
+            . ($local
+                ? wallet_ui_text('admin_amount_transferred', $lang) . ' ' . wallet_format_dzd((int) $deposit['actual_amount_dzd']) . "\n"
+                    . wallet_ui_text('admin_fx_rate', $lang) . ' ' . wallet_local_rate_display() . "\n"
+                    . wallet_ui_text('admin_estimated_balance', $lang) . ' ' . ($estimated === null
+                        ? wallet_ui_text('admin_fx_unavailable', $lang) : wallet_format_usd($estimated)) . "\n"
+                : wallet_ui_text('admin_amount_transferred', $lang) . ' ' . wallet_format_usd((int) $deposit['actual_amount_cents']) . "\n")
+            . wallet_ui_text('admin_payment_method', $lang) . ' ' . $methodLabel . "\n"
+            . wallet_ui_text('admin_reference', $lang) . ' ' . ((string) $deposit['payment_method'] === 'ccp'
+                ? wallet_ui_text('admin_ccp_reference', $lang) : (string) $deposit['payment_reference']);
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => "طلب #{$deposit['id']} · المستخدم {$deposit['user_id']}\n"
-                . 'المطلوب: ' . wallet_format_usd((int) $deposit['amount_cents']) . "\n"
-                . (in_array((string) $deposit['payment_method'], ['baridimob', 'ccp'], true)
-                    ? 'المحوّل: ' . wallet_format_dzd((int) $deposit['actual_amount_dzd']) . "\n"
-                        . 'سعر الصرف المتوقع عند الاعتماد: ' . wallet_local_rate_display() . "\n"
-                        . 'الرصيد التقديري: ' . (($previewUsd = wallet_local_preview_usd_cents((int) $deposit['actual_amount_dzd'])) === null
-                            ? 'غير قابل للتحويل بدقة بالسعر الحالي' : wallet_format_usd($previewUsd)) . "\n"
-                    : 'المحوّل: ' . wallet_format_usd((int) $deposit['actual_amount_cents']) . "\n")
-                . 'الوسيلة: ' . $methodLabel . "\n"
-                . 'المرجع: ' . ((string) $deposit['payment_method'] === 'ccp'
-                    ? 'غير مطلوب (CCP)' : (string) $deposit['payment_reference']),
-            'reply_markup' => json_encode(['inline_keyboard' => [
-                [['text' => '✅ اعتماد', 'callback_data' => 'w|approve|' . (int) $deposit['id']], ['text' => '❌ رفض', 'callback_data' => 'w|reject|' . (int) $deposit['id']]],
-            ]]),
+            'text' => $pendingText,
+            'reply_markup' => json_encode(['inline_keyboard' => [[
+                ['text' => wallet_ui_text('admin_approve_button', $lang), 'callback_data' => 'w|approve|' . (int) $deposit['id']],
+                ['text' => wallet_ui_text('admin_reject_button', $lang), 'callback_data' => 'w|reject|' . (int) $deposit['id']],
+            ]]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
         if ($proofId !== '' && !str_starts_with($proofId, 'binancepay:') && !str_starts_with($proofId, 'telegram-stars:')) {
-            bot('sendPhoto', ['chat_id' => $chatId, 'photo' => $proofId, 'caption' => 'إثبات طلب #' . (int) $deposit['id']]);
+            bot('sendPhoto', [
+                'chat_id' => $chatId,
+                'photo' => $proofId,
+                'caption' => str_replace('{id}', (string) (int) $deposit['id'], wallet_ui_text('admin_receipt_caption', $lang)),
+            ]);
         }
     }
 }
 
-/**
- * Parse the signed-shape payload used by one Telegram Stars invoice.
- * The random nonce makes every invoice unique while remaining bound to its payer.
- */
 function wallet_stars_parse_payload(string $payload): ?array
 {
     if (!preg_match('/^stars_payment\\|([1-9][0-9]{0,8})\\|([1-9][0-9]{0,19})\\|([a-f0-9]{32})$/D', $payload, $matches)) {
