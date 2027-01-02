@@ -9,6 +9,7 @@ putenv('CCP_BENEFICIARY_LAST_NAME=User');
 require_once __DIR__ . '/../wallet.php';
 require_once __DIR__ . '/../store.php';
 require_once __DIR__ . '/../binance_pay.php';
+require_once __DIR__ . '/../oneclickdz_flexy.php';
 require_once __DIR__ . '/../tron_usdt_scan.php';
 
 $host = getenv('WALLET_TEST_DB_HOST') ?: '127.0.0.1';
@@ -32,6 +33,7 @@ $db = new mysqli($host, $user, $pass, $name, $port);
 $db->set_charset('utf8mb4');
 wallet_bootstrap($db);
 store_bootstrap($db);
+oneclickdz_orders_bootstrap($db);
 
 // These legacy DZD rails are no longer seeded by production bootstrap (the
 // current user-facing rails are Chargily). Keep explicit disabled rows only in
@@ -64,6 +66,7 @@ register_shutdown_function(static function () use ($db, &$scanStateBeforeCleanup
         $cleanupSql = [
             "DELETE g FROM wallet_deposit_reference_guard g JOIN wallet_deposits d ON d.id=g.deposit_id WHERE d.user_id BETWEEN 910000 AND 910099",
             "DELETE FROM wallet_ledger WHERE user_id BETWEEN 910000 AND 910099",
+            "DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 910000 AND 910099",
             "DELETE FROM wallet_chargily_checkouts WHERE user_id BETWEEN 910000 AND 910099",
             "DELETE FROM wallet_chargily_checkouts WHERE user_id BETWEEN 910000 AND 910099",
             "DELETE FROM wallet_deposits WHERE user_id BETWEEN 910000 AND 910099",
@@ -2193,6 +2196,65 @@ try {
 $check($unverifiedRejected, 'refund rejects an order without a matching original debit');
 $check(wallet_balance($db, $storeUserId) === 1250, 'unverified refund leaves wallet unchanged');
 
+// OneClickDZ provider refunds and order status must commit or roll back together.
+$internetRefundRef = 'CI-INTERNET-' . strtoupper(bin2hex(random_bytes(5)));
+$mobileRefundRef = 'CI-MOBILE-' . strtoupper(bin2hex(random_bytes(5)));
+$fulfilledMobileRef = 'CI-MOBILE-DONE-' . strtoupper(bin2hex(random_bytes(4)));
+oneclickdz_order_record($db, 910040, 'internet', $internetRefundRef, 'CI-PROVIDER-INET', 'PENDING', 50000, 400, 'CI ADSL');
+oneclickdz_order_record($db, 910041, 'mobile', $mobileRefundRef, 'CI-PROVIDER-MOB', 'PENDING', 62500, 500, 'CI MOBILIS');
+oneclickdz_order_record($db, 910043, 'mobile', $fulfilledMobileRef, 'CI-PROVIDER-DONE', 'FULFILLED', 25000, 200, 'CI Ooredoo');
+
+$internetRefundState = oneclickdz_internet_apply_status($db, 910040, $internetRefundRef, 'REFUNDED', 'CI-PROVIDER-INET');
+$internetRefundRetry = oneclickdz_internet_apply_status($db, 910040, $internetRefundRef, 'REFUNDED', 'CI-PROVIDER-INET');
+$internetLedgerKey = 'ocdz-internet-refund:' . substr(hash('sha256', $internetRefundRef), 0, 48);
+$internetLedgerStmt = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
+$internetLedgerStmt->bind_param('s', $internetLedgerKey);
+$internetLedgerStmt->execute();
+$internetLedgerCount = (int) $internetLedgerStmt->get_result()->fetch_assoc()['n'];
+$internetLedgerStmt->close();
+$internetOrder = oneclickdz_order_find($db, 910040, $internetRefundRef);
+$check($internetRefundState === 'REFUNDED' && $internetRefundRetry === 'REFUNDED'
+    && $internetOrder && $internetOrder['status'] === 'REFUNDED'
+    && wallet_balance($db, 910040) === 400
+    && $internetLedgerCount === 1,
+    'internet provider refund and REFUNDED order state commit atomically and remain idempotent');
+
+$mobileRefundState = oneclickdz_mobile_apply_status($db, 910041, $mobileRefundRef, 'REFUNDED', 'CI-PROVIDER-MOB');
+$mobileRefundRetry = oneclickdz_mobile_apply_status($db, 910041, $mobileRefundRef, 'REFUNDED', 'CI-PROVIDER-MOB');
+$mobileLedgerKey = 'ocdz-mobile-refund:' . substr(hash('sha256', $mobileRefundRef), 0, 48);
+$mobileLedgerStmt = $db->prepare("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key=?");
+$mobileLedgerStmt->bind_param('s', $mobileLedgerKey);
+$mobileLedgerStmt->execute();
+$mobileLedgerCount = (int) $mobileLedgerStmt->get_result()->fetch_assoc()['n'];
+$mobileOrder = oneclickdz_order_find($db, 910041, $mobileRefundRef);
+$check($mobileRefundState === 'REFUNDED' && $mobileRefundRetry === 'REFUNDED'
+    && $mobileOrder && $mobileOrder['status'] === 'REFUNDED'
+    && wallet_balance($db, 910041) === 500
+    && $mobileLedgerCount === 1,
+    'mobile provider refund and REFUNDED order state commit atomically and remain idempotent');
+
+$fulfilledMobileResult = oneclickdz_mobile_apply_status($db, 910043, $fulfilledMobileRef, 'REFUNDED');
+$check($fulfilledMobileResult === 'FULFILLED'
+    && wallet_balance($db, 910043) === 0
+    && oneclickdz_order_find($db, 910043, $fulfilledMobileRef)['status'] === 'FULFILLED',
+    'mobile order already fulfilled cannot be refunded by a later stale provider status');
+
+// A conflicting pre-existing idempotency key must roll back the status transition too.
+$rollbackRef = 'CI-INTERNET-ROLLBACK-' . strtoupper(bin2hex(random_bytes(4)));
+$rollbackKey = 'ocdz-internet-refund:' . substr(hash('sha256', $rollbackRef), 0, 48);
+oneclickdz_order_record($db, 910042, 'internet', $rollbackRef, 'CI-PROVIDER-ROLLBACK', 'PENDING', 50000, 450, 'CI rollback');
+wallet_change($db, 910042, 100, 'refund', $rollbackKey, 'oneclickdz_internet', $rollbackRef, 'CI conflicting key');
+$refundConflictRejected = false;
+try {
+    oneclickdz_internet_apply_status($db, 910042, $rollbackRef, 'REFUNDED');
+} catch (RuntimeException $e) {
+    $refundConflictRejected = true;
+}
+$rollbackOrder = oneclickdz_order_find($db, 910042, $rollbackRef);
+$check($refundConflictRejected && $rollbackOrder && $rollbackOrder['status'] === 'PENDING'
+    && wallet_balance($db, 910042) === 100,
+    'failed OneClickDZ refund ledger validation rolls back the provider order status transition');
+
 $db->begin_transaction();
 try {
     if ($completedRefundOrderId > 0) {
@@ -2230,13 +2292,14 @@ try {
         $cleanup->execute();
         $cleanup->close();
     }
-    foreach ([910001, 910003] as $uid) {
+    foreach ([910001, 910003, 910040, 910041, 910042, 910043] as $uid) {
         $uidString = (string) $uid;
         $cleanup = $db->prepare("DELETE FROM wallet_accounts WHERE user_id=?");
         $cleanup->bind_param('s', $uidString);
         $cleanup->execute();
         $cleanup->close();
     }
+    $db->query("DELETE FROM oneclickdz_orders WHERE user_id BETWEEN 910040 AND 910043");
     $db->query("DELETE FROM wallet_deposit_reference_guard WHERE method_key='test_usdt'");
     $db->query("DELETE FROM wallet_payment_methods WHERE method_key='test_usdt'");
     $db->commit();
