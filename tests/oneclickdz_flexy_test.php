@@ -180,6 +180,10 @@ $check($billQuote['provider_fee_centimes'] === 15302 && $billQuote['store_margin
 $check($billQuote['service_fee_centimes'] === 20302 && $billQuote['total_centimes'] === 1933110, 'customer service fee combines provider fee and store margin');
 $check($billQuote['wallet_usd_cents'] === 7733, 'DZD total converted to USD wallet cents using ceiling');
 $check(!str_contains(json_encode($billQuote), 'رسوم CR7 STORE'), 'quote contains no customer-visible store-fee label');
+$sonelgaz1200Quote = oneclickdz_bill_quote(['billId' => 'SONELGAZ-1200', 'amount' => '1200.00', 'fee' => '40.00', 'label' => 'Facture SONELGAZ']);
+$check($sonelgaz1200Quote['provider_fee_centimes'] === 4000 && $sonelgaz1200Quote['store_margin_centimes'] === 5000, 'SONELGAZ 1200 DZD example keeps 40 DZD supplier fee and 50 DZD store margin distinct');
+$check($sonelgaz1200Quote['service_fee_centimes'] === 9000 && $sonelgaz1200Quote['total_centimes'] === 129000, 'SONELGAZ 1200 DZD quote displays 90 DZD combined service fee and 1290 DZD total');
+$check($sonelgaz1200Quote['wallet_usd_cents'] === 516, 'SONELGAZ 1290 DZD quote reserves exactly 516 wallet cents at 250 DZD/USD');
 $check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '100001', 'code_contrat' => '446563']), 'valid SEAAL codes accepted');
 $check(oneclickdz_bill_account_is_valid('SEAAL', ['code_client' => '142384', 'code_contrat' => '140127']), 'previously supplied SEAAL invoice sample codes accepted');
 $seaalSamplePayload = oneclickdz_bill_account_payload('SEAAL', ['code_client' => '142384', 'code_contrat' => '140127']);
