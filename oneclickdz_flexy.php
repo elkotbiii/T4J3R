@@ -609,6 +609,16 @@ function oneclickdz_sonelgaz_qr_parse(string $payload): ?array
     ];
 }
 
+/**
+ * Sandbox bill discovery only produces realistic outcomes for documented test identifiers.
+ * Any other SONELGAZ invoice is answered with a misleading default 500 DZD bill.
+ */
+function oneclickdz_sandbox_sonelgaz_invoice_is_test(string $invoiceNumber): bool
+{
+    static $testInvoices = ['9876543210', '4004004004', '6006006006', '0000000003'];
+    return in_array(trim($invoiceNumber), $testInvoices, true);
+}
+
 function oneclickdz_bill_account_is_valid(string $partner, array $account): bool
 {
     $fields = oneclickdz_bill_partner_fields($partner);
