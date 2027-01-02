@@ -1132,6 +1132,32 @@ $deleteBinanceOrders->bind_param('ssss', $tradeOne, $tradeMismatch, $tradeTxnReu
 $deleteBinanceOrders->execute();
 $deleteBinanceOrders->close();
 
+$lateClosedTrade = 'CILATECLOSED' . strtoupper(bin2hex(random_bytes(4)));
+binance_pay_create_order_intent($db, 910025, 700, $lateClosedTrade);
+$lateClosedCheckout = [
+    'merchant_trade_no' => $lateClosedTrade,
+    'prepay_id' => 'CIPREPAY' . strtoupper(bin2hex(random_bytes(4))),
+    'checkout_url' => 'https://pay.binance.com/checkout/ci-late-closed',
+    'currency' => 'USDT',
+    'amount_cents' => 700,
+    'expire_time' => 1800003600000,
+];
+binance_pay_attach_checkout($db, $lateClosedCheckout);
+$latePayment = binance_pay_reconcile_order_event($db, $lateClosedTrade, '7.00', 'USDT', 'PAY_SUCCESS', 'CI-TXN-LATE-CLOSED');
+$lateClose = binance_pay_reconcile_order_event($db, $lateClosedTrade, '7.00', 'USDT', 'PAY_CLOSED', '');
+$lateClosedOrder = binance_pay_get_local_order($db, $lateClosedTrade);
+$check(
+    $latePayment === 'matched'
+        && $lateClose === 'review_required'
+        && $lateClosedOrder['status'] === 'review_required'
+        && wallet_balance($db, 910025) === 0,
+    'late PAY_CLOSED after a received payment freezes the contradictory order for review without wallet credit'
+);
+$lateClosedCleanup = $db->prepare('DELETE FROM binance_pay_orders WHERE merchant_trade_no=?');
+$lateClosedCleanup->bind_param('s', $lateClosedTrade);
+$lateClosedCleanup->execute();
+$lateClosedCleanup->close();
+
 $binanceMethod = 'binance_pay';
 $binanceAccount = 'CI-BINANCE-ONLY-DO-NOT-USE';
 $binanceLabel = 'CI Binance Pay';
