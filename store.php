@@ -954,8 +954,8 @@ function store_category_emoji(string $name): string
  */
 /**
  * CR7 STORE premium Telegram emoji catalogue.
- * IDs are applied to HTML message text; keyboard buttons keep Unicode icons
- * because Telegram keyboard button labels do not accept custom-emoji entities.
+ * IDs are applied to HTML message text and supported Telegram keyboard buttons
+ * through icon_custom_emoji_id (the bot owner must have Telegram Premium).
  */
 function store_custom_emoji_catalog(): array
 {
@@ -1166,7 +1166,7 @@ function store_apply_custom_emoji_html(string $text): string
             $pattern = '/(' . preg_quote($emoji, '/') . ')(?=\\s*[^\\n<]{0,90}?' . preg_quote($name, '/') . ')/iu';
             $text = preg_replace_callback($pattern, static function ($m) use ($id) {
                 return '<tg-emoji emoji-id="' . $id . '">' . $m[1] . '</tg-emoji>';
-            }, $text, 1) ?? $text;
+            }, $text) ?? $text;
         }
     }
     return $text;
