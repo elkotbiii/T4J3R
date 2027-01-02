@@ -17,22 +17,42 @@ function oneclickdz_qr_decode_file(string $path): ?string
     if (!is_array($image) || !in_array((int) ($image[2] ?? 0), [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)
         || (int) ($image[0] ?? 0) < 1 || (int) ($image[1] ?? 0) < 1
         || (int) $image[0] * (int) $image[1] > 20000000) return null;
-    $binary = trim((string) @shell_exec('command -v zbarimg 2>/dev/null'));
-    if ($binary === '' || !is_executable($binary)) return null;
-    $process = @proc_open([$binary, '--quiet', '--raw', $path], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-    if (!is_resource($process)) return null;
-    fclose($pipes[0]);
-    stream_set_timeout($pipes[1], 5);
-    stream_set_timeout($pipes[2], 5);
-    $output = stream_get_contents($pipes[1], 8192);
-    $error = stream_get_contents($pipes[2], 1024);
-    fclose($pipes[1]);
-    fclose($pipes[2]);
-    $exitCode = proc_close($process);
-    if ($exitCode !== 0 || !is_string($output)) return null;
-    $payload = trim($output);
-    if ($payload === '' || strlen($payload) > 4096 || preg_match('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]/', $payload)) return null;
-    return $payload;
+
+    // SONELGAZ documents may use Data Matrix, which zbar does not decode.
+    // ZXingReader supports both QR Code and Data Matrix; keep zbar as a QR fallback.
+    $decoders = [];
+    $zxing = trim((string) @shell_exec('command -v ZXingReader 2>/dev/null'));
+    if ($zxing !== '' && is_executable($zxing)) $decoders[] = [$zxing, 'zxing'];
+    $zbar = trim((string) @shell_exec('command -v zbarimg 2>/dev/null'));
+    if ($zbar !== '' && is_executable($zbar)) $decoders[] = [$zbar, 'zbar'];
+
+    foreach ($decoders as [$binary, $kind]) {
+        $command = $kind === 'zxing'
+            ? [$binary, '-single', '-mode', 'plain', '-1', $path]
+            : [$binary, '--quiet', '--raw', $path];
+        $process = @proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        if (!is_resource($process)) continue;
+        fclose($pipes[0]);
+        stream_set_timeout($pipes[1], 5);
+        stream_set_timeout($pipes[2], 5);
+        $output = stream_get_contents($pipes[1], 8192);
+        fclose($pipes[1]);
+        stream_get_contents($pipes[2], 1024);
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+        if ($exitCode !== 0 || !is_string($output)) continue;
+
+        if ($kind === 'zxing') {
+            // ZXingReader -1 prints: path FORMAT "decoded text"
+            if (!preg_match('/^[^\r\n]+\s+[A-Za-z0-9_]+\s+"((?:[^"\\\\]|\\\\.)*)"\s*$/m', trim($output), $match)) continue;
+            $payload = stripcslashes($match[1]);
+        } else {
+            $payload = trim($output);
+        }
+        if ($payload === '' || strlen($payload) > 4096 || preg_match('/[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]/', $payload)) continue;
+        return $payload;
+    }
+    return null;
 }
 
 function oneclickdz_mobile_operator(string $phone): ?string
