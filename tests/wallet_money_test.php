@@ -108,6 +108,10 @@ $check(wallet_parse_display_amount_to_usd_cents('255', 'DZD') === 102, 'five-din
 $check(wallet_format_display_currency(400, 'USD') === '$4.00', 'USD switch restores the exact original dollar balance');
 $check(wallet_parse_display_amount_to_usd_cents('1000', 'DZD') === 400, 'DZD top-up input converts one thousand dinars into four USD');
 $check(wallet_parse_display_amount_to_usd_cents('250', 'DZD') === 100, 'DZD top-up minimum converts into one USD');
+$check(wallet_parse_display_amount_to_usd_cents('25', 'DZD') === 10, 'DZD catalog price below one dollar converts exactly');
+$invalidSmallDzd = false;
+try { wallet_parse_display_amount_to_usd_cents('26', 'DZD'); } catch (InvalidArgumentException $e) { $invalidSmallDzd = true; }
+$check($invalidSmallDzd, 'DZD catalog price rejects fractional-cent conversion');
 $invalidDzdInput = false;
 try { wallet_parse_display_amount_to_usd_cents('252', 'DZD'); } catch (InvalidArgumentException $e) { $invalidDzdInput = true; }
 $check($invalidDzdInput, 'DZD top-up rejects amounts that cannot map exactly to USD cents');
