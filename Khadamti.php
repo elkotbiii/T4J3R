@@ -286,7 +286,10 @@ function oneclickdz_bill_send_receipt(mysqli $db, int $userId, int $chatId, stri
 
 function oneclickdz_bill_apply_provider_state(mysqli $db, int $userId, int $chatId, string $transactionId, string $billId, string $providerState): array
 {
-    $providerState = strtoupper($providerState);
+    // Provider endpoints may add statuses beyond the documented payment lifecycle.
+    // Normalize unknown values conservatively so tracking never crashes or refunds
+    // a reservation unless the provider explicitly reports FAILED or REFUNDED.
+    $providerState = oneclickdz_bill_normalize_payment_status($providerState);
     if ($providerState === 'PENDING') $providerState = 'UNKNOWN';
     $settled = oneclickdz_bill_payment_settle($db, $userId, $transactionId, $billId, $providerState);
     $status = strtoupper((string) ($settled['status'] ?? 'UNKNOWN'));
