@@ -139,6 +139,12 @@ $check(oneclickdz_sonelgaz_qr_parse($sonelgazQr) === [
 ], 'SONELGAZ QR extracts invoice, amount, EBP and EBB with exact field mapping');
 $check(oneclickdz_sonelgaz_qr_parse('116260203374-1116P005119-234112710780169-10328.13-92-827') === null, 'SONELGAZ QR rejects malformed EBP segment');
 $check(oneclickdz_sonelgaz_qr_parse('116260203374-1116P005119-234112710780169-0-923-827') === null, 'SONELGAZ QR rejects zero amount');
+$check(oneclickdz_sandbox_sonelgaz_invoice_is_test('9876543210'), 'SONELGAZ sandbox success test invoice is recognized');
+$check(oneclickdz_sandbox_sonelgaz_invoice_is_test('4004004004'), 'SONELGAZ sandbox decline test invoice is recognized');
+$check(oneclickdz_sandbox_sonelgaz_invoice_is_test('6006006006'), 'SONELGAZ sandbox refund test invoice is recognized');
+$check(oneclickdz_sandbox_sonelgaz_invoice_is_test('0000000003'), 'SONELGAZ sandbox no-bills test invoice is recognized');
+$check(!oneclickdz_sandbox_sonelgaz_invoice_is_test('116260203374'), 'real customer SONELGAZ invoice is blocked from misleading sandbox default');
+
 
 
 $check(oneclickdz_ade_epk_normalize('170402E103152HK0331P1GI6Q') !== null, 'ADE EPK compact value accepted');
