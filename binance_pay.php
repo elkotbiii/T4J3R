@@ -787,7 +787,12 @@ function binance_pay_reconcile_order_event(
             return 'review_required';
         }
         if ($order['status'] === 'closed' && $status === 'PAY_SUCCESS') {
-            $db->commit();
+            $review = $db->prepare("UPDATE binance_pay_orders SET status='review_required' WHERE merchant_trade_no=? AND status='closed'");
+            if (!$review) throw new RuntimeException('Could not flag late Binance payment after close.');
+            $review->bind_param('s', $merchantTradeNo);
+            if (!$review->execute()) throw new RuntimeException('Could not flag late Binance payment after close.');
+            $review->close();
+            if (!$db->commit()) throw new RuntimeException('Could not commit late Binance payment review state.');
             return 'review_required';
         }
 
