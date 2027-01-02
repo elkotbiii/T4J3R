@@ -2150,6 +2150,11 @@ try {
 $check($mismatchedDebitRejected && wallet_balance($db, $storeUserId) === 750,
     'reusing a store debit key with a different amount is rejected without changing balance');
 
+$reconciliationBefore = wallet_reconciliation_report($db, 50);
+$check(isset($reconciliationBefore['accounts_checked'], $reconciliationBefore['chain_mismatches'])
+    && $reconciliationBefore['accounts_checked'] > 0,
+    'wallet reconciliation report reads account and ledger state');
+
 $insufficientRejected = false;
 try {
     wallet_change($db, $storeUserId, 100000, 'debit', 'ci-insufficient-' . bin2hex(random_bytes(8)), 'store_order', 'ci-insufficient');
