@@ -148,7 +148,7 @@ function store_service_status_style(array $service): string
 }
 function store_usd_money(int $cents): string
 {
-    return function_exists('wallet_format_usd') ? wallet_format_usd($cents)
+    return function_exists('wallet_format_usd') ? wallet_format_display_currency($cents)
         : '$' . intdiv(abs($cents), 100) . '.' . str_pad((string) (abs($cents) % 100), 2, '0', STR_PAD_LEFT);
 }
 /**
@@ -2945,7 +2945,7 @@ function store_refund_order(mysqli $db, array &$rshq, array $order, string $reas
         if (!empty($refund['duplicate'])) {
             return;
         }
-        $amountText = wallet_format_usd($usdAmount);
+        $amountText = wallet_format_display_currency($usdAmount);
     } else {
         // Historical points are not money in the USD wallet. A legacy order
         // must be reconciled manually; do not credit either points or dollars.
