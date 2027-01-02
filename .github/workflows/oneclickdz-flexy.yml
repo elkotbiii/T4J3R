@@ -61,6 +61,10 @@ jobs:
           php -l languages.php
           php -l oneclickdz_flexy.php
           php -l wallet.php
+          php -l binance_pay.php
+          php -l binance_pay_webhook.php
+          php -l tron_usdt.php
+          php -l tron_usdt_scan.php
           php -l wallet_codes_referrals.php
           php -l cr7_levels.php
           php -l tests/wallet_codes_referrals_test.php
@@ -70,6 +74,8 @@ jobs:
           php -l tests/oneclickdz_flexy_test.php
       - name: OneClickDZ helper tests
         run: php tests/oneclickdz_flexy_test.php
+      - name: Binance Pay webhook and signature tests
+        run: php tests/binance_pay_webhook_test.php
       - name: Wallet recharge code and referral integration tests
         env:
           WALLET_TEST_DB_HOST: 127.0.0.1
