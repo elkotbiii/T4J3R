@@ -325,7 +325,7 @@ if (isset($_GET['chargily_webhook'])) {
                 'chat_id' => (int) $result['user_id'],
                 'text' => str_replace(
                     ['{id}', '{amount}'],
-                    [(string) (int) $result['deposit_id'], wallet_format_usd((int) $result['amount_cents'])],
+                    [(string) (int) $result['deposit_id'], wallet_format_display_currency((int) $result['amount_cents'])],
                     wallet_ui_text('cib_deposit_pending', wallet_ui_language_for_user((int) $result['user_id']))
                 ),
             ]);
@@ -459,6 +459,8 @@ if(isset($update->callback_query)){
 // تُحدد اللغة بعد قراءة هوية صاحب callback_query أيضاً.
 $userLang = getUserLanguage($rshq, (int) $from_id);
 $GLOBALS['ACTIVE_USER_LANG'] = $userLang;
+$storedCurrency = (string) ($rshq['user_currency'][(int) $from_id] ?? 'USD');
+$GLOBALS['ACTIVE_USER_CURRENCY'] = in_array($storedCurrency, ['USD', 'DZD'], true) ? $storedCurrency : 'USD';
 define('USER_LANG', $userLang);
 define('USER_LANG_RTL', isset($SUPPORTED_LANGUAGES[$userLang]['rtl']) && $SUPPORTED_LANGUAGES[$userLang]['rtl'] === true);
 if (!function_exists('__')) {
@@ -664,6 +666,63 @@ if ($data !== null && strpos((string) $data, 'fox|') === 0) {
     fox_handle($db, $rshq, (int) $chat_id, (int) $message_id, (int) $from_id, (string) $data, null, (string) ($update->callback_query->id ?? ''));
     exit;
 }
+// Currency choice is a display preference only; wallet and order accounting stay in USD cents.
+if (!function_exists('cr7_send_currency_picker')) {
+    function cr7_send_currency_picker(int $chatId, ?int $messageId = null): void
+    {
+        $lang = $GLOBALS['ACTIVE_USER_LANG'] ?? 'ar';
+        $title = $lang === 'en'
+            ? "💱 <b>Choose your display currency</b>\\nPrices and balances will be shown in your selected currency. This does not convert or move your funds."
+            : "💱 <b>اختر العملة التي تريد عرضها</b>\\nستظهر الأسعار والأرصدة بالعملة المختارة. هذا الاختيار لا يحوّل أموالك ولا يغيّر قيمتها.";
+        $rows = [
+            [['text' => '🇺🇸 USD — US Dollar', 'callback_data' => 'currency|set|USD']],
+            [['text' => '🇩🇿 DZD — الدينار الجزائري', 'callback_data' => 'currency|set|DZD']],
+        ];
+        $payload = ['chat_id' => $chatId, 'text' => $title, 'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE)];
+        if ($messageId !== null) {
+            $payload['message_id'] = $messageId;
+            bot('editMessageText', $payload);
+        } else {
+            bot('sendMessage', $payload);
+        }
+    }
+}
+
+// Currency preference selection and one-tap toggle.
+if ($data !== null && strpos((string) $data, 'currency|') === 0) {
+    $parts = explode('|', (string) $data);
+    $action = $parts[1] ?? '';
+    $callbackId = (string) ($update->callback_query->id ?? '');
+    $currentCurrency = (string) ($rshq['user_currency'][(int) $from_id] ?? 'USD');
+    if ($action === 'toggle') {
+        $nextCurrency = $currentCurrency === 'DZD' ? 'USD' : 'DZD';
+    } elseif ($action === 'set' && in_array(($parts[2] ?? ''), ['USD', 'DZD'], true)) {
+        $nextCurrency = (string) $parts[2];
+    } else {
+        bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'اختيار عملة غير صالح.', 'show_alert' => true]);
+        exit;
+    }
+    $rshq['user_currency'][(int) $from_id] = $nextCurrency;
+    $GLOBALS['ACTIVE_USER_CURRENCY'] = $nextCurrency;
+    SETJSON($rshq);
+    bot('answerCallbackQuery', ['callback_query_id' => $callbackId,
+        'text' => ($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? 'Display currency updated.' : 'تم تغيير عملة العرض.']);
+    bot('deleteMessage', ['chat_id' => $chat_id, 'message_id' => $message_id]);
+    if (cr7_auth_is_logged_in($db, (int) $from_id)) {
+        cr7_auth_send_main_menu((int) $chat_id, (int) $from_id);
+    } else {
+        cr7_auth_send_welcome((int) $chat_id);
+    }
+    $pendingInvite = (int) ($rshq['pending_invite_after_language'][$from_id] ?? 0);
+    if ($pendingInvite > 0) {
+        unset($rshq['pending_invite_after_language'][$from_id]);
+        SETJSON($rshq);
+        handleInvite($from_id, $pendingInvite, $chat_id, $name, $user, $rshq, $joo, $db);
+    }
+    exit;
+}
+
 // ===== معالج اختيار اللغة (متاح لكل المستخدمين) =====
 if ($data !== null && strpos((string) $data, 'lang|') === 0) {
     $langParts = explode('|', (string) $data);
@@ -695,6 +754,10 @@ if ($data !== null && strpos((string) $data, 'lang|') === 0) {
         SETJSON($rshq);
         bot('deleteMessage', ['chat_id' => $chat_id, 'message_id' => $message_id]);
         bot('answerCallbackQuery', ['callback_query_id' => $langId, 'text' => __('lang_selected', ['language' => $SUPPORTED_LANGUAGES[$targetLang]['native']])]);
+        if (!in_array((string) ($rshq['user_currency'][(int) $from_id] ?? ''), ['USD', 'DZD'], true)) {
+            cr7_send_currency_picker((int) $chat_id);
+            exit;
+        }
         if (cr7_auth_is_logged_in($db, (int) $from_id)) cr7_auth_send_main_menu((int) $chat_id);
         else cr7_auth_send_welcome((int) $chat_id);
 
@@ -946,8 +1009,8 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         } else {
             foreach ($historyRows as $historyRow) {
                 $historyAmount = $serviceKey === 'gift'
-                    ? wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0))
-                    : (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_usd((int) ($historyRow['amount_usd_cents'] ?? 0)));
+                    ? wallet_format_display_currency((int) ($historyRow['amount_usd_cents'] ?? 0))
+                    : (!empty($historyRow['amount_dzd_centimes']) ? oneclickdz_format_dzd_centimes((int) $historyRow['amount_dzd_centimes']) : wallet_format_display_currency((int) ($historyRow['amount_usd_cents'] ?? 0)));
                 $rawHistoryStatus = strtoupper((string) $historyRow['status']);
                 $historyStatus = $serviceKey === 'gift' ? match ($rawHistoryStatus) {
                     'FULFILLED' => __('flexy_gift_status_fulfilled'),
@@ -1180,7 +1243,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             . __('flexy_bill_service_fee') . ": <b>" . oneclickdz_format_dzd_centimes($quote['service_fee_centimes']) . "</b>\n"
             . "━━━━━━━━━━━━━━\n"
             . __('flexy_bill_total') . ": <b>" . oneclickdz_format_dzd_centimes($quote['total_centimes']) . "</b>\n"
-            . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_usd($quote['wallet_usd_cents']) . "</b>\n\n"
+            . __('flexy_bill_wallet_deduction') . ": <b>" . wallet_format_display_currency($quote['wallet_usd_cents']) . "</b>\n\n"
              . __('flexy_bill_confirm_prompt');
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
@@ -1555,7 +1618,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         foreach (array_slice($types, 0, 30, true) as $typeIndex => $giftType) {
             $price = oneclickdz_gift_customer_price_from_db($db, $giftType['price']);
             $label = (string) ($giftType['name'] ?? $giftType['id']);
-            $rows[] = [['text' => mb_substr($label, 0, 35, 'UTF-8') . ' · ' . wallet_format_usd($price)
+            $rows[] = [['text' => mb_substr($label, 0, 35, 'UTF-8') . ' · ' . wallet_format_display_currency($price)
                 . ' · ' . __('flexy_gift_stock') . ': ' . (int) $giftType['quantity'],
                 'callback_data' => 'flexy|gift_type|' . (int) $typeIndex]];
         }
@@ -1606,7 +1669,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $total = $unitPrice * (int) $quantity;
         $preview = __('flexy_gift_preview', [
             'product' => $productTitle, 'type' => $typeName, 'quantity' => (int) $quantity,
-            'price' => wallet_format_usd($total), 'balance' => wallet_format_usd(wallet_balance($db, (int) $from_id)),
+            'price' => wallet_format_display_currency($total), 'balance' => wallet_format_display_currency(wallet_balance($db, (int) $from_id)),
         ]);
         bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $preview,
@@ -1690,10 +1753,10 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
                     . 'الخيار: ' . htmlspecialchars((string) ($selectedType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\\n"
                     . 'الكمية المطلوبة: ' . $quantity . "\\n"
                     . 'الكمية المسلّمة في المحاكاة: ' . (int) ($settled['fulfilled_quantity'] ?? $simulationFulfilledQuantity) . "\\n"
-                    . 'المبلغ المختبر: ' . wallet_format_usd($unitPrice * $quantity) . "\\n"
+                    . 'المبلغ المختبر: ' . wallet_format_display_currency($unitPrice * $quantity) . "\\n"
                     . ($simulationStatus === 'FULFILLED' ? 'رمز تجريبي غير صالح للاستخدام: <code>' . $demoCode . '</code>' . "\\n" : ($simulationStatus === 'PARTIALLY_FILLED' ? 'الحالة: تمت محاكاة تسليم جزء من الكمية وإرجاع ثمن الكمية غير المسلّمة.' . "\\n" : 'الحالة: تم رفض التسليم في المحاكاة وإرجاع المبلغ إلى محفظتك.' . "\\n"))
                     . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
-                    . ((int) ($settled['refund_usd_cents'] ?? 0) > 0 ? "\\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
+                    . ((int) ($settled['refund_usd_cents'] ?? 0) > 0 ? "\\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_display_currency((int) $settled['refund_usd_cents']) . '</b>' : ''),
                 'parse_mode' => 'HTML']);
             exit;
         }
@@ -1721,7 +1784,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $newPricePreview = __('flexy_gift_new_price_preview', [
                 'product' => htmlspecialchars((string) $product['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
                 'type' => htmlspecialchars((string) ($currentType['name'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
-                'quantity' => $quantity, 'price' => wallet_format_usd($currentUnitPrice * $quantity),
+                'quantity' => $quantity, 'price' => wallet_format_display_currency($currentUnitPrice * $quantity),
             ]);
             bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
                 'text' => $newPricePreview,
@@ -1806,7 +1869,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $statusText = $providerStatus === 'FULFILLED' ? __('flexy_gift_fulfilled')
             : ($providerStatus === 'PARTIALLY_FILLED' ? __('flexy_gift_partial') : ($providerStatus === 'REFUNDED' ? __('flexy_gift_refunded') : __('flexy_gift_handling')));
         bot('sendMessage', ['chat_id' => $chat_id, 'text' => $statusText . "\n" . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
-            . ($settled['refund_usd_cents'] > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
+            . ($settled['refund_usd_cents'] > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_display_currency((int) $settled['refund_usd_cents']) . '</b>' : ''),
             'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => __('flexy_gift_refresh'), 'callback_data' => 'flexy|gift_poll|' . $reference]],
                 [['text' => __('flexy_history_gift'), 'callback_data' => 'flexy|history_gift']],
@@ -1851,7 +1914,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             : ($providerStatus === 'PARTIALLY_FILLED' ? __('flexy_gift_partial') : ($providerStatus === 'REFUNDED' ? __('flexy_gift_refunded') : __('flexy_gift_handling')));
         bot('EditMessageText', ['chat_id' => $chat_id, 'message_id' => $message_id,
             'text' => $statusText . "\n" . __('flexy_gift_reference') . ': <code>' . htmlspecialchars($reference, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</code>'
-                . ($settled['refund_usd_cents'] > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_usd((int) $settled['refund_usd_cents']) . '</b>' : ''),
+                . ($settled['refund_usd_cents'] > 0 ? "\n" . __('flexy_gift_refund') . ': <b>' . wallet_format_display_currency((int) $settled['refund_usd_cents']) . '</b>' : ''),
             'parse_mode' => 'HTML', 'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => __('flexy_gift_refresh'), 'callback_data' => 'flexy|gift_poll|' . $reference]],
                 [['text' => __('flexy_history_gift'), 'callback_data' => 'flexy|history_gift']],
@@ -1957,7 +2020,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $label = ($flow['type'] ?? '') === '4G' ? 'IDOOM 4G LTE' : 'ADSL';
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "📦 <b>تأكيد بطاقة الإنترنت</b>\n━━━━━━━━━━━━━━\n🌐 الخدمة: <b>{$label}</b>\n📱 الرقم: <code>" . htmlspecialchars((string) $flow['number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💳 قيمة البطاقة: <b>" . number_format((int) $product['value']) . " دج</b>\n💰 السعر النهائي: <b>" . oneclickdz_format_dzd_centimes($priceDzd * 100) . "</b>\n👛 الخصم من المحفظة: <b>" . wallet_format_usd($priceUsd) . "</b>\n\nهل تريد تأكيد الشحن؟",
+            'text' => "📦 <b>تأكيد بطاقة الإنترنت</b>\n━━━━━━━━━━━━━━\n🌐 الخدمة: <b>{$label}</b>\n📱 الرقم: <code>" . htmlspecialchars((string) $flow['number'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💳 قيمة البطاقة: <b>" . number_format((int) $product['value']) . " دج</b>\n💰 السعر النهائي: <b>" . oneclickdz_format_dzd_centimes($priceDzd * 100) . "</b>\n👛 الخصم من المحفظة: <b>" . wallet_format_display_currency($priceUsd) . "</b>\n\nهل تريد تأكيد الشحن؟",
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => '✅ تأكيد الشحن', 'callback_data' => 'flexy|internet_confirm']],
@@ -2409,7 +2472,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
             . "🧾 النوع: <b>{$kindLabel}</b>\n"
             . "💳 مبلغ التعبئة: <b>" . number_format($amount) . " دج</b>\n"
             . "💰 السعر النهائي: <b>" . number_format($priceDzd) . " دج</b>\n"
-            . "👛 الخصم من المحفظة: <b>" . wallet_format_usd($priceUsdCents) . "</b>\n\nهل تؤكد العملية؟",
+            . "👛 الخصم من المحفظة: <b>" . wallet_format_display_currency($priceUsdCents) . "</b>\n\nهل تؤكد العملية؟",
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => [
             [['text' => '✅ تأكيد التعبئة', 'callback_data' => 'flexy|mobile_confirm']],
@@ -2648,7 +2711,7 @@ if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_code') {
         $redeemed = wallet_recharge_code_redeem($db, (int) $from_id, (string) $text);
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => "✅ <b>تم استخدام كود الشحن بنجاح!</b>\n\n💰 الرصيد المضاف: <b>" . wallet_format_usd((int) $redeemed['amount_cents']) . "</b>\n👛 رصيدك الحالي: <b>" . wallet_format_usd((int) $redeemed['balance_cents']) . "</b>",
+            'text' => "✅ <b>تم استخدام كود الشحن بنجاح!</b>\n\n💰 الرصيد المضاف: <b>" . wallet_format_display_currency((int) $redeemed['amount_cents']) . "</b>\n👛 رصيدك الحالي: <b>" . wallet_format_display_currency((int) $redeemed['balance_cents']) . "</b>",
             'parse_mode' => 'HTML',
         ]);
     } catch (DomainException $e) {
@@ -2668,7 +2731,7 @@ if ($message !== null && $from_id && $earlyMode === 'wallet_recharge_admin_amoun
         $code = wallet_recharge_code_create($db, $amountCents, (int) $from_id);
         bot('sendMessage', [
             'chat_id' => $chat_id,
-            'text' => "✅ <b>تم إنشاء كود شحن جديد</b>\n━━━━━━━━━━━━━━\n🏷 الكود: <code>" . htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💰 القيمة: <b>" . wallet_format_usd($amountCents) . "</b>\n🔒 الاستخدام: مرة واحدة فقط",
+            'text' => "✅ <b>تم إنشاء كود شحن جديد</b>\n━━━━━━━━━━━━━━\n🏷 الكود: <code>" . htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n💰 القيمة: <b>" . wallet_format_display_currency($amountCents) . "</b>\n🔒 الاستخدام: مرة واحدة فقط",
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => '📋 نسخ الكود', 'copy_text' => ['text' => $code]]],
@@ -2921,7 +2984,7 @@ if ($data !== null && (string)$data === 'cr7level|home') {
     }
     $currentLevel = $levelStats['level'];
     $baseLevel = $levelStats['base_level'];
-    $spentText = wallet_format_usd((int)$levelStats['spend_cents']);
+    $spentText = wallet_format_display_currency((int)$levelStats['spend_cents']);
     $points = number_format((int)$levelStats['total_points']);
     $purchasePoints = number_format((int)$levelStats['purchase_points']);
     $bonusPoints = number_format((int)$levelStats['bonus_points']);
@@ -7041,6 +7104,7 @@ function cr7_localized_main_keyboard(string $channel, int $orderCount): array
             ['text' => __('btn_deposit_usd'), 'callback_data' => 'w|deposit', 'style' => 'success', 'icon_custom_emoji_id' => '5359437015752401733'],
             ['text' => __('btn_terms'), 'callback_data' => 'termss', 'style' => 'danger', 'icon_custom_emoji_id' => '5334544901428229844']
         ],
+        [['text' => (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '💱 Switch to ' : '💱 تبديل العملة إلى ') . ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'USD' : 'DZD'), 'callback_data' => 'currency|toggle', 'style' => 'primary']],
         [['text' => __('btn_order_count', ['count' => $orderCount]), 'callback_data' => 'نن', 'style' => 'success', 'icon_custom_emoji_id' => '6296577138615125756']]
     ];
 }
@@ -7048,7 +7112,7 @@ function cr7_localized_main_keyboard(string $channel, int $orderCount): array
 function parse_start_message($message, $coin, $currency_name, $share, $tlby, $from_id, $name, $user){
 
 $walletBalanceText = function_exists('wallet_balance') && isset($GLOBALS['db'])
-    ? wallet_format_usd(wallet_balance($GLOBALS['db'], (int) $from_id))
+    ? wallet_format_display_currency(wallet_balance($GLOBALS['db'], (int) $from_id))
     : '$0.00';
 if (($GLOBALS['ACTIVE_USER_LANG'] ?? (defined('USER_LANG') ? USER_LANG : 'ar')) === 'en') {
     $message = "🛒 <b>Welcome to CR7 STORE</b>\n\n"
@@ -7232,6 +7296,10 @@ if (!$existingLang) {
     ]);
     exit;
 }
+if (!in_array((string) ($rshq['user_currency'][(int) $from_id] ?? ''), ['USD', 'DZD'], true)) {
+    cr7_send_currency_picker((int) $chat_id);
+    exit;
+}
 
 if (!cr7_auth_is_logged_in($db, (int) $from_id)) {
     cr7_auth_send_welcome((int) $chat_id);
@@ -7294,6 +7362,7 @@ $reply_markup[] = [['text'=>__('btn_referral'),'callback_data'=>"referral","styl
 $reply_markup[] = [['text'=>__('btn_track_order'),'callback_data'=>"infotlb","style"=>"primary","icon_custom_emoji_id"=>"5231012545799666522"],['text'=>__('btn_orders'),'callback_data'=>"myrders","style"=>"primary","icon_custom_emoji_id"=>"5197269100878907942"]];
 $reply_markup[] = [['text'=>__('btn_proofs'),'url'=>"https://t.me/$chnl_clean","style" => "primary","icon_custom_emoji_id" => "5854722989240619332"]];
 $reply_markup[] = [['text'=>__('btn_deposit_usd'),'callback_data'=>"w|deposit","style" => "success","icon_custom_emoji_id" => "5359437015752401733"],['text'=>__('btn_terms'),'callback_data'=>"termss","style" => "danger","icon_custom_emoji_id" => "5334544901428229844"]];
+$reply_markup[] = [['text' => (($GLOBALS['ACTIVE_USER_LANG'] ?? 'ar') === 'en' ? '💱 Switch to ' : '💱 تبديل العملة إلى ') . ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'USD' : 'DZD'), 'callback_data' => 'currency|toggle', 'style' => 'primary']];
 
 $reply_markup[] = [['text'=>__('btn_order_count', ['count' => $bot_tlb]),'callback_data'=>"نن","style" => "success","icon_custom_emoji_id" => "6296577138615125756"]];
 
@@ -7449,8 +7518,8 @@ if($price){
 $price = str_replace('#name', $name, $price);
 $price = str_replace('#username', "[@$username]", $price);
 $price = str_replace('#id', $from_id, $price);
-$price = str_replace('#coin', wallet_format_usd(wallet_balance($db, (int) $from_id)), $price);
-$price = str_replace('#coin_used', wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id)), $price);
+$price = str_replace('#coin', wallet_format_display_currency(wallet_balance($db, (int) $from_id)), $price);
+$price = str_replace('#coin_used', wallet_format_display_currency(wallet_total_debits_cents($db, (int) $from_id)), $price);
 $ordersCountRow = store_one($db, "SELECT COUNT(*) AS total FROM store_orders WHERE user_id=?", 'i', [(int) $from_id]);
 $price = str_replace('#orders_count', (int) ($ordersCountRow['total'] ?? 0), $price);
 $price = str_replace('#bot_orders', $rshq['bot_tlb'] ?? 0, $price);
@@ -8027,10 +8096,10 @@ bot('answercallbackquery',[
 }
 }
 if($data == "acc") {
-$usdBalanceText = wallet_format_usd(wallet_balance($db, (int) $from_id));
-$usdSpentText = wallet_format_usd(wallet_total_debits_cents($db, (int) $from_id));
+$usdBalanceText = wallet_format_display_currency(wallet_balance($db, (int) $from_id));
+$usdSpentText = wallet_format_display_currency(wallet_total_debits_cents($db, (int) $from_id));
 $referralStats = wallet_referral_stats($db, (int) $from_id);
-$referralCommissionText = wallet_format_usd((int) $referralStats['earned_cents']);
+$referralCommissionText = wallet_format_display_currency((int) $referralStats['earned_cents']);
 $levelLabel = 'غير متاح مؤقتاً';
 $levelPoints = 0;
 try {
@@ -8081,8 +8150,8 @@ if($data == "referral") {
 $refStats = wallet_referral_stats($db, (int) $from_id);
 $refCode = wallet_referral_code($db, (int) $from_id);
 $invited = max((int) $refStats['invited'], (int) ($rshq['mshark'][$from_id] ?? 0));
-$earnedText = wallet_format_usd((int) $refStats['earned_cents']);
-$paidText = wallet_format_usd((int) $refStats['paid_cents']);
+$earnedText = wallet_format_display_currency((int) $refStats['earned_cents']);
+$paidText = wallet_format_display_currency((int) $refStats['paid_cents']);
 $referralLink = "https://t.me/" . $usrbot . "?start=ref_" . $refCode;
 bot('EditMessageText',[
 'chat_id'=>$chat_id,
