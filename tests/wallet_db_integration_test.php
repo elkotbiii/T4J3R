@@ -1122,10 +1122,15 @@ $tradeClosed = 'CICLOSED' . strtoupper(bin2hex(random_bytes(4)));
 binance_pay_create_order_intent($db, 910024, 500, $tradeClosed);
 $closedResult = binance_pay_reconcile_order_event($db, $tradeClosed, '5.00', 'USDT', 'PAY_CLOSED', '');
 $successAfterClosed = binance_pay_reconcile_order_event($db, $tradeClosed, '5.00', 'USDT', 'PAY_SUCCESS', 'CI-TXN-CLOSED-LATE');
+$closedLateOrder = binance_pay_get_local_order($db, $tradeClosed);
 $unknownResult = binance_pay_reconcile_order_event($db, 'CI-UNKNOWN-ORDER', '5.00', 'USDT', 'PAY_SUCCESS', 'CI-TXN-UNKNOWN');
 $check(
-    $closedResult === 'closed' && $successAfterClosed === 'review_required' && $unknownResult === 'unmatched',
-    'closed orders cannot later be accepted as paid and unknown events remain unmatched'
+    $closedResult === 'closed'
+        && $successAfterClosed === 'review_required'
+        && $closedLateOrder['status'] === 'review_required'
+        && wallet_balance($db, 910024) === 0
+        && $unknownResult === 'unmatched',
+    'late Binance success after close is persisted for manual review without wallet credit'
 );
 $deleteBinanceOrders = $db->prepare('DELETE FROM binance_pay_orders WHERE merchant_trade_no IN (?,?,?,?)');
 $deleteBinanceOrders->bind_param('ssss', $tradeOne, $tradeMismatch, $tradeTxnReuse, $tradeClosed);
