@@ -1158,6 +1158,62 @@ $lateClosedCleanup->bind_param('s', $lateClosedTrade);
 $lateClosedCleanup->execute();
 $lateClosedCleanup->close();
 
+$refundRejectedTrade = 'CIREFREJECT' . strtoupper(bin2hex(random_bytes(4)));
+binance_pay_create_order_intent($db, 910026, 1500, $refundRejectedTrade);
+$refundRejectedPrepay = 'CIPREPAYRJ01';
+binance_pay_attach_checkout($db, [
+    'merchant_trade_no' => $refundRejectedTrade,
+    'prepay_id' => $refundRejectedPrepay,
+    'checkout_url' => 'https://pay.binance.com/checkout/ci-refund-rejected',
+    'currency' => 'USDT',
+    'amount_cents' => 1500,
+    'expire_time' => 1800003600000,
+]);
+binance_pay_reconcile_order_event($db, $refundRejectedTrade, '15.00', 'USDT', 'PAY_SUCCESS', 'CI-TXN-REFUND-REJECTED');
+$refundRejectedResult = binance_pay_reconcile_refund_event(
+    $db, $refundRejectedTrade, $refundRejectedPrepay, 'CI-REFUND-REJECTED',
+    '15.00', '5.00', '5.00', 'USDT', 'REFUND_REJECTED'
+);
+$refundRejectedOrder = binance_pay_get_local_order($db, $refundRejectedTrade);
+$check(
+    $refundRejectedResult === 'refund_rejected'
+        && $refundRejectedOrder['status'] === 'payment_received'
+        && wallet_balance($db, 910026) === 0,
+    'rejected Binance refund leaves the verified payment state unchanged and never credits the wallet'
+);
+$refundRejectedCleanup = $db->prepare('DELETE FROM binance_pay_orders WHERE merchant_trade_no=?');
+$refundRejectedCleanup->bind_param('s', $refundRejectedTrade);
+$refundRejectedCleanup->execute();
+$refundRejectedCleanup->close();
+
+$refundSuccessTrade = 'CIREFSUCCESS' . strtoupper(bin2hex(random_bytes(4)));
+binance_pay_create_order_intent($db, 910027, 1500, $refundSuccessTrade);
+$refundSuccessPrepay = 'CIPREPAYRS01';
+binance_pay_attach_checkout($db, [
+    'merchant_trade_no' => $refundSuccessTrade,
+    'prepay_id' => $refundSuccessPrepay,
+    'checkout_url' => 'https://pay.binance.com/checkout/ci-refund-success',
+    'currency' => 'USDT',
+    'amount_cents' => 1500,
+    'expire_time' => 1800003600000,
+]);
+binance_pay_reconcile_order_event($db, $refundSuccessTrade, '15.00', 'USDT', 'PAY_SUCCESS', 'CI-TXN-REFUND-SUCCESS');
+$refundSuccessResult = binance_pay_reconcile_refund_event(
+    $db, $refundSuccessTrade, $refundSuccessPrepay, 'CI-REFUND-SUCCESS',
+    '15.00', '5.00', '5.00', 'USDT', 'REFUND_SUCCESS'
+);
+$refundSuccessOrder = binance_pay_get_local_order($db, $refundSuccessTrade);
+$check(
+    $refundSuccessResult === 'review_required'
+        && $refundSuccessOrder['status'] === 'review_required'
+        && wallet_balance($db, 910027) === 0,
+    'successful partial Binance refund freezes the order for manual ledger review without wallet mutation'
+);
+$refundSuccessCleanup = $db->prepare('DELETE FROM binance_pay_orders WHERE merchant_trade_no=?');
+$refundSuccessCleanup->bind_param('s', $refundSuccessTrade);
+$refundSuccessCleanup->execute();
+$refundSuccessCleanup->close();
+
 $binanceMethod = 'binance_pay';
 $binanceAccount = 'CI-BINANCE-ONLY-DO-NOT-USE';
 $binanceLabel = 'CI Binance Pay';
