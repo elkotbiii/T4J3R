@@ -2683,9 +2683,45 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
         $rshq['oneclickdz_flow'][$from_id] = $flow;
         SETJSON($rshq);
         $text = $seaalAccount['code_contrat'];
+    } elseif ($partner === 'SONELGAZ') {
+        $sonelgazAccount = oneclickdz_sonelgaz_qr_parse($payload);
+        if ($sonelgazAccount === null) {
+            bot('sendMessage', ['chat_id' => $chat_id,
+                'text' => "⚠️ تم فك QR لكن بنيته لا تطابق الصيغة المعروفة لفاتورة سونلغاز. أدخل رقم الفاتورة والمبلغ بدون طابع ومفتاح EBB يدويًا.",
+                'parse_mode' => 'HTML']);
+            exit;
+        }
+        $flow['account']['invoice_number'] = $sonelgazAccount['invoice_number'];
+        $flow['account']['amount_without_stamp'] = $sonelgazAccount['amount_without_stamp'];
+        $flow['account']['ebb_key'] = $sonelgazAccount['ebb_key'];
+        $flow['index'] = count($flow['fields'] ?? []);
+        $rshq['oneclickdz_flow'][$from_id] = $flow;
+        SETJSON($rshq);
+        $account = $flow['account'];
+        if (!oneclickdz_bill_account_is_valid('SONELGAZ', $account)) {
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => '⚠️ استخرجت بيانات QR لكن تعذر التحقق من حقول الفاتورة. أدخلها يدويًا.']);
+            exit;
+        }
+        $rshq['mode'][$from_id] = null;
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'bill_lookup_pending', 'partner' => 'SONELGAZ'];
+        SETJSON($rshq);
+        $discoveryRef = oneclickdz_new_reference('CR7DISC');
+        $discovery = oneclickdz_bill_discover('SONELGAZ', $account, $discoveryRef);
+        if (empty($discovery['ok'])) {
+            error_log('OneClickDZ SONELGAZ QR discovery rejected: ' . (string) ($discovery['error_code'] ?? 'UNKNOWN'));
+            $rshq['oneclickdz_flow'][$from_id] = ['step' => 'home'];
+            SETJSON($rshq);
+            bot('sendMessage', ['chat_id' => $chat_id, 'text' => __('flexy_bill_lookup_failed'),
+                'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_back'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]])]);
+            exit;
+        }
+        $rshq['oneclickdz_flow'][$from_id] = ['step' => 'bill_quote', 'partner' => 'SONELGAZ', 'account' => $account, 'discovery' => $discovery['data'] ?? []];
+        SETJSON($rshq);
+        // Continue through the existing quote renderer below the manual discovery path.
+        $text = '';
     } else {
         bot('sendMessage', ['chat_id' => $chat_id,
-            'text' => "✅ تم فك رمز QR بنجاح.\\n\\n<code>" . htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\\n\\nلم أرسل هذه البيانات إلى OneClickDZ بعد؛ صيغة QR الخاصة بهذه الفاتورة تحتاج مطابقة موثوقة قبل تحويلها إلى حقول الحساب. أدخل البيانات يدويًا لإكمال الاستعلام.",
+            'text' => "⚠️ تعذر مطابقة صيغة QR. أدخل بيانات الفاتورة يدويًا لإكمال الاستعلام.",
             'parse_mode' => 'HTML']);
         exit;
     }
