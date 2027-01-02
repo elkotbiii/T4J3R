@@ -2014,8 +2014,8 @@ function wallet_show_admin(mysqli $db, int $chatId): void
             'chat_id' => $chatId,
             'text' => $pendingText,
             'reply_markup' => json_encode(['inline_keyboard' => [[
-                ['text' => wallet_ui_text('admin_approve_button', $lang), 'callback_data' => 'w|approve|' . (int) $deposit['id']]],
-                ['text' => wallet_ui_text('admin_reject_button', $lang), 'callback_data' => 'w|reject|' . (int) $deposit['id']]],
+                ['text' => wallet_ui_text('admin_approve_button', $lang), 'callback_data' => 'w|approve|' . (int) $deposit['id']],
+                ['text' => wallet_ui_text('admin_reject_button', $lang), 'callback_data' => 'w|reject|' . (int) $deposit['id']],
             ]]]),
         ]);
         $proofId = (string) ($deposit['proof_file_id'] ?? '');
