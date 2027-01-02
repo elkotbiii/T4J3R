@@ -10,6 +10,18 @@ on:
       - 'languages.php'
       - 'oneclickdz_flexy.php'
       - 'wallet.php'
+      - 'binance_pay.php'
+      - 'binance_pay_webhook.php'
+      - 'tron_usdt.php'
+      - 'tron_usdt_scan.php'
+      - 'tests/binance_pay_webhook_test.php'
+      - 'tests/wallet_db_integration_test.php'
+      - 'binance_pay.php'
+      - 'binance_pay_webhook.php'
+      - 'tron_usdt.php'
+      - 'tron_usdt_scan.php'
+      - 'tests/binance_pay_webhook_test.php'
+      - 'tests/wallet_db_integration_test.php'
       - 'wallet_codes_referrals.php'
       - 'tests/wallet_codes_referrals_test.php'
       - 'oneclickdz_gifts.php'
@@ -65,6 +77,12 @@ jobs:
           php -l binance_pay_webhook.php
           php -l tron_usdt.php
           php -l tron_usdt_scan.php
+          php -l tests/binance_pay_webhook_test.php
+          php -l tests/wallet_db_integration_test.php
+          php -l binance_pay.php
+          php -l binance_pay_webhook.php
+          php -l tron_usdt.php
+          php -l tron_usdt_scan.php
           php -l wallet_codes_referrals.php
           php -l cr7_levels.php
           php -l tests/wallet_codes_referrals_test.php
@@ -84,3 +102,12 @@ jobs:
           WALLET_TEST_DB_NAME: kilwa_wallet_test
           WALLET_TEST_DB_PORT: 3306
         run: php tests/wallet_codes_referrals_test.php
+      - name: Wallet payment rails database integration tests
+        env:
+          WALLET_TEST_ALLOW_SCHEMA_RESET: '1'
+          WALLET_TEST_DB_HOST: 127.0.0.1
+          WALLET_TEST_DB_USER: root
+          WALLET_TEST_DB_PASSWORD: root
+          WALLET_TEST_DB_NAME: kilwa_wallet_test
+          WALLET_TEST_DB_PORT: 3306
+        run: php tests/wallet_db_integration_test.php
