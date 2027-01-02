@@ -1996,6 +1996,12 @@ $check(!empty($again['duplicate']), 'second admin approval is idempotent');
 $check(wallet_balance($db, 910001) === 1250, 'second approval does not credit twice');
 $ledger = $db->query("SELECT COUNT(*) AS n FROM wallet_ledger WHERE idempotency_key='deposit:" . $deposit1 . "'")->fetch_assoc();
 $check((int) $ledger['n'] === 1, 'approval creates exactly one ledger entry');
+$approvedAudit = $db->query("SELECT status,reviewed_by,reviewed_at FROM wallet_deposits WHERE id=" . (int) $deposit1)->fetch_assoc();
+$check($approvedAudit && $approvedAudit['status'] === 'approved'
+    && (int) $approvedAudit['reviewed_by'] === 900001
+    && !empty($approvedAudit['reviewed_at'])
+    && strtotime((string) $approvedAudit['reviewed_at']) !== false,
+    'approval records the original approving admin and a valid review timestamp; duplicate approval cannot overwrite them');
 
 $duplicateRejected = false;
 try {
@@ -2032,12 +2038,14 @@ try {
 } catch (DomainException $e) {
     $duplicateRejectBlocked = true;
 }
-$deposit2AfterDuplicateReject = $db->query("SELECT status,reviewed_by FROM wallet_deposits WHERE id=" . (int) $deposit2)->fetch_assoc();
+$deposit2AfterDuplicateReject = $db->query("SELECT status,reviewed_by,reviewed_at FROM wallet_deposits WHERE id=" . (int) $deposit2)->fetch_assoc();
 $check($duplicateRejectBlocked && $deposit2AfterDuplicateReject
     && $deposit2AfterDuplicateReject['status'] === 'rejected'
     && (int) $deposit2AfterDuplicateReject['reviewed_by'] === 900001
+    && !empty($deposit2AfterDuplicateReject['reviewed_at'])
+    && strtotime((string) $deposit2AfterDuplicateReject['reviewed_at']) !== false
     && wallet_balance($db, 910003) === 0,
-    'duplicate rejection cannot overwrite the original reviewer or credit the wallet');
+    'rejection records the original rejecting admin and a valid review timestamp; duplicate rejection cannot overwrite them or credit the wallet');
 
 // Service-level price must never be copied to every package in a multi-offer service.
 $multiService = $db->prepare("INSERT INTO store_services (category_id,name,provider,provider_service_id,active) VALUES (1,?,'manual',NULL,0)");
