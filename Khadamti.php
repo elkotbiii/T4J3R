@@ -2260,6 +2260,9 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
             $providerId = $providerId !== '' ? $providerId : (string) ($topup['topupId'] ?? $topup['_id'] ?? '');
             $state = oneclickdz_mobile_apply_status($db, (int) $from_id, $reference,
                 (string) ($topup['status'] ?? 'UNKNOWN_ERROR'), $providerId !== '' ? $providerId : null);
+            // Callback updates run inside the webhook's long-lived transaction.
+            // Commit the provider state before exiting so the history view can read it.
+            $db->commit();
             if ($state === 'FULFILLED') {
                 $resultText = '✅ تمت تعبئة الهاتف بنجاح.';
                 $rows = [];
