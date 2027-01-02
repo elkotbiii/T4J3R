@@ -26,12 +26,17 @@ try {
         throw new RuntimeException('Concurrency worker did not receive its start signal.');
     }
 
-    $result = wallet_approve_deposit($db, $depositId, $adminId);
-    echo json_encode([
-        'ok' => true,
-        'duplicate' => (bool) ($result['duplicate'] ?? false),
-        'balance_cents' => (int) ($result['balance_cents'] ?? -1),
-    ], JSON_UNESCAPED_SLASHES) . PHP_EOL;
+    $action = (string) ($argv[3] ?? 'approve');
+    if ($action === 'reject') {
+        wallet_reject_deposit($db, $depositId, $adminId);
+        $outcome = 'rejected';
+    } elseif ($action === 'approve') {
+        $result = wallet_approve_deposit($db, $depositId, $adminId);
+        $outcome = !empty($result['duplicate']) ? 'duplicate' : 'approved';
+    } else {
+        throw new RuntimeException('Unsupported concurrency worker action.');
+    }
+    echo json_encode(['ok' => true, 'outcome' => $outcome], JSON_UNESCAPED_SLASHES) . PHP_EOL;
     $db->close();
 } catch (Throwable $e) {
     fwrite(STDERR, $e->getMessage() . PHP_EOL);
