@@ -1002,7 +1002,8 @@ function oneclickdz_apply_order_provider_status(
     string $service,
     string $providerStatus,
     ?string $providerOrderId,
-    bool $allowRefundAfterFulfilled
+    bool $allowRefundAfterFulfilled,
+    bool $manageTransaction
 ): string {
     if ($userId <= 0 || !in_array($service, ['mobile', 'internet'], true)) {
         throw new InvalidArgumentException('بيانات تحديث عملية المزود غير صالحة.');
@@ -1014,16 +1015,9 @@ function oneclickdz_apply_order_provider_status(
         : ['PENDING', 'HANDLING', 'FULFILLED', 'REFUNDED', 'UNKNOWN_ERROR'];
     if (!in_array($status, $allowed, true)) $status = 'UNKNOWN';
 
-    // Telegram webhook handlers may already own a transaction. Read the
-    // session status without committing or replacing that outer transaction.
-    $transactionStatus = $db->query("SHOW SESSION STATUS LIKE 'In_transaction'");
-    if (!$transactionStatus) throw new RuntimeException('تعذر التحقق من معاملة قاعدة البيانات.');
-    $transactionRow = $transactionStatus->fetch_assoc();
-    $transactionStatus->free();
-    if (!is_array($transactionRow) || !array_key_exists('Value', $transactionRow)) {
-        throw new RuntimeException('تعذر تحديد حالة معاملة قاعدة البيانات.');
-    }
-    $ownsTransaction = (string) $transactionRow['Value'] !== '1';
+    // The caller declares transaction ownership explicitly. Webhook paths
+    // already inside a transaction pass false; standalone paths own theirs.
+    $ownsTransaction = $manageTransaction;
     if ($ownsTransaction) $db->begin_transaction();
     try {
         $stmt = $db->prepare("SELECT service, reference, provider_order_id, status, amount_usd_cents
@@ -1093,18 +1087,18 @@ function oneclickdz_apply_order_provider_status(
 }
 
 /** Apply a definitive internet provider state; UNKNOWN_ERROR is not refundable until REFUNDED. */
-function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null): string
+function oneclickdz_internet_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null, bool $manageTransaction = true): string
 {
     return oneclickdz_apply_order_provider_status(
-        $db, $userId, $reference, 'internet', $providerStatus, $providerOrderId, true
+        $db, $userId, $reference, 'internet', $providerStatus, $providerOrderId, true, $manageTransaction
     );
 }
 
 /** Apply a definitive mobile provider state; UNKNOWN_ERROR remains reserved until the provider resolves it. */
-function oneclickdz_mobile_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null): string
+function oneclickdz_mobile_apply_status(mysqli $db, int $userId, string $reference, string $providerStatus, ?string $providerOrderId = null, bool $manageTransaction = true): string
 {
     return oneclickdz_apply_order_provider_status(
-        $db, $userId, $reference, 'mobile', $providerStatus, $providerOrderId, false
+        $db, $userId, $reference, 'mobile', $providerStatus, $providerOrderId, false, $manageTransaction
     );
 }
 
