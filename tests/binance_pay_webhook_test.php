@@ -314,7 +314,7 @@ $check(
 
 $nonPaidQueryStates = ['INITIAL', 'PENDING', 'CANCELED', 'ERROR', 'REFUNDING', 'REFUNDED', 'FULL_REFUNDED'];
 foreach ($nonPaidQueryStates as $queryState) {
-    $queryTradeNo = 'CISTATE' . $queryState;
+    $queryTradeNo = 'CISTATE' . preg_replace('/[^A-Z]/', '', $queryState);
     $stateResponse = json_encode([
         'status' => 'SUCCESS',
         'data' => [
