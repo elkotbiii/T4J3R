@@ -2165,6 +2165,27 @@ $reconciliationMismatch = wallet_reconciliation_report($db, 50);
 $reconcileStillCorrupt = wallet_balance($db, $reconcileUserId) === 400;
 $check($reconciliationMismatch['current_balance_mismatches'] >= 1 && $reconcileStillCorrupt,
     'wallet reconciliation detects balance mismatch without modifying account balances');
+$inferredOpening = false;
+foreach ($reconciliationMismatch['inferred_opening_balances'] as $opening) {
+    if ((int) $opening['user_id'] === $reconcileUserId && (int) $opening['balance_cents'] === 0) {
+        $inferredOpening = true;
+        break;
+    }
+}
+$check($inferredOpening, 'wallet reconciliation reports inferred opening balance without assuming historical opening funds');
+
+$corruptLedger = $db->prepare("UPDATE wallet_ledger SET entry_type='invalid_ci_type' WHERE user_id=?");
+$corruptLedger->bind_param('i', $reconcileUserId);
+$corruptLedger->execute();
+$corruptLedger->close();
+$invalidLedgerReport = wallet_reconciliation_report($db, 50);
+$check($invalidLedgerReport['invalid_ledger_entries'] >= 1,
+    'wallet reconciliation flags malformed ledger entry types');
+$restoreLedger = $db->prepare("UPDATE wallet_ledger SET entry_type='credit' WHERE user_id=?");
+$restoreLedger->bind_param('i', $reconcileUserId);
+$restoreLedger->execute();
+$restoreLedger->close();
+
 $restoreBalance = $db->prepare("UPDATE wallet_accounts SET balance_cents=500 WHERE user_id=?");
 $restoreBalance->bind_param('i', $reconcileUserId);
 $restoreBalance->execute();
