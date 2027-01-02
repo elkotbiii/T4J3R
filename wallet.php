@@ -1601,7 +1601,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
     ];
     $language = $language === 'en' ? 'en' : 'ar';
     $value = $translations[$language][$key] ?? $key;
-    return str_replace('\\\\n', "\n", $value);
+    $value = str_replace('\\\\n', "\n", $value);
+    return str_replace('\\n', "\n", $value);
 }
 
 function wallet_show_home(mysqli $db, int $chatId, int $userId): void
@@ -1956,9 +1957,7 @@ function wallet_send_binance_checkout(int $chatId, string $tradeNo, string $chec
     $keyboard[] = [['text' => wallet_ui_text('binance_status_button'), 'callback_data' => 'w|binance_status|' . $tradeNo]];
     bot('sendMessage', [
         'chat_id' => $chatId,
-        'text' => "تم تجهيز طلب الدفع بالدولار عبر Binance Pay.\n"
-            . "رقم الطلب: <code>{$tradeNo}</code>\n"
-            . "بعد إتمام الدفع، اضغط «تحقّق من حالة الدفع». لا تنشئ طلبًا جديدًا إذا تأخر الرد.",
+        'text' => str_replace('{trade}', htmlspecialchars($tradeNo, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), wallet_ui_text('binance_ready')),
         'parse_mode' => 'HTML',
         'reply_markup' => json_encode(['inline_keyboard' => $keyboard]),
     ]);
@@ -2305,13 +2304,13 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             wallet_notify_admins($db, $deposit);
             bot('sendMessage', [
                 'chat_id' => $chatId,
-                'text' => "✅ تم تسجيل طلب الشحن #{$depositId}.\n"
+                'text' => str_replace('{id}', (string) $depositId, wallet_ui_text('deposit_registered')) . "\n"
                     . (in_array((string) $flow['method'], ['baridimob', 'ccp'], true)
-                        ? 'المبلغ المحوّل: ' . wallet_format_dzd((int) $flow['actual_dzd']) . "\n"
-                            . 'الرصيد التقديري حسب سعر الصرف الحالي: ' . wallet_format_usd((int) $flow['actual_cents']) . "\n"
-                        : 'المبلغ المطلوب: ' . wallet_format_usd((int) $flow['requested_cents']) . "\n"
-                            . 'المبلغ المحوّل: ' . wallet_format_usd((int) $flow['actual_cents']) . "\n")
-                    . 'سيتم تثبيت سعر الصرف وإضافة الرصيد بعد مراجعة الإدارة.',
+                        ? wallet_ui_text('review_transferred') . ' ' . wallet_format_dzd((int) $flow['actual_dzd']) . "\n"
+                            . wallet_ui_text('review_expected') . ' ' . wallet_format_usd((int) $flow['actual_cents']) . "\n"
+                        : wallet_ui_text('deposit_requested') . ' ' . wallet_format_usd((int) $flow['requested_cents']) . "\n"
+                            . wallet_ui_text('review_transferred') . ' ' . wallet_format_usd((int) $flow['actual_cents']) . "\n")
+                    . wallet_ui_text('deposit_admin_review'),
             ]);
         } catch (Throwable $e) {
             $rshq['wallet_flow'][$userId] = $flow;
@@ -2568,7 +2567,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         if ($text === 'إلغاء التسجيل') {
             unset($rshq['wallet_flow'][$userId]);
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم إلغاء تسجيل بيانات الدفع.', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_cancelled'), 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
             return true;
         }
         if ($step === 'chargily_customer_email') {
@@ -2576,7 +2575,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             unset($flow['customer_email']);
             $rshq['wallet_flow'][$userId] = $flow;
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => "<b>أنشئ دفعك</b>\n\n<b>الخطوة 1 من 3 · رقم الهاتف</b>\nاضغط على زر مشاركة رقم الهاتف أدناه لاستخدام الرقم المرتبط بحسابك على Telegram.", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_phone_step'), 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
             return true;
         }
         if ($step === 'chargily_customer_name') {
@@ -2584,23 +2583,23 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             unset($flow['customer_name']);
             $rshq['wallet_flow'][$userId] = $flow;
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => "<b>أنشئ دفعك</b>\n\n<b>الخطوة 2 من 3 · البريد الإلكتروني</b>\nأرسل عنوان بريدك الإلكتروني، مثل you@example.com.", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_email'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_email_step'), 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_email'))]);
             return true;
         }
         unset($rshq['wallet_flow'][$userId]);
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تم الرجوع. اختر وسيلة الدفع من المحفظة مجددًا.', 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_back'), 'reply_markup' => json_encode(wallet_chargily_remove_keyboard())]);
         wallet_show_methods($db, $chatId, $userId);
         return true;
     }
     if ($step === 'chargily_customer_phone') {
         $contact = $message->contact ?? null;
         if (!$contact || !isset($contact->phone_number)) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'اضغط زر «مشاركة رقم الهاتف» لإرسال الرقم المرتبط بحساب Telegram.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_phone_share'), 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
             return true;
         }
         if (isset($contact->user_id) && (int) $contact->user_id !== $userId) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'يجب مشاركة رقم هاتف حسابك أنت، وليس جهة اتصال أخرى.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_phone_wrong_user'), 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
             return true;
         }
         $phoneInput = preg_replace('/[\\s().-]+/u', '', (string) $contact->phone_number) ?? '';
@@ -2611,7 +2610,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         } elseif (preg_match('/^\\+?[1-9][0-9]{7,14}$/', $phoneInput)) {
             $phone = str_starts_with($phoneInput, '+') ? $phoneInput : '+' . $phoneInput;
         } else {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'رقم الهاتف المشارك غير صالح. حاول مشاركة الرقم مجددًا.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_phone_invalid'), 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_phone'))]);
             return true;
         }
         $flow['customer_phone'] = $phone;
@@ -2624,34 +2623,34 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
     if ($step === 'chargily_customer_email') {
         $email = trim($text);
         if (strlen($email) > 190 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'البريد الإلكتروني غير صالح. أعد إرساله بصيغة صحيحة مثل you@example.com.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_email'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_email_invalid'), 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_email'))]);
             return true;
         }
         $flow['customer_email'] = $email;
         $flow['step'] = 'chargily_customer_name';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => "<b>أنشئ دفعك</b>\n\n<b>الخطوة 3 من 3 · الاسم الكامل</b>\nأرسل الاسم الذي سيظهر في الفاتورة. يمكنك استخدام لغتك.", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_name_step'), 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
         return true;
     }
     if ($step === 'chargily_customer_name') {
         $name = trim(preg_replace('/[\\x00-\\x1F\\x7F]+/u', ' ', $text) ?? '');
         if (mb_strlen($name, 'UTF-8') < 2 || mb_strlen($name, 'UTF-8') > 120) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'الاسم غير صالح. أرسل اسمًا من حرفين إلى 120 حرفًا.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_name_invalid'), 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
             return true;
         }
         try {
             wallet_chargily_customer_profile_save($db, (int) $userId, $name, (string) ($flow['customer_email'] ?? ''), (string) ($flow['customer_phone'] ?? ''));
         } catch (Throwable $e) {
             error_log('[wallet] Chargily customer profile save failed: ' . get_class($e));
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => 'تعذر حفظ بيانات الدفع الآن. لم يتم إنشاء أي فاتورة. حاول لاحقًا.', 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_save_failed'), 'reply_markup' => json_encode(wallet_chargily_profile_keyboard('chargily_customer_name'))]);
             return true;
         }
         unset($flow['customer_name'], $flow['customer_email'], $flow['customer_phone']);
         $flow['step'] = 'chargily_dzd_amount';
         $rshq['wallet_flow'][$userId] = $flow;
         SETJSON($rshq);
-        bot('sendMessage', ['chat_id' => $chatId, 'text' => "<b>✅ تم حفظ بيانات الفوترة بنجاح</b>\nلن نطلب منك إدخالها مرة أخرى.\n\n💳 <b>اختر مبلغ الشحن بالدينار الجزائري (دج)</b>", 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_amount_keyboard())]);
+        bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('profile_saved'), 'parse_mode' => 'HTML', 'reply_markup' => json_encode(wallet_amount_keyboard())]);
         return true;
     }
     if ($step === 'stars_amount') {
@@ -2940,11 +2939,7 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         $invId = (string) ($flow['chargily_checkout_id'] ?? '');
         bot('sendMessage', [
             'chat_id' => $chatId,
-            'text' => "راجع بيانات طلب الدفع:\n"
-                . 'الوسيلة: <b>' . htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n"
-                . 'المبلغ: <b>' . wallet_format_dzd((int) $flow['actual_dzd']) . '</b> (تقريباً ' . wallet_format_usd((int) $flow['actual_cents']) . ' USD)\n'
-                . 'رقم الفاتورة: <code>' . htmlspecialchars($invId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>\n\n"
-                . 'اضغط الإقرار لإرسال الطلب للمراجعة. لن يضاف الرصيد قبل اعتماد الإدارة.',
+            'text' => str_replace(['{method}', '{dzd}', '{usd}', '{invoice}'], [htmlspecialchars($pmLabel, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), wallet_format_dzd((int) $flow['actual_dzd']), wallet_format_usd((int) $flow['actual_cents']), htmlspecialchars($invId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')], wallet_ui_text('cib_proof_review')),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [
                 [['text' => wallet_ui_text('acknowledge'), 'callback_data' => 'w|ack']],
