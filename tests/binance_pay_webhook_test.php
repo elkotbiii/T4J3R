@@ -312,4 +312,37 @@ $check(
     'Binance query preserves EXPIRED as a terminal provider state without fabricating a transaction'
 );
 
+$nonPaidQueryStates = ['INITIAL', 'PENDING', 'CANCELED', 'ERROR', 'REFUNDING', 'REFUNDED', 'FULL_REFUNDED'];
+foreach ($nonPaidQueryStates as $queryState) {
+    $queryTradeNo = 'CISTATE' . $queryState;
+    $stateResponse = json_encode([
+        'status' => 'SUCCESS',
+        'data' => [
+            'merchantTradeNo' => $queryTradeNo,
+            'prepayId' => 'CI-PREPAY-' . $queryState,
+            'transactionId' => '',
+            'status' => $queryState,
+            'currency' => 'USDT',
+            'orderAmount' => '12.50',
+            'createTime' => 1800000000000,
+            'transactTime' => 0,
+        ],
+    ]);
+    $stateOrder = binance_pay_query_order(
+        $apiKey,
+        $apiSecret,
+        $queryTradeNo,
+        static function () use ($stateResponse): array {
+            return ['status' => 200, 'body' => $stateResponse];
+        },
+        1800000000000
+    );
+    $check(
+        $stateOrder['status'] === $queryState
+            && $stateOrder['amount_cents'] === 1250
+            && $stateOrder['transaction_id'] === '',
+        'Binance query preserves ' . $queryState . ' without inventing a payment transaction'
+    );
+}
+
 echo "PASS: {$passed} Binance Pay signature, certificate, and order and query checks\n";
