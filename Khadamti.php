@@ -1536,7 +1536,11 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         $first = $fields[0];
         bot('EditMessageText', [
             'chat_id' => $chat_id, 'message_id' => $message_id,
-            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n\n" . __('flexy_bill_enter_field', ['field' => __('flexy_bill_field_' . $first['key'])]),
+            'text' => "🧾 <b>" . htmlspecialchars($partner, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\n\n"
+                . (oneclickdz_bill_qr_supported($partner)
+                    ? "📷 يمكنك إرسال صورة واضحة لرمز QR الخاص بالفاتورة الآن، أو إدخال البيانات يدويًا أدناه.\n\n"
+                    : "⌨️ هذه الجهة تستخدم الإدخال اليدوي.\n\n")
+                . __('flexy_bill_enter_field', ['field' => __('flexy_bill_field_' . $first['key'])]),
             'parse_mode' => 'HTML',
             'reply_markup' => json_encode(['inline_keyboard' => [[['text' => __('flexy_cancel'), 'callback_data' => 'flexy|bills', 'style' => 'danger']]]]),
         ]);
