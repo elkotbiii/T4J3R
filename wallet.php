@@ -83,9 +83,33 @@ function wallet_dzd_to_usd_cents(int $dzd, ?int $rate = null): int
     return intdiv($dzd * 100, $rate);
 }
 
+/** Parse an amount in the user's selected wallet unit into canonical USD cents. */
+function wallet_parse_display_amount_to_usd_cents($amount, ?string $currency = null): int
+{
+    $currency = $currency ?? (string) ($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD');
+    if ($currency !== 'DZD') return wallet_parse_cents($amount);
+
+    $raw = trim((string) $amount);
+    if (!preg_match('/^[0-9]{1,12}$/', $raw)) {
+        throw new InvalidArgumentException('أرسل مبلغًا صحيحًا بالدينار دون كسور.');
+    }
+    return wallet_dzd_to_usd_cents((int) $raw);
+}
+
 function wallet_format_dzd(int $dzd): string
 {
     return number_format($dzd, 0, '.', ',') . ' دج';
+}
+
+function wallet_format_dzd_centimes(int $dzdCentimes): string
+{
+    $negative = $dzdCentimes < 0;
+    $absolute = abs($dzdCentimes);
+    $whole = intdiv($absolute, 100);
+    $fraction = $absolute % 100;
+    $formatted = number_format($whole, 0, '.', ',');
+    if ($fraction !== 0) $formatted .= '.' . str_pad((string) $fraction, 2, '0', STR_PAD_LEFT);
+    return ($negative ? '-' : '') . $formatted . ' دج';
 }
 
 function wallet_local_preview_usd_cents(int $dzd): ?int
@@ -124,9 +148,8 @@ function wallet_format_display_currency(int $usdCents, ?string $currency = null)
     $rate = wallet_local_exchange_rate();
     $negative = $usdCents < 0;
     $absolute = abs($usdCents);
-    $wholeDzd = intdiv($absolute, 100) * $rate;
-    $fractionDzd = intdiv(($absolute % 100) * $rate + 50, 100);
-    return ($negative ? '-' : '') . wallet_format_dzd($wholeDzd + $fractionDzd);
+    if ($absolute > intdiv(PHP_INT_MAX, $rate)) throw new OverflowException('DZD display amount overflow.');
+    return ($negative ? '-' : '') . wallet_format_dzd_centimes($absolute * $rate);
 }
 
 function wallet_env_value(string $name): string
@@ -1685,7 +1708,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'ccp_admin' => '💬 الدفع عبر الإدارة',
             'back' => '⬅️ رجوع',
             'payment_details' => 'وسيلة الدفع: <b>{method}</b>',
-            'payment_amount_dzd' => '\\n<blockquote>أرسل مبلغ الشحن بالدينار الجزائري (دج)، مثال: <code>1000</code>.</blockquote>',
+            'payment_amount_dzd' => '\\n<blockquote>أرسل مبلغ الشحن بالدينار الجزائري (دج)، مثال: <code>1000</code>. الحد الأدنى 250 دج، ويجب أن يكون المبلغ من مضاعفات 5 دج.</blockquote>',
             'payment_amount_usd' => '\\n\\nأرسل المبلغ المطلوب بالدولار، مثال: <code>10.00</code>.',
             'payment_amount_local' => '\\nسعر الصرف: <b>{rate} دج = 1 USD</b>. أرسل المبلغ الذي حوّلته بالدينار (مضاعفات 5 دج، والحد الأدنى {rate} دج).',
             'custom_dzd_prompt' => '👛 <b>مبلغ مخصص</b>\\n\\n<blockquote>أرسل المبلغ بالدينار الجزائري (دج).</blockquote>',
@@ -1701,6 +1724,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'amount_invalid_dzd' => 'المبلغ غير صالح للشحن بالدولار. الحد الأدنى هو {rate}، ويجب أن يقبل التحويل الدقيق إلى سنتيمات الدولار. لم يتم إنشاء أي فاتورة.',
             'amount_over_limit' => 'المبلغ يتجاوز الحد المسموح. لم يتم إنشاء أي فاتورة.',
             'actual_amount_prompt' => 'أرسل المبلغ الذي حوّلته فعليًا بالدولار (مثال: 10.00).',
+            'actual_amount_prompt_dzd' => 'أرسل المبلغ الذي حوّلته فعليًا بالدينار (مثال: 2500، من مضاعفات 5 دج).',
+            'amount_invalid_dzd_input' => 'أرسل مبلغًا صحيحًا بالدينار دون كسور، لا يقل عن 250 دج ويكون من مضاعفات 5 دج.',
             'actual_amount_exceeds' => 'المبلغ المحوّل لا يمكن أن يتجاوز المبلغ المطلوب. أرسل المبلغ الصحيح أو ألغِ الطلب وابدأ من جديد.',
             'reference_prompt' => 'أرسل رقم العملية أو TXID الخاص بالتحويل.',
             'txid_prompt' => 'أرسل TXID معاملة TRON (64 خانة hex). يمكنك إرسال المعرّف مع أو دون 0x.',
@@ -1853,7 +1878,7 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'ccp_admin' => '💬 Pay via admin',
             'back' => '⬅️ Back',
             'payment_details' => 'Payment method: <b>{method}</b>',
-            'payment_amount_dzd' => '\\n<blockquote>Enter the top-up amount in Algerian dinars (DZD), e.g. <code>1000</code>.</blockquote>',
+            'payment_amount_dzd' => '\\n<blockquote>Enter the top-up amount in Algerian dinars (DZD), e.g. <code>1000</code>. Minimum 250 DZD; amounts must be multiples of 5 DZD.</blockquote>',
             'payment_amount_usd' => '\\n\\nSend the requested amount in USD, e.g. <code>10.00</code>.',
             'payment_amount_local' => '\\nExchange rate: <b>{rate} DZD = 1 USD</b>. Send the amount you transferred in DZD (multiples of 5 DZD; minimum {rate} DZD).',
             'custom_dzd_prompt' => '👛 <b>Custom amount</b>\\n\\n<blockquote>Send the amount in Algerian dinars (DZD).</blockquote>',
@@ -1869,6 +1894,8 @@ function wallet_ui_text(string $key, ?string $language = null): string
             'amount_invalid_dzd' => 'This DZD amount cannot be converted precisely to USD cents. Minimum: {rate}. No invoice was created.',
             'amount_over_limit' => 'The amount exceeds the allowed limit. No invoice was created.',
             'actual_amount_prompt' => 'Send the amount you actually transferred in USD (e.g. 10.00).',
+            'actual_amount_prompt_dzd' => 'Send the actual amount transferred in DZD (e.g. 2500, in multiples of 5 DZD).',
+            'amount_invalid_dzd_input' => 'Send a whole DZD amount of at least 250 DZD, in multiples of 5 DZD.',
             'actual_amount_exceeds' => 'The transferred amount cannot exceed the requested amount. Send the correct amount or cancel and start again.',
             'reference_prompt' => 'Send the transfer reference or TXID.',
             'txid_prompt' => 'Send the TRON transaction TXID (64 hexadecimal characters). You may include or omit the 0x prefix.',
@@ -2683,7 +2710,9 @@ function wallet_callback(mysqli $db, array &$rshq, int $chatId, int $userId, str
             SETJSON($rshq);
             $prompt = $isLocalDzd
                 ? str_replace('{rate}', (string) wallet_local_exchange_rate(), wallet_ui_text('payment_amount_local'))
-                : wallet_ui_text('payment_amount_usd');
+                : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD')
+                    ? wallet_ui_text('payment_amount_dzd')
+                    : wallet_ui_text('payment_amount_usd'));
         }
         bot('sendMessage', [
             'chat_id' => $chatId,
@@ -3274,12 +3303,14 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
         return true;
     }
     if ($step === 'requested_amount' || $step === 'actual_amount') {
+        $inputCurrency = (string) ($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD');
         try {
-            $amount = wallet_parse_cents($text);
-            if ($amount < 100) throw new InvalidArgumentException('الحد الأدنى دولار واحد.');
-            if ($amount > 100000000) throw new InvalidArgumentException('المبلغ أكبر من الحد.');
+            $amount = wallet_parse_display_amount_to_usd_cents($text, $inputCurrency);
+            if ($amount < 100) throw new InvalidArgumentException('Amount below minimum.');
+            if ($amount > 100000000) throw new InvalidArgumentException('Amount above maximum.');
         } catch (Throwable $e) {
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('amount_invalid_usd')]);
+            $errorKey = $inputCurrency === 'DZD' ? 'amount_invalid_dzd_input' : 'amount_invalid_usd';
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text($errorKey)]);
             return true;
         }
         if ($step === 'requested_amount') {
@@ -3335,7 +3366,9 @@ function wallet_message(mysqli $db, array &$rshq, $message, int $chatId, int $us
             $flow['step'] = 'actual_amount';
             $rshq['wallet_flow'][$userId] = $flow;
             SETJSON($rshq);
-            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text('actual_amount_prompt')]);
+            bot('sendMessage', ['chat_id' => $chatId, 'text' => wallet_ui_text(
+                (($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'actual_amount_prompt_dzd' : 'actual_amount_prompt'
+            )]);
         } else {
             if ($amount > (int) ($flow['requested_cents'] ?? 0)) {
                 bot('sendMessage', [
