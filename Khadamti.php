@@ -1924,7 +1924,7 @@ if ($data !== null && strpos((string) $data, 'flexy|') === 0) {
         }
         $product = $flow['products'][$index];
         try {
-            $priceDzd = oneclickdz_internet_customer_price($product['cost'] ?? null);
+            $priceDzd = oneclickdz_internet_customer_price($product['cost'] ?? null, (int) ($product['value'] ?? 0));
             $priceUsd = oneclickdz_dzd_centimes_to_usd_cents($priceDzd * 100);
         } catch (Throwable $e) {
             bot('answerCallbackQuery', ['callback_query_id' => $callbackId, 'text' => 'تعذر حساب سعر البطاقة.', 'show_alert' => true]);
@@ -2428,7 +2428,7 @@ if ($message !== null && $from_id && (string) ($rshq['mode'][$from_id] ?? '') ==
     SETJSON($rshq);
     $rows = [];
     foreach (array_values($products) as $i => $product) {
-        try { $price = oneclickdz_internet_customer_price($product['cost'] ?? null); }
+        try { $price = oneclickdz_internet_customer_price($product['cost'] ?? null, (int) ($product['value'] ?? 0)); }
         catch (Throwable $e) { continue; }
         $rows[] = [[
             'text' => number_format((int) $product['value']) . ' دج — السعر ' . number_format($price) . ' دج',
