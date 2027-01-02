@@ -4375,7 +4375,7 @@ function store_admin_router(mysqli $db, array &$rshq, $chat_id, $message_id, $ui
             $serviceForOfferPrompt = $offerForPrompt ? store_service($db, (int) $offerForPrompt['service_id']) : null;
             $pricePrompt = (string) ($serviceForOfferPrompt['provider'] ?? '') === 'smm'
                 ? ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر البيع بالدينار لكل 1000 وحدة (مثال: 190 دج).' : 'أرسل سعر البيع بالدولار لكل 1000 وحدة (مثال: 0.75).')
-                : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر العرض بالدينار (مثال: 625 دج).' : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر العرض بالدينار (مثال: 625 دج).' : 'أرسل سعر العرض بالدولار (مثال: 2.50).'));
+                : ((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD') ? 'أرسل سعر العرض بالدينار (مثال: 625 دج).' : 'أرسل سعر العرض بالدولار (مثال: 2.50).');
             bot('sendMessage', ['chat_id' => $chat_id, 'text' => $op === 'price' ? $pricePrompt : ($op === 'qty' ? 'أرسل كمية العرض (رقم).' : 'أرسل اسم العرض.')]);
             return;
         }
@@ -4577,7 +4577,10 @@ function store_admin_input(mysqli $db, array &$rshq, $chat_id, $uid, array $prom
         store_q($db, "INSERT INTO store_offers (service_id,name,qty,price_points,active) VALUES (?,?,1,0,0)", 'is', [$svcId, $name]);
         $rshq['store_admin'][$uid] = ['a' => 'svc_price', 'id' => $svcId];
         SETJSON($rshq);
-        $ok("✅ أُنشئت الخدمة «{$name}» (معطلة حتى تكمل إعدادها).\nأرسل سعرها بالدولار الآن (مثال: 2.50).");
+        $priceUnitPrompt = (($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD')
+            ? 'أرسل سعرها بالدينار الآن (مثال: 625 دج).'
+            : 'أرسل سعرها بالدولار الآن (مثال: 2.50).';
+        $ok("✅ أُنشئت الخدمة «{$name}» (معطلة حتى تكمل إعدادها).\n" . $priceUnitPrompt);
         return;
     }
 
@@ -4585,10 +4588,12 @@ function store_admin_input(mysqli $db, array &$rshq, $chat_id, $uid, array $prom
         $svcId = (int) ($prompt['id'] ?? 0);
         if ($a === 'svc_price') {
             try { $priceCents = wallet_parse_display_amount_to_usd_cents($text); } catch (Throwable $e) {
-                $ok('⚠️ أرسل سعرًا بالدولار صالحًا، مثال: 2.50.'); return;
+                $ok((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD')
+                    ? '⚠️ أرسل سعرًا صحيحًا بالدينار من مضاعفات 5، مثال: 625.'
+                    : '⚠️ أرسل سعرًا صحيحًا بالدولار، مثال: 2.50.'); return;
             }
             store_set_service_price_usd($db, $svcId, $priceCents);
-            $ok('✅ تم حفظ السعر بالدولار.');
+            $ok('✅ تم حفظ السعر بعملة المحفظة الحالية.');
             return;
         }
         if ($a === 'svc_pid') {
@@ -4694,17 +4699,21 @@ function store_admin_input(mysqli $db, array &$rshq, $chat_id, $uid, array $prom
             store_q($db, "UPDATE store_offers SET qty=? WHERE id=?", 'ii', [max(1, (int) $text), $offerId]);
             $rshq['store_admin'][$uid] = ['a' => 'offer_price', 'id' => $offerId];
             SETJSON($rshq);
-            $ok('✅ حُفظت الكمية. أرسل سعر العرض بالدولار (مثال: 2.50).');
+            $ok((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD')
+                ? '✅ حُفظت الكمية. أرسل سعر العرض بالدينار (مثال: 625 دج).'
+                : '✅ حُفظت الكمية. أرسل سعر العرض بالدولار (مثال: 2.50).');
         } else {
             try { $priceCents = wallet_parse_display_amount_to_usd_cents($text); } catch (Throwable $e) {
-                $ok('⚠️ أرسل سعر العرض بالدولار، مثال: 2.50.'); return;
+                $ok((($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD') === 'DZD')
+                    ? '⚠️ أرسل سعر العرض بالدينار من مضاعفات 5، مثال: 625.'
+                    : '⚠️ أرسل سعر العرض بالدولار، مثال: 2.50.'); return;
             }
             $offerForPrice = store_offer($db, $offerId);
             $serviceForPrice = $offerForPrice ? store_service($db, (int) $offerForPrice['service_id']) : null;
             $isSmmOffer = (string) ($serviceForPrice['provider'] ?? '') === 'smm';
             $storedOfferPrice = $isSmmOffer ? store_smm_scale_cents($priceCents, 1) : $priceCents;
             store_q($db, "UPDATE store_offers SET price_usd_cents=?, price_override_cents=?, active=1 WHERE id=?", 'iii', [$storedOfferPrice, $priceCents, $offerId]);
-            $ok('✅ حُفظ سعر العرض بالدولار وفُعّل.');
+            $ok('✅ حُفظ سعر العرض بعملة المحفظة الحالية وفُعّل.');
         }
         return;
     }
