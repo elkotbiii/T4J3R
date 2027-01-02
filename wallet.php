@@ -106,11 +106,28 @@ function wallet_local_rate_display(): string
     }
 }
 
-function wallet_format_display_currency(int $cents): string
+function wallet_format_usd(int $cents): string
 {
     $sign = $cents < 0 ? '-' : '';
     $absolute = abs($cents);
-    return $sign . '
+    return $sign . '$' . intdiv($absolute, 100) . '.' . str_pad((string) ($absolute % 100), 2, '0', STR_PAD_LEFT);
+}
+
+/**
+ * Format USD-cent values for display only. The ledger remains denominated in USD.
+ */
+function wallet_format_display_currency(int $usdCents, ?string $currency = null): string
+{
+    $currency = $currency ?? (string) ($GLOBALS['ACTIVE_USER_CURRENCY'] ?? 'USD');
+    if ($currency !== 'DZD') return wallet_format_usd($usdCents);
+
+    $rate = wallet_local_exchange_rate();
+    $negative = $usdCents < 0;
+    $absolute = abs($usdCents);
+    $wholeDzd = intdiv($absolute, 100) * $rate;
+    $fractionDzd = intdiv(($absolute % 100) * $rate + 50, 100);
+    return ($negative ? '-' : '') . wallet_format_dzd($wholeDzd + $fractionDzd);
+}
 
 function wallet_env_value(string $name): string
 {
